@@ -1,0 +1,239 @@
+// Personnages animés : clone d'un modèle chargé, un AnimationMixer par personnage.
+// Géométries et matériaux restent partagés avec le modèle en cache : on ne les libère pas ici.
+// ATTENTION (Tâche 7) : les matériaux sont PARTAGÉS avec le modèle ; cloner les matériaux
+// par personnage avant toute recoloration, sinon tous les personnages changent de couleur.
+// Chaque clone possède en revanche son propre Skeleton (boneTexture GPU), libéré dans dispose().
+//
+// Haut du corps séparé : setUpperClip(nom) joue un clip sur spine_01 et ses descendants seulement ; le clip
+// de play() ne garde alors que le reste (bassin, jambes). Moitiés de clip calculées une fois par rôle.
+// Arme : holdWeapon(id), puis setAiming(true) pour la pose de visée (aimPose.js). Ordre d'une image, dans
+// update(dt) : mixer → visée et IK → posture (setPosture, setElan) → coupe des membres (apresPose, posée par limbs.js).
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { buildWeaponModel } from './weaponModels.js';
+import { createAimPose, PAUME } from './aimPose.js';
+
+export const CLIP_VISEE = 'Pistol_Aim_Neutral';
+const RACINE_HAUT = 'spine_01';
+const RETOUR_RECUL = 11;                           // 1/s
+const VITESSE_POSTURE = 10;                        // 1/s
+// Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
+export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24;
+const DEPASSE = 12 * Math.PI / 180;                // le mouvement déborde un peu l'arc touché, des deux côtés
+
+// Moitiés haute et basse d'un clip : rôle chargé → { haut: Set de noms d'os, clips: Map }.
+const moities = new WeakMap();
+function moitie(lr, clip, haute) {
+  let m = moities.get(lr);
+  if (!m) {
+    m = { haut: new Set(), clips: new Map() };
+    const racine = lr.scene.getObjectByName(RACINE_HAUT);
+    if (racine) racine.traverse(o => m.haut.add(o.name));
+    moities.set(lr, m);
+  }
+  const cle = clip.name + (haute ? '|haut' : '|bas');
+  if (!m.clips.has(cle)) {
+    m.clips.set(cle, new THREE.AnimationClip(cle, clip.duration,
+      clip.tracks.filter(t => m.haut.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName) === haute)));
+  }
+  return m.clips.get(cle);
+}
+
+export function createCharacter(loadedPack, role, outfit) {
+  const lr = loadedPack.roles[role];
+  if (!lr) throw new Error(`Rôle inconnu : ${role}`);
+  const body = clone(lr.scene);
+  const object3D = new THREE.Group();
+  object3D.add(body);
+  object3D.scale.setScalar(lr.desc.scale);
+  const mixer = new THREE.AnimationMixer(body);
+  let current = null, clipCourant = null;          // action de déplacement et son clip complet
+  let haut = null, clipHaut = null;                // action du haut du corps et son clip complet
+  let speed = 1;
+  let armeId = null, modeles = [], tireur = null;  // modèles accrochés ; tireur : celui du dernier tir
+  let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
+  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1 };   // voir aimPose.js
+  let coupT = Infinity, coupDemi = 0, coupTenu = 0;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
+  // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
+  const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
+
+  // Clé de description (« run ») ou nom de clip (« Pistol_Shoot »).
+  const trouver = nom => lr.clips.get(lr.desc.clips[nom]) || lr.clips.get(nom);
+  function clipOuErreur(nom) {
+    const clip = trouver(nom);
+    if (!clip) throw new Error(`Animation inconnue : ${nom} (${role})`);
+    return clip;
+  }
+  // Avant tout changement d'action : le mixer mémorise l'état des os qu'il prend en charge et le réapplique plus
+  // tard. Il doit voir la pose du clip, pas nos corrections de visée (rétablies au prochain update).
+  const retirerVisee = () => { if (pose) pose.restore(); };
+  // Le haut du corps garde sa cadence quelle que soit celle des pas ; à l'arrêt (0), rien à compenser.
+  const cadenceHaut = () => speed ? 1 / Math.abs(speed) : 1;
+  function lancer(action, precedente, loop, fade) {
+    action.reset();
+    action.setEffectiveWeight(1); // reset() ne restaure pas le poids (action déjà fondue à 0)
+    action.setEffectiveTimeScale(1);   // reset() non plus ne rétablit pas le sens de lecture
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    action.clampWhenFinished = !loop;
+    action.enabled = true;
+    if (precedente && precedente !== action) {
+      if (fade > 0) action.crossFadeFrom(precedente, fade, false); else precedente.stop();
+    }
+    action.play();
+  }
+  // Passe le déplacement du clip complet à sa moitié basse, ou l'inverse, sans changer de phase.
+  function permuter(basse, fade) {
+    if (!current) return;
+    const avant = current, t = avant.time;
+    current = mixer.clipAction(basse ? moitie(lr, clipCourant, false) : clipCourant);
+    if (current === avant) return;
+    lancer(current, avant, avant.loop === THREE.LoopRepeat, fade);
+    current.time = t;
+  }
+  function poseVisee() {
+    if (pose === undefined) { const c = trouver(CLIP_VISEE); pose = c ? createAimPose(object3D, c) : null; }
+    return pose;
+  }
+
+  const perso = {
+    object3D,
+    outfit,
+    role,
+    apresPose: null,                               // appelée en dernier dans update() : coupe des membres (limbs.js)
+    play(anim, { loop = true, fade = 0.15 } = {}) {
+      const clip = clipOuErreur(anim);
+      const next = mixer.clipAction(haut ? moitie(lr, clip, false) : clip);
+      if (next === current && next.isRunning()) return;
+      retirerVisee();
+      lancer(next, current, loop, fade);
+      current = next; clipCourant = clip;
+    },
+    // Clip du haut du corps (null : le clip de play() reprend tout le corps). Redemander le clip en boucle
+    // déjà actif ne fait rien ; un clip joué une fois (loop: false) repart du début et garde sa dernière image.
+    setUpperClip(nom, { loop = true, fade = 0.12 } = {}) {
+      if (nom === null) {
+        if (!haut) return;
+        retirerVisee();
+        if (fade > 0) haut.fadeOut(fade); else haut.stop();
+        haut = clipHaut = null;
+        permuter(false, fade);
+        return;
+      }
+      const clip = clipOuErreur(nom);
+      if (clip === clipHaut && loop && haut.isRunning()) return;
+      const next = mixer.clipAction(moitie(lr, clip, true)), premier = !haut;
+      retirerVisee();
+      lancer(next, haut, loop, fade);
+      if (premier && current && fade > 0) next.fadeIn(fade);
+      next.setEffectiveTimeScale(cadenceHaut());
+      haut = next; clipHaut = clip;
+      if (premier) permuter(true, fade);
+    },
+    // Vrai quand aucun clip du haut n'est en cours (absent, ou joué une fois et terminé).
+    isUpperFree() { return !haut || (haut.loop === THREE.LoopOnce && !haut.isRunning()); },
+    // Vrai si le rôle possède ce clip (clé de description ou nom).
+    hasClip(nom) { return !!trouver(nom); },
+    // Vrai quand le clip courant est joué une seule fois et arrivé à son terme.
+    isFinished() { return !!current && current.loop === THREE.LoopOnce && !current.isRunning(); },
+    // Vitesse de lecture. Négative : le clip de play() est lu à l'envers. L'horloge du mixer, elle, avance toujours : les
+    // fondus sont planifiés dessus, à rebours ils ne se termineraient jamais. À redonner après play(), qui repart à l'endroit.
+    setSpeed(mult) {
+      speed = mult; mixer.timeScale = Math.abs(mult);
+      if (current) current.setEffectiveTimeScale(mult < 0 ? -1 : 1);
+      if (haut) haut.setEffectiveTimeScale(cadenceHaut());
+    },
+    getSpeed() { return speed; },
+    // Poids affiché d'un clip, sur tout le corps ou sur une moitié.
+    getWeight(anim) {
+      const clip = trouver(anim);
+      if (!clip) return 0;
+      let w = 0;
+      for (const c of [clip, moitie(lr, clip, true), moitie(lr, clip, false)]) {
+        const a = mixer.existingAction(c);
+        if (a && a.isScheduled()) w = Math.max(w, a.getEffectiveWeight());
+      }
+      return w;
+    },
+
+    // Met une arme en main (null : aucune). Sans effet si elle y est déjà ; rien n'est affiché si le
+    // squelette n'a pas de mains (faux packs des tests).
+    holdWeapon(id) {
+      id = id || null;
+      if (id === armeId) return;
+      const arme = id && buildWeaponModel(id);      // id inconnu : erreur avant tout changement
+      for (const m of modeles) m.removeFromParent();
+      modeles = []; tireur = null; armeId = id; coupT = Infinity; geste.coup = 0; geste.recharge = -1;
+      if (!arme || !poseVisee()) return;
+      const accrocher = (m, os, decalage) => { pose.attach(m, os, decalage, lr.desc.scale); modeles.push(m); };
+      accrocher(arme, 'hand_r', PAUME.r);
+      if (id === 'dual') accrocher(buildWeaponModel(id), 'hand_l', PAUME.l);
+      tireur = arme;
+    },
+    // Pose de visée (buste, tête, bras, arme dans l'axe de object3D) après chaque mixer.update.
+    setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = 0; geste.recharge = -1; coupT = Infinity; } },
+    // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
+    // zéro. gauche : le coup part de la main gauche (pistolets akimbo) ; muzzleWorld suit.
+    kick(force = 1, gauche = false) {
+      geste.recul = Math.max(geste.recul, Math.min(1, force));
+      if (armeId === 'dual' && modeles.length) tireur = modeles[gauche ? 1 : 0];
+    },
+    // Coup de mêlée : sens 1, de la droite du héros vers sa gauche ; −1, l'inverse. arc : ouverture totale (rad). tenue : s avant
+    // que l'arme revienne en garde ; un nouveau coup avant ce temps repart d'où elle est restée.
+    swing(sens, arc, tenue) { geste.sens = sens; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
+    // Avancement de la recharge, de 0 à 1 ; −1 : aucune.
+    setReload(avancement) { geste.recharge = avancement; },
+    // Bout du canon (monde), copié dans `out` ; null si aucune arme n'est en main. Sans rang : celui du dernier tir ; sinon 0,
+    // main droite, ou 1, main gauche (pistolets akimbo).
+    muzzleWorld(out, rang) {
+      const arme = rang === undefined ? tireur : modeles[rang];
+      if (!arme) return null;
+      const m = arme.userData.muzzle;
+      m.updateWorldMatrix(true, false);
+      return out.setFromMatrixPosition(m.matrixWorld);
+    },
+
+    // Posture à atteindre (en ,3 s environ), par exemple à plat ventre ; tout à 0 : debout.
+    setPosture(bascule, haut, avance) { but.bascule = bascule; but.haut = haut; but.avance = avance; },
+    // Ajout immédiat à la posture (coup de tête, bond) : à redonner à chaque image, 0 pour finir.
+    setElan(bascule, avance) { elan.bascule = bascule; elan.avance = avance; },
+
+    // Fin des animations : squelette rendu à sa pose de repos, posture oubliée. La pose est ensuite donnée os par os
+    // (ragdollPose.js) ; ne plus appeler update().
+    lacher() {
+      retirerVisee(); mixer.stopAllAction();
+      current = clipCourant = haut = clipHaut = null; vise = false;
+      for (const c in but) but[c] = post[c] = 0;
+      elan.bascule = elan.avance = 0;
+      body.rotation.x = 0; body.position.copy(base);
+    },
+    update(dt) {
+      if (pose) pose.restore();
+      mixer.update(dt);
+      if (vise && modeles.length) {
+        if (coupT < Infinity) {
+          coupT += dt;
+          const x = Math.min(1, Math.max(0, (coupT - DEPART_S) / BALAYAGE_S));
+          geste.cap = geste.sens * coupDemi * (1 - 2 * (1 - x) * (1 - x));   // part vite, ralentit au bout
+          const depart = Math.min(1, coupT / DEPART_S), retour = Math.min(1, Math.max(0, (coupT - coupTenu) / RETOUR_S));
+          geste.coup = retour > 0 ? 1 - retour * retour * (3 - 2 * retour) : Math.max(geste.coup, depart);
+          if (retour >= 1) coupT = Infinity;
+        }
+        pose.apply(armeId, modeles[0], geste, object3D.scale.x / lr.desc.scale);
+        geste.recul *= Math.exp(-RETOUR_RECUL * dt);
+      }
+      const k = 1 - Math.exp(-VITESSE_POSTURE * dt);
+      for (const c in but) post[c] += (but[c] - post[c]) * k;
+      body.rotation.x = post.bascule + elan.bascule;
+      body.position.set(base.x, base.y + post.haut / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      if (perso.apresPose) perso.apresPose();
+    },
+    dispose() {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(body);
+      for (const m of modeles) m.removeFromParent();   // géométries et matériau partagés : jamais libérés
+      body.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); });
+      object3D.removeFromParent();
+    },
+  };
+  return perso;
+}

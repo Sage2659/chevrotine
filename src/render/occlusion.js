@@ -1,0 +1,93 @@
+// Trous de visibilité : ce qui passe devant le joueur, ou devant un ennemi proche et caché, s'efface en trame.
+//   percer(materiau) → le même matériau, qui s'efface (à appeler avant le premier rendu ; accepte InstancedMesh ; se combine
+//                      avec un onBeforeCompile déjà posé ; sans effet la deuxième fois). Les ombres portées restent entières.
+//   placerTrou(x, y, z0, zoom)  position du joueur [unités], hauteur sous ses pieds, zoom de la caméra. Une fois par image.
+//   suivreCaches(ennemis, x, y, cache, zoom, dt)  petits trous des ennemis, une fois par image ; cache(x, y, z) → vrai si
+//                      ce point est caché à la caméra. Chaque trou s'ouvre et se ferme en DUREE secondes. N'alloue rien.
+//   fermerTrou()     plus aucun effacement.
+//   troue(x, h, y)   vrai si ce point d'un mur est effacé (visée, visee.js).
+// Un fragment s'efface s'il est plus près de la caméra que le personnage (mesuré AU SOL : le mur derrière lui reste entier),
+// à moins de RAYON_TROU (RAYON_ENNEMI) pixels de lui à l'écran, et à plus de PIED unités du sol : le pied des murs reste
+// toujours visible, on voit donc où l'on peut marcher.
+import * as THREE from 'three';
+
+export const RAYON_TROU = 110, RAYON_ENNEMI = 50, MAX_CACHES = 8, PORTEE_CACHES = 500;
+const TORSE = 32, RAMPANT = 12, PIED = 13, MARGE = 4, DUREE = .25;
+// x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Le premier est celui du joueur.
+const trous = Array.from({ length: MAX_CACHES + 1 }, () => new THREE.Vector4());
+const uTrous = { value: trous }, uNbTrous = { value: 1 };   // uNbTrous : rang du dernier trou ouvert + 1
+export const trousEnnemis = trous.slice(1);
+
+export function placerTrou(x, y, z0 = 0, zoom = 1) { trous[0].set(x, TORSE + z0, y, RAYON_TROU / zoom); }
+
+// qui occupe chaque trou, son ouverture (0…1), et les ennemis retenus à cette image (distances croissantes)
+const qui = new Array(MAX_CACHES).fill(null), ouvert = new Float32Array(MAX_CACHES), choix = new Array(MAX_CACHES).fill(null), dist = new Float32Array(MAX_CACHES);
+const milieu = e => (e.z0 || 0) + (e.crawl ? RAMPANT : TORSE);
+
+export function suivreCaches(ennemis, x, y, cache, zoom = 1, dt = 1 / 60) {
+  let n = 0;
+  for (const e of ennemis) {
+    if (e.dead) continue;
+    // celui qui a déjà son trou le garde un peu plus loin : pas de va-et-vient à la limite
+    const deja = qui.indexOf(e) >= 0, reel = Math.hypot(e.x - x, e.y - y), d = deja ? reel - 60 : reel;
+    if (d > PORTEE_CACHES || (n === MAX_CACHES && d >= dist[n - 1]) || !cache(e.x, e.y, milieu(e))) continue;
+    let i = n < MAX_CACHES ? n++ : n - 1;
+    for (; i > 0 && dist[i - 1] > d; i--) { dist[i] = dist[i - 1]; choix[i] = choix[i - 1]; }
+    dist[i] = d; choix[i] = e;
+  }
+  for (let i = n; i < MAX_CACHES; i++) choix[i] = null;
+  for (const e of choix) if (e && qui.indexOf(e) < 0) { const libre = qui.indexOf(null); if (libre >= 0) { qui[libre] = e; ouvert[libre] = 0; } }
+  let nb = 1;
+  for (let i = 0; i < MAX_CACHES; i++) {
+    const e = qui[i], t = trousEnnemis[i]; if (!e) continue;
+    ouvert[i] = Math.max(0, Math.min(1, ouvert[i] + (choix.indexOf(e) >= 0 ? dt : -dt) / DUREE));
+    if (!ouvert[i]) { qui[i] = null; t.w = 0; continue; }
+    t.set(e.x, milieu(e), e.y, RAYON_ENNEMI / zoom * ouvert[i] * ouvert[i] * (3 - 2 * ouvert[i])); nb = i + 2;
+  }
+  uNbTrous.value = nb;
+}
+export function fermerTrou() { for (const t of trous) t.w = 0; qui.fill(null); choix.fill(null); ouvert.fill(0); uNbTrous.value = 1; }
+
+// Le point (x, hauteur, y) d'un mur est-il effacé par un trou ? Même calcul que le shader ci-dessous, à la moitié de la trame.
+export function troue(x, h, y) {
+  if (h <= PIED) return false;
+  for (let i = 0; i < uNbTrous.value; i++) {
+    const t = trous[i], dx = x - t.x, dy = y - t.z, s = (dx + dy) * Math.SQRT1_2;
+    if (s > MARGE && Math.hypot((dx - dy) * Math.SQRT1_2, (h - t.y) * .8660254 - s * .5) < .8 * t.w) return true;
+  }
+  return false;
+}
+
+const perces = new WeakSet();
+export function percer(materiau) {
+  if (perces.has(materiau)) return materiau;
+  perces.add(materiau);
+  const avant = materiau.onBeforeCompile, cle = materiau.customProgramCacheKey.call(materiau);
+  materiau.onBeforeCompile = (shader, renderer) => {
+    avant.call(materiau, shader, renderer);
+    shader.uniforms.uTrous = uTrous; shader.uniforms.uNbTrous = uNbTrous;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrou;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 pTrou = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          pTrou = instanceMatrix * pTrou;
+        #endif
+        vTrou = (modelMatrix * pTrou).xyz; }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform vec4 uTrous[${MAX_CACHES + 1}]; uniform int uNbTrous; varying vec3 vTrou;
+      float trame2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
+      float trame(vec2 a) { return trame2(.5 * a) * .25 + trame2(a); }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (vTrou.y > ${PIED}.) {
+        float r = 1.;
+        for (int i = 0; i < ${MAX_CACHES + 1}; i++) {
+          if (i >= uNbTrous) break;
+          vec3 d = vTrou - uTrous[i].xyz; float s = (d.x + d.z) * .70710678;
+          if (s > ${MARGE}.) r = min(r, length(vec2((d.x - d.z) * .70710678, d.y * .8660254 - s * .5)) / max(uTrous[i].w, 1e-3));
+        }
+        if (r < 1. && smoothstep(.6, 1., r) <= trame(gl_FragCoord.xy) + .01) discard;
+      }`);
+  };
+  materiau.customProgramCacheKey = () => cle + '|trou';
+  return materiau;
+}

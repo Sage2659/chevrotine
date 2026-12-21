@@ -1,0 +1,184 @@
+// Arsenal du joueur : sélection, tir, recharge, mêlée. Pur, aléatoire par state.rng.
+// state.arsenal[id] = { unlocked, ammo, cd (s avant le prochain coup), side (±1), mag, reloadT, repos } :
+//   ammo    toutes les cartouches possédées, celles du chargeur comprises (Infinity : pistolet et mêlée) ;
+//   mag     cartouches prêtes à tirer (armes à chargeur seulement : w.mag) ; reloadT  s avant la fin de la recharge, 0 = aucune ;
+//   repos   s écoulées depuis le dernier tir : chargeur entamé, la recharge part seule au bout de REPOS_S.
+// La recharge (w.reload secondes) continue quand on change d'arme ; l'arme ne tire jamais pendant ce temps. Rangée, elle finit en
+// silence : `reload` et `recharge` ne sont émis que si l'arme est en main à cet instant (ni son, ni douille).
+// state.player.dispersion multiplie l'ouverture des tirs (1 : celle de la table ; moins : plus serrée).
+// Visée laser : state.laser = { niveau (0 : pas encore obtenue, à 3), actif (le choix du joueur) }. Le niveau suit la vague ; allumée,
+//   elle resserre les tirs. Événement laserNiveau { niveau } à l'obtention et à chaque amélioration. Le trait : render/laser.js.
+// Événements : shot { x, y, ang, weapon } ; reload { x, y, weapon } au début de la recharge ; empty ;
+//   recharge { x, y, z0, ang, weapon, etape } : 'ejecte' (n : étuis vides qui sautent), 'charge', 'ferme' (l'arme est prête) ;
+//   swing { x, y, z0, ang, weapon, hits (ennemis touchés), side } : side 1, le coup va de la droite du héros vers sa gauche ; −1, l'inverse.
+import { WEAPON_LIST, WEAPONS } from './config.js';
+import { isWall } from './arena.js';
+import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
+import { carAtXY } from './cars.js';
+
+export { WEAPON_LIST, WEAPONS };
+
+const BOUCHE = 22;                                  // distance du joueur au départ des balles
+const HASARD = .5;                                  // écart d'un plomb dans son secteur (0 : au milieu, 1 : tout le secteur)
+const REPOS_S = 2;                                  // assez pour placer le second coup
+export const ECART_DUAL = 7;                        // unités, de l'axe du héros à la ligne de tir de chaque pistolet akimbo
+// Par niveau de laser : portée du trait (unités, depuis le canon), ouverture des tirs, et vague où il est atteint.
+export const PORTEES_LASER = [0, 260, 420, 700], DISPERSIONS_LASER = [1, .85, .7, .55], VAGUES_LASER = [0, 3, 6, 10];
+const PORTEE = 860;                                 // unités parcourues par une balle ou un plomb qui ne touche rien
+const EJECTE = .15, CHARGE = .45;                   // étapes de la recharge (part de sa durée), calées sur le geste (aimPose.js)
+const MECHE_MELEE = 1.2;                            // s : un baril frappé laisse le temps de reculer
+
+export function createArsenal() {
+  const a = {};
+  for (const w of WEAPON_LIST) a[w.id] = { unlocked: w.unlock === 0, ammo: w.unlock === 0 ? w.start : 0, cd: 0, side: 1, mag: w.mag || 0, reloadT: 0, repos: 0 };
+  return a;
+}
+
+const utilisable = (state, id) => state.arsenal[id].unlocked && state.arsenal[id].ammo > 0;
+
+export function selectWeapon(state, id) {
+  if (WEAPONS[id] && utilisable(state, id)) state.player.weapon = id;
+}
+
+// dir : +1 suivante, −1 précédente ; saute les armes verrouillées ou vides.
+export function cycleWeapon(state, dir) {
+  const n = WEAPON_LIST.length, cur = WEAPON_LIST.findIndex(w => w.id === state.player.weapon);
+  for (let k = 1; k <= n; k++) {
+    const w = WEAPON_LIST[(cur + dir * k + n * 2) % n];
+    if (utilisable(state, w.id)) { state.player.weapon = w.id; return; }
+  }
+}
+
+// ---------- recharge ----------
+const entame = (w, st) => !!w.mag && st.mag < Math.min(w.mag, st.ammo);
+function commencerRecharge(state, w, st) {
+  st.reloadT = w.reload;
+  if (state.player.weapon === w.id) state.events.push({ type: 'reload', x: state.player.x, y: state.player.y, weapon: w.id });
+}
+// Recharge l'arme en main ; sans effet si elle n'a pas de chargeur, s'il est plein ou si la recharge est en cours.
+export function recharger(state) {
+  const w = WEAPONS[state.player.weapon], st = state.arsenal[w.id];
+  if (entame(w, st) && st.reloadT <= 0) commencerRecharge(state, w, st);
+}
+function etape(state, w, nom, n) {
+  const p = state.player;
+  if (p.weapon === w.id) state.events.push({ type: 'recharge', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, etape: nom, n });
+}
+
+// Délais et recharges de toutes les armes, en main ou non.
+export function tickWeapons(state, dt) {
+  for (const w of WEAPON_LIST) {
+    const st = state.arsenal[w.id];
+    if (st.cd > 0) st.cd -= dt;
+    if (!w.mag || !st.unlocked) continue;
+    if (st.reloadT > 0) {
+      const avant = 1 - st.reloadT / w.reload, k = avant + dt / w.reload;
+      st.reloadT -= dt;
+      if (avant < EJECTE && k >= EJECTE) etape(state, w, 'ejecte', w.mag - st.mag);
+      if (avant < CHARGE && k >= CHARGE) etape(state, w, 'charge');
+      if (st.reloadT <= 0) { st.reloadT = 0; st.mag = Math.min(w.mag, st.ammo); etape(state, w, 'ferme'); }
+      continue;
+    }
+    st.repos += dt;
+    if (entame(w, st) && (st.mag <= 0 || st.repos >= REPOS_S)) commencerRecharge(state, w, st);
+  }
+}
+
+// ---------- visée laser ----------
+export const niveauLaser = vague => VAGUES_LASER.findLastIndex(v => vague >= v);
+// Au début d'une vague.
+export function monterLaser(state) {
+  const n = niveauLaser(state.wave), l = state.laser;
+  if (n > l.niveau) { l.niveau = n; state.events.push({ type: 'laserNiveau', niveau: n }); }
+}
+// Une fois par pas, avant le tir. basculer : le joueur l'allume ou l'éteint ; sans effet tant qu'il ne l'a pas.
+export function reglerLaser(state, basculer) {
+  const l = state.laser; if (!l.niveau) return;
+  if (basculer) l.actif = !l.actif;
+  state.player.dispersion = l.actif ? DISPERSIONS_LASER[l.niveau] : 1;
+}
+// Le trait est-il visible ? Pas en mêlée, ni canons ouverts, ni une fois la partie finie.
+export function laserAllume(state) {
+  const { laser, player, arsenal, over } = state;
+  return laser.niveau > 0 && laser.actif && !over && WEAPONS[player.weapon].type !== 'melee' && !(arsenal[player.weapon].reloadT > 0);
+}
+
+// ---------- tir ----------
+export function shootBullet(state, x, y, a, w) {
+  const sp = w.speed * (.92 + state.rng() * .16);
+  state.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id });
+}
+
+// Plombs : un par secteur égal de la gerbe, avec un léger hasard. Une balle seule : n'importe où dans l'ouverture.
+function fireBullets(state, w, st) {
+  const p = state.player, ax = Math.cos(p.angle), ay = Math.sin(p.angle), ouverture = w.spread * p.dispersion, n = w.pellets;
+  let sx = p.x + ax * BOUCHE, sy = p.y + ay * BOUCHE;
+  if (w.dual) { st.side = -st.side; sx += -ay * ECART_DUAL * st.side; sy += ax * ECART_DUAL * st.side; }
+  // canon enfoncé dans un mur : les balles partent d'avant lui, sinon elles en ressortiraient par un coin
+  let bx = p.x, by = p.y;
+  for (let k = 1; k <= 6; k++) { const x = p.x + (sx - p.x) * k / 6, y = p.y + (sy - p.y) * k / 6; if (isWall(state.map, x, y)) break; bx = x; by = y; }
+  for (let i = 0; i < n; i++) {
+    const h = state.rng() * 2 - 1, part = n > 1 ? (2 * i + 1 + h * HASARD) / n - 1 : h;
+    shootBullet(state, bx, by, p.angle + part * ouverture, w);
+  }
+  state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
+}
+
+// ---------- mêlée ----------
+// Le chemin du coup est-il libre ? Seul ce qui arrête une balle l'arrête : murs, bâtiments, voitures.
+function cheminLibre(map, x0, y0, x1, y1) {
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 5);
+  for (let i = 1; i < n; i++) if (isWall(map, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+  return true;
+}
+const frappees = [];                               // voitures déjà touchées par le coup en cours
+const ecartAngle = (a, b) => { const d = (a - b) % (Math.PI * 2); return Math.abs(d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d); };
+
+// Un coup porte d'un seul tenant, à l'instant où il part : l'image du mouvement suit. Il touche chaque cercle (ennemi, baril) qui
+// déborde sur le secteur { portée, arc }, une fois. Voitures : la première
+// rencontrée au milieu et sur chaque bord du secteur sonne (carHit, melee) sans rien perdre, elle n'exploserait qu'au nez du joueur.
+function fireMelee(state, w, st) {
+  const p = state.player, { map } = state, demi = w.arc * Math.PI / 360, cause = w.cut ? 'blade' : 'melee';
+  const atteint = o => {
+    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+    if (d >= w.reach + o.r) return false;
+    if (d > o.r && ecartAngle(Math.atan2(dy, dx), p.angle) > demi + Math.asin(o.r / d)) return false;
+    return cheminLibre(map, p.x, p.y, o.x, o.y);
+  };
+  let hits = 0;
+  for (const e of state.enemies.slice()) {          // copie : les morts quittent la liste
+    if (e.dead || !atteint(e)) continue;
+    hits++;
+    const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
+    hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id);
+  }
+  for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
+  frappees.length = 0;
+  for (let i = -1; i <= 1; i++) {
+    const a = p.angle + i * demi * .7, c = Math.cos(a), s = Math.sin(a);
+    let d = 0; while (d < w.reach && !isWall(map, p.x + c * d, p.y + s * d)) d += 3;
+    const x = p.x + c * d, y = p.y + s * d, n = d < w.reach ? carAtXY(map, x, y) : -1;
+    if (n < 0 || state.cars[n].wreck || frappees.includes(n)) continue;
+    frappees.push(n); state.events.push({ type: 'carHit', x: x - c * 3, y: y - s * 3, n, melee: true });
+  }
+  state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side });
+  st.side = -st.side;
+}
+
+export function fire(state) {
+  const p = state.player, w = WEAPONS[p.weapon], st = state.arsenal[p.weapon];
+  if (st.cd > 0) return;
+  if (st.ammo <= 0) {
+    state.events.push({ type: 'empty' });
+    st.cd = .3; p.weapon = 'pistol';
+    return;
+  }
+  if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
+  st.cd = w.rate; st.repos = 0;
+  if (w.type === 'melee') { fireMelee(state, w, st); return; }
+  fireBullets(state, w, st);
+  if (w.mag) st.mag--;
+  st.ammo--;                                        // Infinity le reste
+  if (st.ammo <= 0) p.weapon = 'pistol';
+  else if (w.mag && st.mag <= 0) commencerRecharge(state, w, st);
+}

@@ -1,0 +1,602 @@
+// Simulation de jeu pure (aucun DOM, aucun Three.js). Toute l'aléatoire passe par `rng`.
+// Logique reprise de l'ancien index.html : update, spawnEnemy, hurtEnemy, killEnemy, explode, fire.
+import { WEAPON_LIST, ETYPES, KB_MASS } from './config.js';
+import { isSolid, isWall } from './arena.js';
+import { createField, computeField, fieldStep } from './field.js';
+import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons } from './weapons.js';
+import { addScore, checkUnlocks, registerKill, updateCombo } from './score.js';
+import { rollLimbs, dismemberDead, blastGibs, updateGibs } from './gibs.js';
+import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt } from './ragdoll.js';
+import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
+import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
+
+export const DT_MAX = 0.05;
+export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
+export const BARREL_R = 12, EXPLOSION_R = 125, EXPLOSION_DMG = 150;
+export const REGEN_DELAY = 4, REGEN_RATE = 3;
+export const MAX_VIVANTS = 30, KV_MAX = 1100;       // vivants en même temps ; les autres ennemis de la vague attendent
+export const BRULURE_S = 2.5;
+export const MAX_PICKUPS = 6, PICKUP_LIFE = 20, ATTACK_DELAY = .9, CRAWL_ATTACK_DELAY = 1.2;
+// Ville (map.spawnMode 'roam') : un ennemi hors de l'écran, à plus de LOIN_CASES (davantage sur un très grand écran, où l'on
+// apparaît plus loin) ou hors du champ depuis PERDU_S d'affilée, est déplacé à un point d'apparition, tel qu'il est.
+export const LOIN_CASES = 45, PERDU_S = 6;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Ennemis de la vague n.
+export const vagueTaille = n => 6 + 4 * n;
+
+export function knockbackSpeed(dmg, kb) { return Math.min(700, dmg * kb * 3.5); }
+
+export function createGame(map, rng = Math.random) {
+  const ville = map.spawnMode === 'roam';
+  const state = {
+    map, rng, time: 0,
+    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0 },   // dispersion : weapons.js
+    enemies: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
+    // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
+    // (exploded: true). fuse < 0 : éteint ; sinon secondes avant l'explosion.
+    barrels: map.barrels.map(([x, y]) => ({ x, y, r: BARREL_R, fuse: -1, exploded: false })),
+    cars: createCars(map),   // voitures garées, à neuf à chaque partie (cars.js) ; vide dans l'arène
+    corpses: [], tas: createTas(map), corpsT: 0,   // corps physiques et leur relief (ragdoll.js)
+    events: ville ? [{ type: 'start' }] : [],
+    wave: 0, toSpawn: 0, inBreak: true, breakT: ville ? 4 : 2.2, spawnTimer: 0, spawnInterval: 1.2,
+    score: 0, kills: 0, over: false,
+    laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
+    echelleTemps: 1, ralentiT: -1,       // ralenti du dernier ennemi (ralenti.js)
+    arsenal: createArsenal(), combo: 0, comboT: 0, maxCombo: 0,
+    pickups: [], pickupT: 9,
+    nextId: 1, champ: createField(map), field: null, fieldCase: -1, fieldT: 0,   // field : distances (champ.dist)
+    vueL: 1920, vueH: 1080,   // étendue visible en unités (view.visibleSize), reçue par input.vueL et vueH : rien n'apparaît dedans
+  };
+  refreshField(state);
+  return state;
+}
+
+// Recalcule le champ de navigation depuis le joueur.
+export function refreshField(state) {
+  const { map, player } = state;
+  const c = clamp(Math.floor(player.x / map.tile), 0, map.cols - 1), r = clamp(Math.floor(player.y / map.tile), 0, map.rows - 1);
+  state.field = computeField(map, c, r, { max: map.fieldMax, champ: state.champ });
+  state.fieldCase = r * map.cols + c;
+  state.fieldT = 0.2;
+}
+// Toutes les .2 s : le même calcul donnerait le même champ si le joueur est resté sur sa case.
+function suivreChamp(state, dt) {
+  state.fieldT -= dt;
+  if (state.fieldT > 0) return;
+  const { map, player } = state;
+  if (caseEn(map, player.x, player.y) === state.fieldCase) state.fieldT = 0.2;
+  else refreshField(state);
+}
+// Index de la case du point (x, y) ; -1 hors carte.
+function caseEn(map, x, y) {
+  const c = Math.floor(x / map.tile), r = Math.floor(y / map.tile);
+  return c < 0 || r < 0 || c >= map.cols || r >= map.rows ? -1 : r * map.cols + c;
+}
+
+// Case pleine pour la marche : mur, bâtiment, eau, arbre… ou hors carte.
+export function solidCell(map, c, r) {
+  return c < 0 || r < 0 || c >= map.cols || r >= map.rows || isSolid(map, r * map.cols + c);
+}
+
+// Pousse un cercle {x,y,r} hors des tuiles-murs (hors carte = mur).
+export function collideWalls(map, o) {
+  const T = map.tile;
+  for (let pass = 0; pass < 2; pass++) {
+    const c0 = Math.floor((o.x - o.r) / T), c1 = Math.floor((o.x + o.r) / T);
+    const r0 = Math.floor((o.y - o.r) / T), r1 = Math.floor((o.y + o.r) / T);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      if (!solidCell(map, c, r)) continue;
+      const rx = c * T, ry = r * T;
+      const nx = clamp(o.x, rx, rx + T), ny = clamp(o.y, ry, ry + T);
+      const dx = o.x - nx, dy = o.y - ny, d2 = dx * dx + dy * dy;
+      if (d2 >= o.r * o.r) continue;
+      if (d2 > 1e-4) { const d = Math.sqrt(d2), p = o.r - d; o.x += dx / d * p; o.y += dy / d * p; }
+      else { // centre dans le mur : sortir par le côté le plus proche, en évitant les murs voisins
+        const opts = [[o.x - rx, -1, 0], [rx + T - o.x, 1, 0], [o.y - ry, 0, -1], [ry + T - o.y, 0, 1]];
+        opts.sort((a, b) => a[0] - b[0]);
+        for (const [, sx, sy] of opts) {
+          if (!solidCell(map, c + sx, r + sy)) {
+            if (sx) o.x = sx < 0 ? rx - o.r : rx + T + o.r; else o.y = sy < 0 ? ry - o.r : ry + T + o.r;
+            break;
+          }
+        }
+      }
+    }
+  }
+}
+
+function collideBarrels(state, o) {
+  for (const b of state.barrels) {
+    if (b.exploded) continue;
+    const dx = o.x - b.x, dy = o.y - b.y, rr = o.r + BARREL_R, d2 = dx * dx + dy * dy;
+    if (d2 < rr * rr && d2 > 1e-4) { const d = Math.sqrt(d2), p = rr - d; o.x += dx / d * p; o.y += dy / d * p; }
+  }
+}
+
+// Ligne de vue dégagée, échantillonnée tous les 10 px. Tout ce qui arrête la marche la coupe, eau, haies et arbres compris
+// (ancien:358) : un zombie qui « voit » fonce tout droit, il ne doit pas rester au bord de l'eau.
+export function lineClear(state, x0, y0, x1, y1) {
+  const { map } = state, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    const k = caseEn(map, x, y);
+    if (k < 0 || isSolid(map, k)) return false;
+  }
+  return true;
+}
+
+// ---------- vagues ----------
+// Le point du sol est-il à l'écran ? Projection de view.js, écran centré sur le joueur. marge : unités en plus tout autour ; en bas,
+// la hauteur d'une brute s'y ajoute (sa tête dépasse avant ses pieds).
+export function surEcran(state, x, y, marge = 40) {
+  const dx = x - state.player.x, dy = y - state.player.y, u = (dx - dy) * Math.SQRT1_2, v = (dx + dy) * Math.SQRT1_2 / 2;
+  return Math.abs(u) < state.vueL / 2 + marge && v > -state.vueH / 2 - marge && v < state.vueH / 2 + marge + 85;
+}
+
+// Unités au sol, du joueur au milieu du bord de l'écran le plus éloigné ; les coins sont plus loin encore (surEcran).
+const porteeVue = state => Math.max(state.vueL / 2, state.vueH);
+// Distance au-delà de laquelle un ennemi hors de l'écran est déplacé, toujours plus loin que les points d'apparition. La minicarte
+// n'en montre aucun au-delà (overlay.js).
+export const distancePerdu = state => (state.map.spawnMode === 'roam' ? Math.max(LOIN_CASES * state.map.tile, porteeVue(state) + 20 * state.map.tile) : Infinity);
+
+// Ville (ancien:1436-1446) : une case libre, reliée au joueur par le champ, juste hors de l'écran, tirée autour de lui.
+// null s'il n'y en a aucune.
+function pointAutour(state) {
+  const { map, player, rng, field, champ } = state, T = map.tile, R = porteeVue(state) / T;
+  const bon = k => field[k] < Infinity && !surEcran(state, (k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T);
+  const point = k => [(k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T];
+  for (let t = 0; t < 80; t++) {
+    const a = rng() * TAU, rad = R * .6 + rng() * (R * .4 + 14), k = caseEn(map, player.x + Math.cos(a) * rad * T, player.y + Math.sin(a) * rad * T);
+    if (k >= 0 && bon(k)) return point(k);
+  }
+  // quartier fermé, tirages malchanceux : la plus proche des cases atteintes par le champ, pour que la vague ne traîne pas
+  let pres = -1;
+  for (let i = 0; i < champ.n; i++) { const k = champ.cases[i]; if ((pres < 0 || field[k] < field[pres]) && bon(k)) pres = k; }
+  return pres < 0 ? null : point(pres);
+}
+
+export function spawnPoint(state) {
+  const { map, player, rng } = state, T = map.tile;
+  if (map.spawnMode === 'roam') return pointAutour(state);
+  const far = map.spawns.filter(([c, r]) => Math.hypot((c + .5) * T - player.x, (r + .5) * T - player.y) > 260);
+  const list = far.length ? far : map.spawns;
+  const [c, r] = list[Math.floor(rng() * list.length) % list.length];
+  return [(c + .5) * T + (rng() * 8 - 4), (r + .5) * T + (rng() * 8 - 4)];
+}
+
+// false : aucun point d'apparition, l'ennemi reste à venir.
+function spawnEnemy(state) {
+  const { rng, wave } = state;
+  const p = spawnPoint(state);
+  if (!p) return false;
+  const types = [['zombie', 10]];
+  if (wave >= 2) types.push(['runner', 1 + wave]);
+  if (wave >= 4) types.push(['spitter', 1 + wave * .5]);
+  if (wave >= 5) types.push(['brute', wave * .6]);
+  let pick = rng() * types.reduce((s, t) => s + t[1], 0), type = 'zombie';
+  for (const [t, w] of types) { pick -= w; if (pick <= 0) { type = t; break; } }
+  // seule la brute durcit avec les vagues : le reste de la difficulté vient du nombre
+  const T = ETYPES[type], hp = T.hp * (type === 'brute' ? 1 + .1 * Math.max(0, wave - 5) : 1);
+  state.enemies.push({
+    id: state.nextId++, type, x: p[0], y: p[1], r: T.r,
+    hp, max: hp,
+    speed: T.speed * (.9 + rng() * .2) * (1 + Math.min(.25, wave * .015)),
+    ang: 0, atkCd: .5, kvx: 0, kvy: 0, stagger: 0, burn: 0, dead: false, deathT: 0, anim: 'walk', atkAnim: 0,
+    armL: T.arms, armR: T.arms, legL: true, legR: true, headless: false, crawl: false, z0: 0,
+    shootCd: 1.5 + rng() * 1.5, perduT: 0,
+  });
+  return true;
+}
+
+function updateWaves(state, dt) {
+  if (state.inBreak) {
+    state.breakT -= dt;
+    if (state.breakT <= 0) {
+      state.inBreak = false; state.wave++;
+      state.toSpawn = vagueTaille(state.wave);
+      state.spawnInterval = Math.max(.3, 1.2 - state.wave * .06);
+      state.spawnTimer = .5;
+      state.events.push({ type: 'wave', n: state.wave });
+      monterLaser(state);
+    }
+  } else if (state.toSpawn > 0) {
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0 && state.enemies.length < MAX_VIVANTS) {
+      if (spawnEnemy(state)) state.toSpawn--;
+      state.spawnTimer = state.spawnInterval * (.5 + state.rng() * .9);
+    }
+  } else if (state.enemies.length === 0) {
+    state.inBreak = true; state.breakT = 4;
+    const bonus = state.wave * 250;
+    state.score += bonus; checkUnlocks(state);
+    state.events.push({ type: 'waveEnd', bonus });
+  }
+}
+
+// ---------- dégâts ----------
+export function hurtPlayer(state, dmg) {
+  if (state.over) return;
+  const p = state.player;
+  p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
+  state.events.push({ type: 'playerHurt', x: p.x, y: p.y, z0: p.z0 || 0, dmg, mort: p.hp <= 0 });
+  if (p.hp <= 0) state.over = true;
+}
+
+// cause : 'bullet' | 'heavy' (plombs) | 'melee' (batte) | 'blade' (katana) | 'explosion' | 'fire'
+// arme : id de l'arme du joueur qui a porté le coup, donnée par les événements hit et death (weapon) ; null : aucune.
+export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme = null) {
+  if (e.dead) return;
+  e.hp -= dmg;
+  if (kx || ky) {
+    const m = KB_MASS[e.type] * (e.crawl ? 1.2 : 1);
+    e.hitAng = Math.atan2(ky, kx);
+    e.kvx += kx * m; e.kvy += ky * m;
+    const kv = Math.hypot(e.kvx, e.kvy);
+    if (kv > KV_MAX) { e.kvx *= KV_MAX / kv; e.kvy *= KV_MAX / kv; }
+    e.stagger = Math.max(e.stagger, Math.min(.45, Math.hypot(kx, ky) * m / 900));
+    e.anim = 'hit';
+  }
+  state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx) });
+  if (e.hp <= 0) killEnemy(state, e, cause, arme); else rollLimbs(state, e, cause);
+}
+
+function killEnemy(state, e, cause, arme = null) {
+  e.dead = true; e.anim = 'death'; e.deathT = 0;
+  state.kills++;
+  registerKill(state); addScore(state, ETYPES[e.type].score, e.x, e.y);
+  const i = state.enemies.indexOf(e);
+  if (i >= 0) state.enemies.splice(i, 1);
+  const eclate = dismemberDead(state, e, cause);
+  if (!eclate) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
+  state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate });
+  if (state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);
+}
+
+// ---------- caisses (ancien:1537-1540, 1827-1846, 1879-1890) ----------
+function dropPickup(state, x, y) {
+  if (state.pickups.length >= MAX_PICKUPS) return;
+  state.pickups.push({ x, y, life: PICKUP_LIFE });
+}
+
+function collectPickup(state, p) {
+  const { rng, player } = state;
+  const owned = WEAPON_LIST.filter(w => w.pickup && state.arsenal[w.id].unlocked && state.arsenal[w.id].ammo < w.max);
+  if ((player.hp < 70 && rng() < .4) || (!owned.length && player.hp < 100)) {
+    player.hp = Math.min(100, player.hp + 40);
+    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+40 santé'] });
+    return;
+  }
+  if (!owned.length) {
+    state.score += 250; checkUnlocks(state);
+    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+250'] });
+    return;
+  }
+  for (let i = owned.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [owned[i], owned[j]] = [owned[j], owned[i]]; }
+  const textes = [];
+  for (const w of owned.slice(0, 2)) {
+    const a = state.arsenal[w.id];
+    a.ammo = Math.min(w.max, a.ammo + w.pickup); textes.push(`+${w.pickup} ${w.name}`);
+  }
+  state.events.push({ type: 'pickup', x: p.x, y: p.y, textes });
+}
+
+function updatePickups(state, dt) {
+  const { map, player, rng } = state;
+  state.pickupT -= dt;
+  if (state.pickupT <= 0) {
+    state.pickupT = 8 + rng() * 4;
+    for (let tries = 0; tries < 60; tries++) {   // arène : n'importe quelle case accessible ; ville : entre 7 et 20 cases du joueur
+      let c, r;
+      if (map.spawnMode === 'roam') {
+        const a = rng() * TAU, rad = 7 + rng() * 13;
+        c = Math.floor(player.x / map.tile + Math.cos(a) * rad); r = Math.floor(player.y / map.tile + Math.sin(a) * rad);
+        if (c < 1 || r < 1 || c >= map.cols - 1 || r >= map.rows - 1) continue;
+      } else { c = 1 + Math.floor(rng() * (map.cols - 2)); r = 1 + Math.floor(rng() * (map.rows - 2)); }
+      const x = (c + .5) * map.tile, y = (r + .5) * map.tile;
+      if (isSolid(map, r * map.cols + c) || !(state.field[r * map.cols + c] < Infinity) || Math.hypot(x - player.x, y - player.y) < 180) continue;
+      dropPickup(state, x, y); break;
+    }
+  }
+  for (const p of state.pickups) {
+    p.life -= dt;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < player.r + 14) { p.life = 0; collectPickup(state, p); }
+  }
+  state.pickups = state.pickups.filter(p => p.life > 0);
+}
+
+// Allume la mèche d'un baril (ancien:1730, 1565) : toute touche .04 s, réaction en chaîne .14 s.
+// Sans effet s'il brûle déjà ou a explosé ; l'explosion a lieu dans updateBarrels.
+export function igniteBarrel(state, b, fuse = .04) {
+  if (b.exploded || b.fuse >= 0) return;
+  b.fuse = fuse;
+}
+
+function updateBarrels(state, dt) {
+  for (const b of state.barrels) {
+    if (b.exploded || b.fuse < 0) continue;
+    b.fuse -= dt;
+    if (b.fuse <= 0) { b.exploded = true; explode(state, b.x, b.y, EXPLOSION_R, EXPLOSION_DMG); }
+  }
+}
+
+// Explosion d'un baril ou d'une voiture (ancien:1541). Sûre dans une boucle sur les ennemis, balles ou barils : elle n'ajoute
+// ni ne retire rien à ces listes (les ennemis tués sortent de state.enemies, d'où la copie), elle allume seulement les
+// mèches des barils et des voitures voisins. Un ennemi qui survit près du centre (PART_FEU du rayon) prend feu.
+const PART_FEU = .6;
+export function explode(state, x, y, radius, dmg, echelleVoitures = 1) {
+  state.events.push({ type: 'explosion', x, y, radius });
+  for (const e of state.enemies.slice()) {
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < radius + e.r) {
+      const f = 1 - .5 * Math.min(1, d / radius), k = 560 * f / Math.max(d, 1);
+      hurtEnemy(state, e, dmg * f, (e.x - x) * k, (e.y - y) * k, 'explosion');
+      if (!e.dead && d < radius * PART_FEU) e.burn = BRULURE_S;
+    }
+  }
+  pushRagdolls(state, x, y, radius * 1.15, 380);   // les corps se réveillent et sont projetés
+  blastGibs(state, x, y, radius);
+  const p = state.player, pd = Math.hypot(p.x - x, p.y - y);
+  if (pd < radius + p.r) hurtPlayer(state, dmg * .35 * (1 - .5 * Math.min(1, pd / radius)));
+  blastCars(state, x, y, radius, dmg, echelleVoitures);
+  for (const b of state.barrels) if (Math.hypot(b.x - x, b.y - y) < radius) igniteBarrel(state, b, .14);
+}
+
+// ---------- joueur / tirs ----------
+function updatePlayer(state, input, dt) {
+  const p = state.player, map = state.map;
+  let mx = input.moveX || 0, my = input.moveY || 0;
+  const ml = Math.hypot(mx, my);
+  p.moving = ml > .01;
+  if (p.moving) {
+    const k = PLAYER_SPEED * Math.min(1, ml) / ml * dt;
+    p.x += mx * k; p.y += my * k; p.walk += dt * 13;
+  }
+  collideWalls(map, p); collideBarrels(state, p); collideWalls(map, p);
+  if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
+    p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
+  if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
+  if (input.weaponStep) cycleWeapon(state, input.weaponStep);
+  if (input.reload) recharger(state);
+  reglerLaser(state, input.laser);
+  tickWeapons(state, dt);
+  if (input.fire) fire(state);
+}
+
+// Si la case pleine que touche la balle est une voiture, elle l'abîme (vrai).
+const RECUL_IMPACT = 4;                             // unités : l'impact est dessiné devant la tôle
+function toucherVoiture(state, b) {
+  const n = carAtXY(state.map, b.x, b.y);
+  if (n < 0) return false;
+  damageCar(state, state.cars[n], b.dmg);
+  const k = RECUL_IMPACT / Math.hypot(b.vx, b.vy);
+  state.events.push({ type: 'carHit', x: b.x - b.vx * k, y: b.y - b.vy * k, n });
+  return true;
+}
+
+// Retire les balles déjà arrêtées. Une balle qui s'arrête (life <= 0) reste dans la liste, au point touché, jusqu'au pas suivant :
+// même tirée à bout portant, elle est dessinée au moins une fois (render/projectiles.js).
+function oterBalles(state) {
+  const l = state.bullets; let n = 0;
+  for (let i = 0; i < l.length; i++) if (l[i].life > 0) l[n++] = l[i];
+  l.length = n;
+}
+// Balle arrêtée par une case pleine : ramenée à sa dernière place libre. impact { x, y, ang } : mur ou bâtiment ; une voiture
+// a son propre événement.
+function arreterAuMur(state, b, dx, dy) {
+  if (!toucherVoiture(state, b)) state.events.push({ type: 'impact', x: b.x - dx, y: b.y - dy, ang: Math.atan2(b.vy, b.vx) });
+  b.x -= dx; b.y -= dy; b.life = -2;
+}
+
+// Balles et plombs du joueur, avancés de 8 unités au plus à la fois : ils ne sautent ni un mur ni un ennemi.
+function updateBullets(state, dt) {
+  const { map } = state;
+  oterBalles(state);
+  for (const b of state.bullets) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.vx, b.vy) * dt / 8));
+    b.life -= dt;
+    for (let s = 0; s < steps && b.life > -1; s++) {
+      b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
+      if (isWall(map, b.x, b.y)) { arreterAuMur(state, b, b.vx * dt / steps, b.vy * dt / steps); break; }
+      let hit = false;
+      for (const br of state.barrels) {
+        if (!br.exploded && br.fuse < 0 && Math.hypot(br.x - b.x, br.y - b.y) < BARREL_R) { igniteBarrel(state, br); hit = true; break; }
+      }
+      if (hit) { b.life = -2; break; }
+      for (const e of state.enemies) {
+        const dx = e.x - b.x, dy = e.y - b.y, rr = e.r + 2;
+        if (dx * dx + dy * dy >= rr * rr) continue;
+        const k = knockbackSpeed(b.dmg, b.kb) / Math.hypot(b.vx, b.vy);
+        hurtEnemy(state, e, b.dmg, b.vx * k, b.vy * k, b.heavy ? 'heavy' : 'bullet', b.weapon);
+        hit = true; break;                          // tout de suite : l'ennemi tué a quitté la liste
+      }
+      if (hit) { b.life = -2; break; }
+    }
+  }
+}
+
+// ---------- crachats acides (ancien:1656-1664, 1745-1758) ----------
+function spit(state, e) {
+  const { rng } = state;
+  e.shootCd = 1.8 + rng();
+  const a = e.ang + (rng() * .16 - .08), x = e.x + Math.cos(a) * 14, y = e.y + Math.sin(a) * 14;
+  state.eshots.push({ x, y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, life: 2.2, owner: e, trav: 0, bas: !!e.crawl, z0: e.z0 || 0 });   // bas : craché du sol
+  state.events.push({ type: 'spit', x, y, ang: a, id: e.id, crawl: !!e.crawl, z0: e.z0 || 0 });
+}
+
+function updateEshots(state, dt) {
+  const { map, player: p } = state;
+  for (const s of state.eshots) {
+    let cible = null;
+    s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.trav += 320 * dt;
+    if (isWall(map, s.x, s.y)) s.life = 0;
+    else if (Math.hypot(p.x - s.x, p.y - s.y) < p.r + 5) { hurtPlayer(state, ETYPES.spitter.dmg + 2); s.life = 0; cible = p; }
+    else if (s.trav > 30) for (const e of state.enemies) {
+      if (e === s.owner || Math.hypot(e.x - s.x, e.y - s.y) >= e.r + 4) continue;
+      hurtEnemy(state, e, 18, s.vx * .25, s.vy * .25); s.life = 0; cible = e; break;
+    }
+    const h = s.z0 || 0;                             // sans cible : hauteur du vol (fx.js), de la bouche vers le héros
+    if (s.life <= 0) state.events.push({ type: 'spitHit', x: s.x, y: s.y, bas: s.bas, z0: cible ? cible.z0 || 0 : h + ((p.z0 || 0) - h) * Math.min(1, s.trav / 280) });
+  }
+  state.eshots = state.eshots.filter(s => s.life > 0);
+}
+
+// ---------- ennemis ----------
+function moveEnemy(state, e, dt, dirx, diry) {
+  const { map } = state, kv = Math.hypot(e.kvx, e.kvy);
+  const spd = e.speed * (e.burn > 0 ? 1.25 : 1) * (e.stagger > 0 ? .25 : 1);
+  const n = Math.max(1, Math.ceil((kv + spd) * dt / 8)), h = dt / n, damp = Math.exp(-9 * h);
+  for (let i = 0; i < n; i++) {
+    if (e.kvx || e.kvy) {
+      e.x += e.kvx * h; e.y += e.kvy * h;
+      e.kvx *= damp; e.kvy *= damp;
+      if (Math.abs(e.kvx) + Math.abs(e.kvy) < 4) e.kvx = e.kvy = 0;
+    }
+    e.x += dirx * spd * h; e.y += diry * spd * h;
+    collideWalls(map, e); collideBarrels(state, e);
+  }
+}
+
+// Ville : l'ennemi ne peut plus rejoindre le joueur. Il repart d'un point d'apparition, dans le même pas : une vague peut toujours
+// finir, et le joueur ne voit personne disparaître. L'ancien jeu n'avait que la distance ; un zombie sorti du champ et arrêté par
+// un bâtiment y restait bloqué.
+function estPerdu(state, e, d, dt) {
+  const { map } = state;
+  if (map.spawnMode !== 'roam') return false;
+  const k = caseEn(map, e.x, e.y), loin = d > distancePerdu(state);
+  e.perduT = (!loin && k >= 0 && state.field[k] < Infinity) || surEcran(state, e.x, e.y) ? 0 : (e.perduT || 0) + dt;
+  return e.perduT > PERDU_S || (loin && e.perduT > 0);
+}
+// Garde son type, sa santé, ses membres perdus et son feu. false : aucun point d'apparition, il reste où il est ; nouvel essai 1 s
+// plus tard s'il est trop loin, 7 s s'il est hors du champ.
+const SURSIS_S = 1;
+function rapprocher(state, e) {
+  const p = spawnPoint(state);
+  if (!p) { e.perduT = -SURSIS_S; return false; }
+  e.x = p[0]; e.y = p[1]; e.z0 = 0; e.kvx = e.kvy = 0; e.stagger = 0; e.perduT = 0;
+  return true;
+}
+
+function updateEnemies(state, dt) {
+  const { player: p, map } = state;
+  for (const e of state.enemies.slice()) {   // copie : une mort par le feu retire l'ennemi de la liste
+    if (e.atkCd > 0) e.atkCd -= dt;
+    if (e.atkAnim > 0) e.atkAnim -= dt;
+    if (e.stagger > 0) e.stagger -= dt;
+    if (e.burn > 0) {   // brûlure : 14 PV/s pendant BRULURE_S (ancien:1647)
+      e.burn -= dt; e.hp -= 14 * dt;
+      if (e.hp <= 0) { killEnemy(state, e, 'fire'); continue; }
+    }
+    const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
+    if (estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
+    let ux = 0, uy = 0, recule = false, face = null;
+    const cracheur = e.type === 'spitter', vu = d < (cracheur ? 340 : 170) && lineClear(state, e.x, e.y, p.x, p.y);
+    if (cracheur && vu) {   // garde ses distances et crache, toujours face au joueur
+      if (d < 190) { recule = true; ux = -dx / (d || 1); uy = -dy / (d || 1); }
+      else if (d >= 300) { ux = dx / d; uy = dy / d; }
+      face = Math.atan2(dy, dx);
+    } else if (vu) { ux = dx / (d || 1); uy = dy / (d || 1); }
+    else {
+      const s = fieldStep(map, state.field, e.x, e.y);
+      if (s) { const m = Math.hypot(s.dc, s.dr); ux = s.dc / m; uy = s.dr / m; }
+      else if (d > 1) { ux = dx / d; uy = dy / d; }
+    }
+    if (face !== null) e.ang = face; else if (ux || uy) e.ang = Math.atan2(uy, ux);
+    if (cracheur) { e.shootCd = (e.shootCd || 0) - dt; if (vu && e.shootCd <= 0) spit(state, e); }
+    const px = e.x, py = e.y, contact = d < e.r + p.r && !recule;
+    moveEnemy(state, e, dt, contact ? 0 : ux, contact ? 0 : uy);
+    if (d < e.r + p.r + 4 && e.atkCd <= 0 && !(e.stagger > 0)) {
+      const manchot = ETYPES[e.type].arms && e.armL === false && e.armR === false;
+      hurtPlayer(state, ETYPES[e.type].dmg * (manchot ? .7 : 1) * (e.crawl ? .6 : 1));
+      e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35;
+    }
+    const moved = Math.hypot(e.x - px, e.y - py) / dt;
+    e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.stagger > 0 ? 'hit' : e.atkAnim > 0 ? 'attack' : moved < 5 ? 'idle' : e.type === 'runner' ? 'run' : 'walk';
+  }
+  // séparation ennemis / ennemis et ennemis / joueur
+  const list = state.enemies;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
+      if (d2 < rr * rr && d2 > 1e-4) {
+        const d = Math.sqrt(d2), pen = (rr - d) / 2, ux = dx / d, uy = dy / d, wa = b.r / rr, wb = a.r / rr;
+        a.x -= ux * pen * wa * 2; a.y -= uy * pen * wa * 2; b.x += ux * pen * wb * 2; b.y += uy * pen * wb * 2;
+      }
+    }
+    const dx = p.x - a.x, dy = p.y - a.y, rr = a.r + p.r, d2 = dx * dx + dy * dy;
+    if (d2 < rr * rr && d2 > 1e-4) {
+      const d = Math.sqrt(d2), pen = rr - d;
+      p.x += dx / d * pen * .5; p.y += dy / d * pen * .5; a.x -= dx / d * pen * .5; a.y -= dy / d * pen * .5;
+    }
+  }
+  for (const e of list) { collideWalls(map, e); collideBarrels(state, e); }
+  collideWalls(map, p);
+}
+
+// Le héros et les ennemis montent sur les tas de corps (ancien:1824). Hauteur d'image seulement : les coups et les
+// collisions restent à plat.
+function monterSurLesTas(state, dt) {
+  const k = Math.min(1, dt * 10), p = state.player;
+  for (const e of state.enemies) e.z0 = (e.z0 || 0) + (groundAt(state, e.x, e.y) - (e.z0 || 0)) * k;
+  p.z0 += (groundAt(state, p.x, p.y) - p.z0) * k;
+}
+
+// ---------- fin de partie ----------
+// Héros mort : ce qui volait finit sa course sans rien blesser, allumer ni marquer. Balles et crachats s'arrêtent sur ce qu'ils
+// touchent.
+function finirLesTirs(state, dt) {
+  const { map, player: p } = state;
+  oterBalles(state);
+  for (const b of state.bullets) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.vx, b.vy) * dt / 8));
+    const pres = (o, r) => Math.hypot(o.x - b.x, o.y - b.y) < r;
+    b.life -= dt;
+    for (let s = 0; s < steps && b.life > 0; s++) {
+      b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
+      if (isWall(map, b.x, b.y)) { b.x -= b.vx * dt / steps; b.y -= b.vy * dt / steps; b.life = 0; }
+      else if (state.enemies.some(e => pres(e, e.r + 2)) || state.barrels.some(o => !o.exploded && pres(o, BARREL_R))) b.life = 0;
+    }
+  }
+  for (const s of state.eshots) {
+    s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.trav += 320 * dt;
+    if (isWall(map, s.x, s.y) || Math.hypot(p.x - s.x, p.y - s.y) < p.r + 5
+      || (s.trav > 30 && state.enemies.some(e => e !== s.owner && Math.hypot(e.x - s.x, e.y - s.y) < e.r + 4))) s.life = 0;
+    if (s.life <= 0) state.events.push({ type: 'spitHit', x: s.x, y: s.y, bas: s.bas, z0: s.z0 || 0 });
+  }
+  state.eshots = state.eshots.filter(s => s.life > 0);
+}
+
+// ---------- pas de simulation ----------
+// dt : temps réel (s). Tout le monde simulé (héros compris) avance de dt × state.echelleTemps, réduite pendant le ralenti ; seule la
+// visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
+export function stepGame(state, input = {}, dt = 0) {
+  dt = clamp(dt, 0, DT_MAX);
+  if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
+  const tues = state.kills;
+  if (state.over) {   // les derniers tirs, membres et corps finissent leur course
+    finirLesTirs(state, dt); updateGibs(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
+    return state;
+  }
+  state.time += dt;
+  if (input.vueL > 0 && input.vueH > 0) { state.vueL = input.vueL; state.vueH = input.vueH; }
+  updateWaves(state, dt);
+  updatePlayer(state, input, dt);
+  suivreChamp(state, dt);
+  updateCombo(state);
+  const p = state.player;
+  if (state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
+  updatePickups(state, dt);
+  updateEnemies(state, dt);
+  updateBullets(state, dt);
+  updateEshots(state, dt);
+  updateBarrels(state, dt);
+  updateCars(state, dt);
+  updateGibs(state, dt);
+  updateRagdolls(state, dt);
+  monterSurLesTas(state, dt);
+  // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
+  if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) lancerRalenti(state);
+  return state;
+}

@@ -1,0 +1,107 @@
+// Les sept armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+//
+// buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
+// jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
+// héros = +X. userData :
+//  - arme : id ; longueur : étendue en Z ;
+//  - muzzle : Object3D au bout du canon (batte et katana : au bout de l'arme) ;
+//  - grip2 : Object3D dans le creux de la main gauche, ou null (pistolets akimbo : un modèle par main) ;
+//  - bascule : Group des canons qui s'ouvrent autour de leur charnière (double canon : rotation.x > 0 = ouvert), ou null.
+import * as THREE from 'three';
+import { voxelGroup, materiauVoxel, VOXEL_U } from './voxel.js';
+
+export const CUBE_ARME = VOXEL_U / 2;              // 2,5 cm : deux fois plus fin que les personnages
+
+const NOIR = '#30353c', METAL = '#626b77', ACIER = '#a3adb9', CLAIR = '#c9d0d8', BLANC = '#e9edf1';
+const BOIS = '#8f5a2c', BOIS_CLAIR = '#c08a4c', BOIS_FONCE = '#5f3a1c', ROUGE = '#d2352b', JAUNE = '#f2c230';
+
+// Boîte en nombres de cubes : w centré sur x ; y et z = bord bas et bord arrière.
+const b = (y, h, z, d, couleur, w = 2, x = 0) => ({ x: x - w / 2, y, z, w, h, d, couleur });
+// Tranche ronde de rayon 2 ou 3 cubes, axe Z.
+const rond = (r, z, d, couleur) => r < 3 ? [b(-2, 4, z, d, couleur, 4)] : [b(-3, 6, z, d, couleur, 4), b(-2, 4, z, d, couleur, 6)];
+
+// Chaque modèle : { boites, muzzle: [x, y, z], grip2: [x, y, z] | null, bascule: { boites, charniere: [x, y, z] } | absent }, en cubes.
+const MODELES = {
+  bat: {                                           // bois clair, fil de fer barbelé autour du bout
+    boites: [b(-2, 4, -9, 1, BOIS_FONCE, 4), b(-1, 2, -8, 13, NOIR), b(-1, 2, 5, 5, BOIS), ...rond(2, 10, 6, BOIS_CLAIR), ...rond(3, 16, 13, BOIS_CLAIR), ...rond(2, 29, 1, BOIS),
+      ...[17, 20, 23, 26].flatMap((z, i) => [b(-3, 6, z, 1, METAL, 6), b(i % 2 ? 1 : -2, 1, z, 1, BLANC, 1, 3.5), b(i % 2 ? -2 : 1, 1, z, 1, BLANC, 1, -3.5),
+        b(3, 1, z, 1, BLANC, 1, i % 2 ? 1.5 : -.5), b(-4, 1, z, 1, BLANC, 1, i % 2 ? -.5 : 1.5)])],
+    muzzle: [0, 0, 30], grip2: [0, 0, -6],
+  },
+  pistol: {
+    boites: [b(-3, 4, -1, 2, NOIR), b(1, 1, -2, 8, NOIR), b(2, 2, -2, 9, ACIER), b(2, 2, 0, 2, METAL),
+      b(-1, 1, 1, 3, NOIR), b(0, 1, 3, 1, NOIR), b(4, 1, 5, 1, NOIR)],
+    muzzle: [0, 3, 7], grip2: [1, -1, 0],
+  },
+  dual: {                                          // un exemplaire dans chaque main
+    boites: [b(-3, 4, -1, 2, BOIS), b(-5, 2, -1, 2, JAUNE), b(1, 1, -2, 8, METAL), b(2, 2, -2, 9, CLAIR),
+      b(2, 2, 5, 1, ROUGE), b(-1, 1, 1, 3, METAL), b(0, 1, 3, 1, METAL)],
+    muzzle: [0, 3, 7], grip2: null,
+  },
+  double: {                                        // canons côte à côte, courts, qui basculent pour recharger
+    boites: [b(-2, 4, -12, 3, BOIS, 4), b(-1, 4, -9, 4, BOIS, 4), b(-1, 4, -5, 3, BOIS, 2), b(-3, 4, -1, 2, BOIS), b(1, 4, -3, 7, METAL, 6),
+      b(5, 1, -2, 3, NOIR), b(-1, 1, 1, 3, NOIR), b(0, 1, 3, 1, NOIR)],
+    bascule: { charniere: [0, 1, 4], boites: [b(2, 3, 4, 16, ACIER, 2, -2), b(2, 3, 4, 16, ACIER, 2, 2), b(2, 2, 4, 16, NOIR), b(3, 1, 4, 1, ROUGE, 2, -2), b(3, 1, 4, 1, ROUGE, 2, 2),
+      b(0, 2, 5, 8, BOIS_CLAIR, 6), b(4, 1, 19, 1, JAUNE)] },
+    muzzle: [0, 3.5, 20], grip2: [0, 0, 9],
+  },
+  katana: {                                        // tranchant vers −Y, pointe relevée vers le dos de la lame
+    boites: [b(-1, 2, -9, 1, JAUNE), b(-1, 2, -8, 13, NOIR), ...[-7, -4, -1, 2].map(z => b(-1, 2, z, 1, ROUGE)),
+      b(-2, 4, 5, 1, JAUNE, 6), b(-3, 6, 5, 1, JAUNE, 4), b(-1, 2, 6, 2, JAUNE),
+      ...[[8, 10, -1], [18, 9, 0], [27, 6, 1]].flatMap(([z, d, y]) => [b(y, 1, z, d, BLANC, 1, .5), b(y + 1, 2, z, d, ACIER, 1, .5)]),
+      b(3, 1, 33, 1, BLANC, 1, .5), b(4, 1, 33, 2, ACIER, 1, .5)],
+    muzzle: [0, 4, 35], grip2: [0, 0, -6],
+  },
+  shotgun: {                                       // canon long, chargeur tubulaire dessous, bois clair
+    boites: [b(-1, 3, -11, 3, BOIS), b(0, 3, -8, 5, BOIS), b(-1, 3, -3, 4, BOIS), b(1, 4, -3, 10, METAL, 4),
+      b(3, 2, 7, 18, ACIER), b(1, 2, 7, 15, NOIR), b(0, 3, 10, 8, BOIS_CLAIR, 4), b(2, 1, 0, 3, ROUGE, 4), b(5, 1, 23, 1, JAUNE)],
+    muzzle: [0, 4, 25], grip2: [0, 0, 13],
+  },
+  autoshotgun: {                                   // chargeur tambour, canon court et large
+    boites: [b(-3, 4, -1, 2, NOIR), b(-1, 5, -11, 2, NOIR), b(0, 4, -9, 6, METAL), b(1, 4, -4, 14, METAL, 4),
+      b(5, 2, -2, 10, NOIR), b(7, 1, -2, 10, ROUGE), b(-6, 7, 3, 5, NOIR, 6), b(-5, 5, 2, 7, NOIR, 6), b(-4, 3, 2, 7, ROUGE, 8),
+      b(1, 4, 10, 7, NOIR, 6), b(2, 3, 17, 4, ACIER, 4), b(1, 5, 20, 2, NOIR, 6)],
+    muzzle: [0, 3, 22], grip2: [0, 0, 13],
+  },
+};
+
+const cache = new Map();                           // nom de pièce → géométrie, jamais libérée
+function geometrie(cle, boites) {
+  if (!cache.has(cle)) {
+    const U = CUBE_ARME;
+    cache.set(cle, voxelGroup(boites.map(o => ({ x: o.x * U, y: o.y * U, z: o.z * U, w: o.w * U, h: o.h * U, d: o.d * U, couleur: o.couleur })), U));
+  }
+  return cache.get(cle);
+}
+function piece(cle, boites) {
+  const m = new THREE.Mesh(geometrie(cle, boites), materiauVoxel());
+  m.name = 'arme:' + cle; m.castShadow = m.receiveShadow = true;
+  return m;
+}
+function repere(g, nom, p) {
+  const o = new THREE.Object3D(); o.name = nom; o.position.fromArray(p).multiplyScalar(CUBE_ARME); g.add(o);
+  return o;
+}
+
+export function buildWeaponModel(id) {
+  const m = Object.hasOwn(MODELES, id) ? MODELES[id] : null;
+  if (!m) throw new Error(`Arme sans modèle : ${id}`);
+  const g = new THREE.Group(); g.name = 'arme:' + id;
+  g.add(piece(id, m.boites));
+  let bascule = null;
+  if (m.bascule) {
+    bascule = new THREE.Group(); bascule.name = 'bascule'; bascule.position.fromArray(m.bascule.charniere).multiplyScalar(CUBE_ARME);
+    const canons = piece(id + ':bascule', m.bascule.boites); canons.position.copy(bascule.position).negate();
+    bascule.add(canons); g.add(bascule);
+  }
+  const taille = new THREE.Box3().setFromObject(g);
+  g.userData = { arme: id, longueur: taille.max.z - taille.min.z, muzzle: repere(g, 'muzzle', m.muzzle), grip2: m.grip2 ? repere(g, 'grip2', m.grip2) : null, bascule };
+  return g;
+}
+
+// Construit d'avance les géométries (une fois par page) : aucun à-coup à la première sélection.
+export function prechargerArmes() {
+  for (const id in MODELES) { const m = MODELES[id]; geometrie(id, m.boites); if (m.bascule) geometrie(id + ':bascule', m.bascule.boites); }
+}
+// Nombre d'armes dont la géométrie est déjà construite.
+export function armesPretes() { return Object.keys(MODELES).filter(id => cache.has(id)).length; }

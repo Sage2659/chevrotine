@@ -1,0 +1,30 @@
+// Constantes de jeu : cases, armes, ennemis.
+export const TILE = 40;
+
+// Armes, dans l'ordre des touches 1 à 7 et du score qui les débloque (`unlock`, 0 : dès le départ).
+//   rate  s entre deux coups ; dmg  dégâts par balle, plomb ou coup ; kb  recul (game.js : knockbackSpeed) ;
+//   start, pickup, max  munitions au déblocage, par caisse, au plus (Infinity : arme sans munitions) ;
+//   short  nom dans la barre d'armes ; heavy  gros plombs, qui arrachent.
+// Armes à feu : spread  demi-ouverture du tir (rad, avant state.player.dispersion) ; speed  unités/s ; pellets  plombs par tir ;
+//   dual  deux canons tour à tour ; mag, reload  cartouches du chargeur et durée de sa recharge (s).
+// type 'melee' : reach  portée depuis le centre du héros ; arc  ouverture totale du coup, en degrés ; cut  coupe les membres.
+export const WEAPON_LIST = [
+  { id:'bat',         name:'Batte barbelée',       short:'BATTE',       unlock:0,     type:'melee', rate:.5, dmg:45, reach:58, arc:100, kb:3.4, start:Infinity },
+  { id:'pistol',      name:'Pistolet',             short:'PISTOLET',    unlock:0,     rate:.24, dmg:24, spread:.03, speed:1900, pellets:1, kb:1, start:Infinity },
+  { id:'dual',        name:'Pistolets akimbo',     short:'AKIMBO',      unlock:2000,  rate:.12, dmg:22, spread:.05, speed:1900, pellets:1, kb:.9, dual:true, start:240, pickup:180, max:720 },
+  { id:'double',      name:'Fusil à double canon', short:'DOUBLE',      unlock:8000,  rate:.18, dmg:40, spread:.26, speed:1700, pellets:10, kb:3, heavy:true, mag:2, reload:1.1, start:40, pickup:24, max:120 },
+  { id:'katana',      name:'Katana',               short:'KATANA',      unlock:18000, type:'melee', rate:.4, dmg:90, reach:66, arc:130, kb:.5, cut:true, start:Infinity },
+  { id:'shotgun',     name:'Pompe semi-auto',      short:'POMPE',       unlock:40000, rate:.35, dmg:36, spread:.2,  speed:1800, pellets:8, kb:2.6, heavy:true, start:60, pickup:40, max:160 },
+  { id:'autoshotgun', name:'Pompe automatique',    short:'POMPE AUTO',  unlock:80000, rate:.2,  dmg:35, spread:.22, speed:1800, pellets:9, kb:2.2, heavy:true, start:80, pickup:10, max:200 },
+];
+export const WEAPONS = Object.fromEntries(WEAPON_LIST.map(w => [w.id, w]));
+
+// Couleurs/tenues : côté rendu. `scale` = échelle du modèle 3D. `arms` : false = ne perd jamais ses bras (cracheur).
+export const ETYPES = {
+  zombie:  { r:13, speed:68,  hp:70,   dmg:10, score:120,  arms:true,  scale:1 },
+  runner:  { r:11, speed:128, hp:45,   dmg:7,  score:170,  arms:true,  scale:0.85 },
+  brute:   { r:20, speed:52,  hp:1400, dmg:24, score:1000, arms:true,  scale:1.5 },
+  spitter: { r:14, speed:62,  hp:95,   dmg:8,  score:330,  arms:false, scale:1.08 },
+};
+
+export const KB_MASS = { zombie: 1, runner: 1.3, brute: .22, spitter: .9 };

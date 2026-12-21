@@ -1,0 +1,312 @@
+// Personnages vivants : un Character (characters.js + tenue outfits.js) par ennemi de la
+// simulation (clé `enemy.id`) et un pour le héros. Lit l'état, ne le modifie jamais.
+//  - crée / retire selon state.enemies ; un ennemi disparu dont le cadavre (même id) est dans
+//    state.corpses passe au gestionnaire de cadavres : il quitte ses animations et suit son corps physique ;
+//  - orientation : sim `ang` (0 = +x) → modèle (face +Z local) : rotation.y = π/2 − ang ;
+//  - clip : `anim` de la simulation, la vitesse mesurée départage marche (< 90 px/s) et course ;
+//    `hit` pendant le chancellement ;
+//  - héros : tient state.player.weapon ; haut du corps en visée (characters.js, aimPose.js), Pistol_Shoot
+//    aux tirs lents, recul à chaque tir, mouvement de l'arme à chaque coup de mêlée (`swing`), recharge du double canon
+//    (arsenal[…].reloadT) ; partie finie : `death`, sans visée ;
+//  - setPack(id) : charge le pack, puis remplace les vivants (même position, clip rejoué) ; les
+//    mourants et cadavres gardent leur modèle. Atomique : en cas d'échec (chargement, ou création
+//    d'un personnage du nouveau pack), le pack courant et son identifiant sont gardés ;
+//  - reset() : nouvelle partie (vivants, héros, cadavres libérés ; les identifiants repartent à 1).
+//  - membres perdus (limbs.js) : relus à chaque image sur l'ennemi, puis sur son cadavre ; un corps éclaté n'a pas de
+//    cadavre, son personnage est retiré ; les morceaux de state.gibs sont dessinés ici (gibs()) ;
+//  - rampant (e.crawl) : clip `crawl` à plat ; jamais `hit`, qui le relèverait ;
+//  - rendu voxel (voxel.js) : tout personnage habillé (vivant, héros, cadavre) est affiché en cubes ; le
+//    coût (une fois par tenue) est payé dans l'essai à blanc de setPack, au chargement, comme celui des armes.
+// count() = nombre d'ennemis vivants affichés (le héros n'est pas compté).
+// opts.loadPack (tests : faux packs sans réseau), opts.corpses (gestionnaire de cadavres),
+// opts.precharger (tests : remplace la construction d'avance des armes),
+// opts.look : personnalisation du héros (look.js) ; absent : tenue civile du pack. Ses cubes sont construits au chargement du pack
+// et par setLook(look), jamais en jeu, et gardés d'une partie à l'autre ; ceux du look précédent sont libérés.
+// opts.voxel === false : garder les modèles d'origine (tests, comparaisons de mesure).
+import { loadPack as loadPackDefaut, ROLE_KEYS } from './packs.js';
+import { createCharacter, CLIP_VISEE } from './characters.js';
+import { applyOutfit } from './outfits.js';
+import { applyLook, preparerLook } from './look.js';
+import { createCorpses } from './corpses.js';
+import { voxeliserPersonnage } from './voxel.js';
+import { applyMissing, lossesOf, createGibs } from './limbs.js';
+import { prechargerSilhouette } from './ragdollPose.js';
+import { prechargerArmes } from './weaponModels.js';
+import { ETYPES, WEAPONS } from '../sim/config.js';
+
+export const SEUIL_COURSE = 90;            // px/s
+const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
+const LISSAGE = 10;                        // 1/s, lissage de la vitesse mesurée
+const ADOPTIONS = 2;                       // personnages créés par image pour des cadavres qui n'en ont pas
+const TIR_LENT = .21;                      // s entre deux coups : en dessous, Pistol_Shoot n'a pas le temps d'être joué
+const forceTir = w => w.heavy ? 1 : w.rate >= TIR_LENT ? .7 : .4;   // recul de l'arme, 0 à 1
+const TENUE_S = .06;                       // s au-delà de la cadence avant de revenir en garde : des coups enchaînés s'enchaînent aussi à l'image
+// Zombie au sol : bascule (rad), hauteur, recul du corps (tête au point simulé : elle atteint
+// les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
+const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
+const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
+const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
+
+// Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
+export function clipFor(anim, speed) {
+  if (anim === 'walk' || anim === 'run') return speed < SEUIL_COURSE ? 'walk' : 'run';
+  return anim || 'idle';
+}
+
+// Vitesse de lecture des clips de déplacement, pour limiter le patinage des pieds.
+function rate(clip, speed) {
+  if (clip === 'walk') return Math.min(1.6, Math.max(0.6, speed / 60));
+  if (clip === 'run') return Math.min(1.6, Math.max(0.7, speed / 160));
+  return 1;
+}
+
+export function createActors(scene, packId, opts = {}) {
+  const load = opts.loadPack || loadPackDefaut;
+  const corpses = opts.corpses || createCorpses(scene), gibs = createGibs(scene);
+  const vivants = new Map();               // id → acteur
+  let pack = null, idCourant = null, demande = 0, stamp = 0, hero = null;
+  let look = opts.look || null, lookPret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène
+
+  function makeCharacter(role, type, lp = pack) {
+    const lr = lp.roles[role];
+    const ch = createCharacter(lp, role, lr.desc.outfit);
+    if (role === 'hero' && look && lr.desc.outfit) applyLook(ch, lp, look);
+    else if (lr.desc.outfit) {
+      applyOutfit(ch, lr.desc.outfit, lr.desc);
+      if (opts.voxel !== false) voxeliserPersonnage(ch, { yeux: lr.desc.yeux });
+    }
+    ch.object3D.scale.multiplyScalar(type ? ETYPES[type].scale : 1);
+    ch.object3D.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(ch.object3D);
+    return ch;
+  }
+
+  function retenirLook(lp) {
+    const avant = lookPret;
+    lookPret = look && lp.roles.hero.desc.outfit ? preparerLook(lp, look) : null;
+    if (avant) avant.liberer();
+  }
+
+  function newActor(role, type, x, y) {
+    return { character: makeCharacter(role, type), role, type, x, y, v: 0, clip: null, stamp, sol: false, coup: 0, crachat: 0, anim: null };
+  }
+
+  // Remplace le modèle d'un acteur par celui du pack courant (même position/orientation).
+  // libererAncien = false : l'appelant libère l'ancien personnage (retour en arrière possible).
+  function remake(a, libererAncien = true) {
+    const old = a.character;
+    a.character = makeCharacter(a.role, a.type);
+    a.character.object3D.position.copy(old.object3D.position);
+    a.character.object3D.rotation.copy(old.object3D.rotation);
+    a.clip = null; a.sol = false;
+    if (libererAncien) old.dispose();
+  }
+
+  // Couche le personnage (rampant). Renvoie le clip de reptation.
+  function coucher(c) {
+    const plat = c.hasClip('crawl');
+    const [bascule, haut, avance] = plat ? AU_SOL : AU_SOL_BASCULE;
+    c.setPosture(bascule, haut + (pack.roles[c.role].desc.ventre ? HAUT_VENTRE : 0), avance);
+    return plat ? 'crawl' : 'walk';
+  }
+  // Rampant : un seul clip, plus ou moins vite ; mordre = bras plus rapides et bond en avant.
+  function ramper(a, e, dt) {
+    const c = a.character, clip = c.hasClip('crawl') ? 'crawl' : 'walk';
+    if (!a.sol) { a.sol = true; coucher(c); }
+    if (e.anim === 'attack' && a.anim !== 'attack') a.coup = COUP_S;
+    if (a.clip !== clip) { c.play(clip, { fade: .25 }); a.clip = clip; }
+    c.setSpeed(a.coup > 0 ? 2.4 : e.stagger > 0 ? .4 : Math.min(1.7, Math.max(.5, a.v / 30)));
+    a.coup = Math.max(0, a.coup - dt);
+  }
+
+  function animate(a, x, y, z0, ang, anim, dt, e = null) {
+    const o = a.character.object3D;
+    const recule = e && e.type === 'spitter' && (x - a.x) * Math.cos(ang) + (y - a.y) * Math.sin(ang) < 0;   // marche en arrière
+    if (dt > 0) {
+      const inst = Math.hypot(x - a.x, y - a.y) / dt;
+      a.v += (inst - a.v) * Math.min(1, LISSAGE * dt);
+    }
+    a.x = x; a.y = y;
+    o.position.set(x, z0 || 0, y);                // z0 : monté sur un tas de corps
+    o.rotation.y = Math.PI / 2 - ang;
+    if (e && e.crawl) ramper(a, e, dt);
+    else {
+      const clip = clipFor(anim, a.v);
+      if (clip !== a.clip) {
+        a.character.play(clip, { loop: !ONE_SHOT[clip] });
+        a.clip = clip;
+      }
+      a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));
+    }
+    if (e) {
+      if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
+      const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
+      a.character.setElan(e.crawl ? 0 : salut, Math.sin(a.coup / COUP_S * Math.PI) * BOND + (e.crawl ? salut * 20 : 0));
+      applyMissing(a.character, lossesOf(e));
+    }
+    a.anim = anim;
+    a.character.update(dt);
+  }
+
+  // Arme à montrer : celle qui a tiré dans l'image, sinon celle du joueur. À la dernière munition la simulation
+  // a déjà changé d'arme ; flash et balles doivent quand même sortir du bon canon.
+  function armeAffichee(state) {
+    for (let i = state.events.length - 1; i >= 0; i--) {
+      const e = state.events[i];
+      if ((e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;
+    }
+    return state.player.weapon;
+  }
+
+  // Réaction du héros à un événement de la simulation.
+  function animerTir(c, e, p) {
+    const w = WEAPONS[e.weapon];
+    if (!w) return;
+    if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S);
+    if (e.type !== 'shot') return;
+    // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
+    const gauche = !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;
+    c.kick(forceTir(w), gauche);
+    if (w.rate >= TIR_LENT) c.setUpperClip('shoot', { loop: false, fade: .04 });
+  }
+
+  function syncHero(state, dt) {
+    const p = state.player;
+    if (!hero) hero = newActor('hero', null, p.x, p.y);
+    const c = hero.character;
+    c.holdWeapon(armeAffichee(state));
+    c.setAiming(!state.over);
+    if (state.over) c.setUpperClip(null);
+    else {
+      if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
+      for (let i = 0; i < state.events.length; i++) animerTir(c, state.events[i], p);
+      const w = WEAPONS[p.weapon], reste = w && w.mag && state.arsenal ? state.arsenal[p.weapon].reloadT : 0;
+      c.setReload(reste > 0 ? 1 - reste / w.reload : -1);
+    }
+    const anim = state.over ? 'death' : p.moving ? 'run' : 'idle';
+    animate(hero, p.x, p.y, p.z0, p.angle, anim, dt);
+  }
+
+  function findCorpse(state, id) {
+    for (let i = state.corpses.length - 1; i >= 0; i--) if (state.corpses[i].id === id) return state.corpses[i];
+    return null;
+  }
+
+  // Cadavres de la simulation sans personnage (morts avant le chargement du pack, ou id perdu) : créés dans la pose de
+  // leurs points, quelques-uns par image.
+  function adopterCadavres(state) {
+    for (let i = 0, n = 0; i < state.corpses.length && n < ADOPTIONS; i++) {
+      const c = state.corpses[i];
+      if (corpses.has(c)) continue;
+      const ch = makeCharacter(c.type, c.type);
+      ch.object3D.position.set(c.x, c.z0 || 0, c.y);
+      ch.object3D.rotation.y = Math.PI / 2 - (c.ang || 0);
+      applyMissing(ch, lossesOf(c));
+      corpses.add(c, ch, 0); n++;
+    }
+  }
+
+  const api = {
+    corpses,
+    ready: null,
+    isReady() { return !!pack; },
+    packId() { return idCourant; },
+    count() { return vivants.size; },
+    gibs() { return gibs; },
+    hero() { return hero && hero.character; },
+    personnageDe(id) { const a = vivants.get(id); return a ? a.character : null; },
+    objectOf(id) { const a = vivants.get(id); return a ? a.character.object3D : null; },
+
+    sync(state, dt) {
+      if (!pack) return;
+      stamp++;
+      corpses.purger(state);                        // avant d'ajouter les morts de l'image
+      syncHero(state, dt);
+      for (let i = 0; i < state.events.length; i++) {
+        const ev = state.events[i], a = ev.type === 'spit' && vivants.get(ev.id);
+        if (a) a.crachat = CRACHAT_S;
+      }
+      for (let i = 0; i < state.enemies.length; i++) {
+        const e = state.enemies[i];
+        let a = vivants.get(e.id);
+        if (!a) { a = newActor(e.type, e.type, e.x, e.y); vivants.set(e.id, a); }
+        a.stamp = stamp;
+        animate(a, e.x, e.y, e.z0, e.ang, e.stagger > 0 && !e.crawl ? 'hit' : e.anim, dt, e);
+      }
+      for (const [id, a] of vivants) {
+        if (a.stamp === stamp) continue;
+        vivants.delete(id);
+        const c = findCorpse(state, id);
+        if (c && !corpses.has(c)) { applyMissing(a.character, lossesOf(c)); corpses.add(c, a.character); }
+        else a.character.dispose();
+      }
+      adopterCadavres(state);
+      corpses.sync(state, dt);
+      gibs.sync(state);
+    },
+
+    // Change de pack. La promesse rejette (message) si le chargement échoue ; le pack courant reste.
+    setPack(id) {
+      const n = ++demande;
+      return load(id).then(lp => {
+        if (n !== demande) return idCourant;       // une demande plus récente l'emporte
+        // Essai à blanc : un personnage par rôle avec le nouveau pack, libéré aussitôt. Une erreur
+        // de description (couleur, os, clip, tenue) lève ici, avant tout changement.
+        for (const r of ROLE_KEYS) {
+          let essai;
+          try { essai = makeCharacter(r, r === 'hero' ? null : r, lp); }
+          catch (e) { throw new Error(`Pack « ${id} » inutilisable (${r}) : ${e && e.message ? e.message : e}`); }
+          if (r !== 'hero') prechargerSilhouette(essai);   // rien à calculer à la première mort
+          essai.dispose();
+        }
+        (opts.precharger || prechargerArmes)();
+        if (opts.voxel !== false) gibs.prepare(lp);   // morceaux et moignons : rien à construire au premier démembrement
+        const avant = pack, idAvant = idCourant;
+        const refaits = [];                          // [acteur, ancien personnage, ancien clip]
+        pack = lp; idCourant = id;
+        try {
+          for (const a of [...vivants.values(), ...(hero ? [hero] : [])]) {
+            const old = a.character, clip = a.clip;
+            remake(a, false);
+            refaits.push([a, old, clip]);
+          }
+        } catch (e) {                                // retour en arrière complet
+          for (const [a, old, clip] of refaits) { const neuf = a.character; a.character = old; a.clip = clip; neuf.dispose(); }
+          pack = avant; idCourant = idAvant;
+          if (avant && opts.voxel !== false) gibs.prepare(avant);
+          throw new Error(`Pack « ${id} » inutilisable : ${e && e.message ? e.message : e}`);
+        }
+        retenirLook(lp);
+        for (const [, old] of refaits) old.dispose();
+        return id;
+      });
+    },
+
+    // Change l'apparence du héros. À appeler hors du jeu : le héros déjà affiché est refait tout de suite.
+    setLook(neuf) {
+      look = { ...neuf };
+      if (!pack) return;
+      retenirLook(pack);
+      if (hero) remake(hero);
+    },
+
+    // Nouvelle partie : libère vivants, héros et cadavres, vide les morceaux. Le pack courant est gardé.
+    reset() {
+      for (const a of vivants.values()) a.character.dispose();
+      vivants.clear();
+      if (hero) { hero.character.dispose(); hero = null; }
+      corpses.clear(); gibs.reset();
+    },
+
+    dispose() {
+      for (const a of vivants.values()) a.character.dispose();
+      vivants.clear();
+      if (hero) { hero.character.dispose(); hero = null; }
+      corpses.clear(); gibs.dispose();
+      if (lookPret) { lookPret.liberer(); lookPret = null; }
+    },
+  };
+  api.ready = api.setPack(packId);
+  api.ready.catch(() => {});                       // l'appelant affiche l'erreur
+  return api;
+}

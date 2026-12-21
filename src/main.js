@@ -1,0 +1,281 @@
+// Démarrage, états du jeu (menu.js) et boucle principale. En jeu : entrée -> simulation -> personnages, sons, effets, objets ->
+// caméra -> rendu -> HUD. La simulation ne dépend pas de Three.js. Sons, calque 2D et effets lisent state.events AVANT qu'ils soient vidés.
+// Au titre : la carte chargée défile lentement, sans simulation. En pause : rien n'avance, l'image reste affichée.
+// Paramètres d'URL : ?carte=city (Bressuire) ou arena : carte choisie au titre ; ?bench=1 (mesure, voir render/bench.js ; &combat=1, &ralenti=1) ou
+// ?manuel=1 : la partie démarre sans passer par le titre (arène par défaut) et ne se met jamais en pause toute seule ;
+// ?qualite=basse|haute (basse par défaut au doigt) ; ?tactile=1|0 : commandes tactiles imposées ou non (tactile.js) ; ?pr=1 : densité de pixels imposée ; ?entree=0 : sans l'écran d'entrée (titre.js), qui précède le menu.
+import { Vector3 } from 'three';
+import { frameDt } from './frameDt.js';
+import { afficherPanne, createBoucle, createGarde } from './garde.js';
+import { createMonde } from './monde.js';
+import { createRecords } from './records.js';
+import { createMenu, createPartie } from './menu.js';
+import { createTitre } from './titre.js';
+import { stepGame } from './sim/game.js';
+import { createInput } from './sim/input.js';
+import { createView } from './render/view.js';
+import { fermerTrou } from './render/occlusion.js';
+import { PACKS, PACK_DEFAUT, loadPack } from './render/packs.js';
+import { loadLook, saveLook } from './render/look.js';
+import { createStudio, cadreLook } from './render/studio.js';
+import { nouvellePartie } from './restart.js';
+import { createActors } from './render/actors.js';
+import { createCapsules } from './render/capsules.js';
+import { createFx } from './render/fx.js';
+import { createProps } from './render/props.js';
+import { createProjectiles, hauteurVisee } from './render/projectiles.js';
+import { createDouilles } from './render/douilles.js';
+import { createChoixLaser, createLaser } from './render/laser.js';
+import { createVisee } from './render/visee.js';
+import { createOverlay } from './render/overlay.js';
+import { createAudio } from './audio.js';
+import { createVibrations } from './vibrations.js';
+import { createTactile, estTactile, pleinEcran } from './tactile.js';
+import { createResolution } from './resolution.js';
+import { createHud } from './render/hud.js';
+import { runBench } from './render/bench.js';
+import { createChronoGpu } from './render/chronoGpu.js';
+
+const params = new URLSearchParams(location.search);
+const BENCH = params.get('bench') === '1', MANUEL = params.get('manuel') === '1', DIRECT = BENCH || MANUEL;
+const TACTILE = estTactile(params);
+const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
+const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
+const FOND_IMAGE = 1 / 31, FOND_RAYON = 230, FOND_TOUR = 80;   // titre : 30 images/s ; promenade autour du départ (unités, s par tour)
+const canvas = document.getElementById('jeu'), calque = document.getElementById('calque'), avisEl = document.getElementById('avis');
+function erreur(msg) {
+  console.error(msg);
+  const e = document.getElementById('erreur'); e.textContent = msg; e.style.display = 'flex';
+}
+// Message non bloquant en haut de l'écran (le jeu continue). duree en ms, 0 = permanent.
+let avisMinuterie = 0;
+function avis(msg, duree = 0, console_ = 'warn') {
+  if (console_) console[console_](msg);
+  avisEl.textContent = msg; avisEl.style.display = 'block';
+  clearTimeout(avisMinuterie);
+  if (duree) avisMinuterie = setTimeout(() => { avisEl.style.display = 'none'; }, duree);
+}
+// Laisse le navigateur afficher l'écran courant avant un long travail (sans image si l'onglet est caché).
+const peindre = () => new Promise(r => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 120); });
+
+// Écran d'entrée : couvre tout, reçoit seul clavier, souris et manette. La carte se charge pendant sa première image, immobile ;
+// le fond du menu n'est dessiné qu'à partir du noir (ses shaders se compilent là). null : absent ou terminé.
+let entree = null, fondVisible = true, chargementFini = () => {};
+if (!DIRECT && params.get('entree') !== '0') {
+  fondVisible = false;
+  entree = createTitre(document.body, {
+    tactile: TACTILE,
+    attendre: new Promise(r => { chargementFini = r; }),
+    async surNoir() { fondVisible = true; for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(r)); },
+    surFin() { entree = null; },
+  });
+}
+
+try {
+  const state = {}, view = createView(canvas), garde = createGarde();
+  const tactile = TACTILE ? createTactile(document.getElementById('tactile'), { surPause: () => partie.setPause(true), surArme: i => input.choisirArme(i) }) : null;
+  const input = createInput(canvas, tactile ? tactile.api : navigator);
+  if (TACTILE) { view.densiteMax = 1.5; view.petitEcran = true; }
+  view.setQuality(QUALITE);
+  const prForce = parseFloat(params.get('pr'));             // mesures : densité de pixels imposée
+  if (prForce > 0) view.pixelRatio = Math.min(3, prForce);
+  view.resize();
+  const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
+  const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
+  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE }), fx = createFx(view.scene), props = createProps(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
+  const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee });
+  const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
+  hud.setStyle(`qualité ${QUALITE}`);
+  // les navigateurs n'autorisent le son qu'après un geste
+  for (const geste of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(geste, () => audio.init());
+
+  // Les fichiers des modèles arrivent en parallèle, mais les personnages ne sont préparés qu'une fois la première carte construite :
+  // mesuré, l'ordre inverse ajoute environ 1 ms de calcul par image en ville. Ni la carte graphique (même durée) ni les textures du
+  // sol n'y sont pour quelque chose ; l'origine exacte n'est pas prouvée.
+  let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
+  const chargerCarte = id => monde.charger(id).finally(carteFaite);
+
+  // Personnages : modèles du pack réaliste ; capsules de secours s'il n'a pas pu être chargé (le jeu continue).
+  let look = loadLook(), pack = null, modelesKO = false;
+  const actors = createActors(view.scene, PACK_DEFAUT, { look, loadPack: async id => { const lp = await loadPack(id); await premiereCarte; return lp; } });
+  const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; })
+    .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
+  const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser };
+
+  // ---------- états ----------
+  let chaud = null, aRedessiner = false, bilan = {};         // chaud : carte dont les shaders sont prêts, modèles compris
+  let apercu = null, apercuNeuf = false;                      // look montré dans l'écran de personnalisation
+  const partie = createPartie({
+    async demarrer(id) {
+      if (monde.id !== id || !actors.isReady()) await peindre();
+      await chargerCarte(id); await pret;
+      nouvellePartie(state, monde.map, modules);
+      chauffer();
+    },
+    abandonner() { nouvellePartie(state, monde.map, modules); fondT = 0; },
+    surEtat(etat, avant) {
+      input.relacher();
+      if (tactile) tactile.montrer(etat === 'play');
+      hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
+      if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
+      if (etat === 'pause') aRedessiner = true;
+      if (etat === 'over') bilan = { carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: records.proposer(monde.id, state.score) };
+      menu.montrer(etat, avant);
+    },
+  });
+  const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
+  const menu = createMenu(document.getElementById('menu'), {
+    partie, records, carte: CARTE, look, son, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
+    surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
+    // chargement sans réponse : seule une nouvelle page redemande les fichiers
+    surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
+    surLook(l) { look = l; saveLook(l); actors.setLook(l); },
+    surOption: () => audio.play('option'),
+  });
+  hud.montrer(false); overlay.montrer(false);
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) son.basculer(); });
+  if (TACTILE) document.addEventListener('click', e => { if (e.target.closest('[data-action=jouer]')) pleinEcran(); }, true);
+  addEventListener('resize', () => { view.resize(); overlay.resize(); aRedessiner = true; });
+
+  // ---------- image de jeu ----------
+  // Rendu d'une image à partir de l'état : personnages, effets (événements de l'image), caméra.
+  // dt : temps réel. Le monde (personnages, corps, balles, douilles, effets) avance de dtMonde, le temps que la simulation vient de
+  // lui faire vivre (state.echelleTemps, ralenti.js) ; la caméra et sa secousse, les trous de visibilité, le calque et le HUD gardent le temps réel.
+  // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
+  const _bouche = new Vector3();
+  const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0];   // visee : point visé, pour le viseur de la manette
+  let curseur = '';
+  const perf = { ms: 0, max: 0, n: 0, fps: 60 };
+  function renderFrame(dt) {
+    const p = state.player, ville = monde.ville, dtMonde = dt * state.echelleTemps;
+    const t0 = performance.now();
+    if (actors.isReady() && !modelesKO) {
+      try { actors.sync(state, dtMonde); }
+      catch (e) { // modèles hors service : retour définitif aux capsules, le jeu continue
+        modelesKO = true;
+        try { actors.dispose(); } catch { /* déjà cassé */ }
+        avis(`Erreur d'affichage des modèles 3D : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error');
+      }
+    } else capsules.sync(state);
+    const heros = actors.isReady() && !modelesKO ? actors.hero() : null;
+    const bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
+    garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
+    garde('Douilles', () => douilles.update(state, dtMonde));
+    garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load'));
+    garde('Sons', () => audio.handle(state.events, state.echelleTemps));
+    garde('Vibrations', () => vibrations.handle(state.events));
+    garde('Calque (événements)', () => overlay.handle(state.events, state));
+    garde('Effets (événements)', () => fx.handle(state.events, bouche));
+    state.events.length = 0;
+    garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
+    garde('Barils et caisses', () => props.sync(state));
+    if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
+
+    view.follow(p.x, p.y, dt);
+    if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
+    fx.applyShake(view.camera);
+    view.renderer.render(view.scene, view.camera);
+    fx.resetShake(view.camera);   // la visée de l'image suivante lit la caméra sans secousse
+    const ms = performance.now() - t0;
+    perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
+    hud.update(state, perf.fps, perf.ms);
+    const vise = partie.etat === 'play' || partie.etat === 'load';   // en pause : le curseur du système, pas de viseur
+    garde('Calque', () => overlay.draw(state, view, dt, vise ? input.pointer() : null, vise ? visee : null));
+    const c = partie.etat === 'play' && !state.over ? 'none' : '';   // le viseur du calque remplace le curseur
+    if (c !== curseur) canvas.style.cursor = curseur = c;
+  }
+
+  // ---------- titre ----------
+  // Fond : la carte chargée, vue par une caméra qui se promène autour du départ. Aucun personnage, aucun trou de visibilité.
+  let fondT = 0, fondAttente = 0;
+  function renderFond(dt) {
+    fondAttente += dt; if (fondAttente < FOND_IMAGE) return;
+    const pas = Math.min(.1, fondAttente); fondAttente = 0;
+    if (!monde.map || !state.map) return;
+    const premier = !fondT; fondT += pas;
+    const a = fondT / FOND_TOUR * Math.PI * 2, x = monde.map.start[0] + Math.sin(a) * FOND_RAYON, y = monde.map.start[1] + Math.sin(2 * a) * FOND_RAYON / 2;
+    view.follow(x, y, pas, premier);
+    if (monde.ville) garde('Ville', () => { monde.ville.update(x, y, 0, undefined, pas, state.cars); fermerTrou(); });
+    if (premier) props.sync(state);
+    view.renderer.render(view.scene, view.camera);
+  }
+  function renderStudio(dt) {
+    if (apercuNeuf && pack) { apercuNeuf = false; garde('Aperçu du personnage', () => studio.montrer(pack, apercu)); }
+    const l = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    studio.image(dt, l, h, cadreLook(l, h, menu.panneauLook()));
+  }
+
+  // Une image du jeu, quel que soit l'état. dt en secondes.
+  function tick(dt) {
+    if (!entree) menu.tick(dt);
+    const etat = partie.etat;
+    if (etat === 'play' || etat === 'over') {
+      const cmd = input.read(sousCurseur, state.player);
+      if (tactile) { tactile.maj(state); tactile.viser(state, cmd); }
+      visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state);
+      [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
+      stepGame(state, cmd, dt);
+      choixLaser.retenir(state.laser.actif);
+      renderFrame(dt);
+      if (state.over && etat === 'play') partie.finir();
+    } else if (etat === 'pause') {
+      if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms);
+    } else if (etat === 'title') { if (apercu) renderStudio(dt); else if (fondVisible) renderFond(dt); }
+  }
+  // Attente de la fin du travail GPU : lecture d'un pixel (bloque jusqu'à la fin du rendu).
+  const gl = view.renderer.getContext(), pixel = new Uint8Array(4);
+  const gpuSync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+  // Derrière l'écran de chargement : shaders et images de tout ce qui est encore caché (une fois par carte), puis une première
+  // image, pour que rien ne se compile ni ne s'envoie pendant le jeu.
+  function chauffer() {
+    if (chaud !== monde.id) {
+      chaud = monde.id;
+      garde('Préparation des effets', () => {
+        view.renderer.compile(view.scene, view.camera);
+        view.scene.traverse(o => { if (o.material && o.material.map && o.material.map.image) view.renderer.initTexture(o.material.map); });
+      });
+    }
+    garde('Préparation du rendu', () => { renderFrame(0); gpuSync(); });
+    dernier = performance.now();
+  }
+  let dernier = performance.now();
+  const frame = createBoucle(now => {
+    const dt = frameDt(now, dernier);
+    if (resolution && partie.etat === 'play') resolution.mesurer(now - dernier);
+    dernier = now;
+    tick(dt);
+  }, e => afficherPanne(document.getElementById('erreur'), e));
+
+  // tick : pilotage manuel de la boucle (tests, débogage) ; perf : ms sync + rendu
+  const jeu = {
+    state, view, input, tactile, tick, renderFrame, actors, fx, hud, props, overlay, projectiles, douilles, laser, audio, perf, bench: null, gpuSync, monde, partie, menu, records, studio,
+    get entree() { return entree; }, get map() { return monde.map; }, get ville() { return monde.ville; },
+    startGame: partie.startGame, setPause: partie.setPause, toMenu: partie.toMenu,
+  };
+  if (DIRECT) {
+    if (BENCH) avis('Mesure : chargement des modèles…', 0, null);
+    await partie.startGame(CARTE);
+    if (BENCH) {
+      jeu.bench = runBench({
+        state, frame: renderFrame, gpuSync, chrono: createChronoGpu(gl), manuel: MANUEL, combat: params.get('combat') === '1', ralenti: params.get('ralenti') === '1',
+        afficher: msg => avis(msg, 0, null),
+        info: () => ({
+          style: modelesKO || !actors.isReady() ? 'capsules' : PACKS[PACK_DEFAUT].label, qualite: QUALITE,
+          largeur: canvas.clientWidth, hauteur: canvas.clientHeight, pixelRatio: view.renderer.getPixelRatio(),
+        }),
+      }).then(r => { jeu.benchResultat = r; return r; });
+    }
+  } else {
+    // le titre est déjà affiché : préparer la carte choisie derrière lui, sauf si le joueur a déjà lancé une partie
+    const fond = (entree ? entree.visible : Promise.resolve()).then(peindre).then(() => (partie.etat === 'title' && !monde.id ? chargerCarte(CARTE) : false))
+      .then(fait => { if (fait && partie.etat === 'title') nouvellePartie(state, monde.map, modules); })
+      .catch(e => menu.avertir(`Carte non chargée : ${e.message}`));
+    Promise.all([fond, pret]).then(chargementFini);
+  }
+  window.__jeu = jeu;
+  if (!BENCH) { dernier = performance.now(); requestAnimationFrame(frame); }
+} catch (e) {
+  if (entree) { entree.dispose(); entree = null; }
+  erreur('Impossible de démarrer le jeu : ' + e.message);
+}
