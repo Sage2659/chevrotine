@@ -1,5 +1,5 @@
 // Calque 2D transparent posé sur la vue 3D : viseur, textes flottants, bannières, repères des derniers
-// zombies, minicarte tournée de 45°, et santé des brutes. Lit l'état, ne le modifie jamais.
+// zombies et santé des brutes (plus de minicarte). Lit l'état, ne le modifie jamais.
 // Le viseur montre aussi les cartouches du chargeur de l'arme en main, puis l'avancement de la recharge.
 //   handle(events, state)        bannières et textes de l'image, AVANT que state.events soit vidé ;
 //   draw(state, view, dt, souris) souris : [x, y] en px, ou null (manette : viseur projeté sur le point visé) ;
@@ -8,22 +8,14 @@
 //   resize(w, h), reset(), stats().
 // La carte passe par map.id ('city' : palette et cadrage de la ville ; sinon ceux de l'arène).
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
-import { distancePerdu } from '../sim/game.js';
 import { toucheArme } from './hud.js';
 
-const POLICE = '"Segoe UI",system-ui,sans-serif', TAU = Math.PI * 2;
+// Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
+const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
 const BORD = 34, HAUT_REPERE = 30;
 const VIE_TEXTE = 1.1, MONTEE = 32, MAX_TEXTES = 40, REUNION = 130;
 const ORANGE = '#ffb347', VERT = '#7fe07f', JAUNE = '#ffd24a', BLEU = '#8fd0ff', ROUGE = '#ff5a4a';
-// Couleurs des cases (ancien:310-318), par valeur de map.grid.
-const PALETTES = {
-  city: [[47, 47, 42], [132, 82, 62], [80, 82, 90], [118, 114, 106], [61, 107, 53], [45, 95, 138], [30, 31, 36], [108, 109, 114], [150, 70, 60], [40, 72, 36], [28, 84, 32], [52, 98, 44]],
-  arene: [[52, 55, 61], [90, 95, 105], [52, 55, 61], [52, 55, 61], [52, 55, 61], [45, 95, 138], [110, 115, 128], [52, 55, 61], [52, 55, 61], [52, 55, 61], [52, 55, 61], [52, 55, 61]],
-};
 const estVille = map => map.id === 'city';
-// Côté de la minicarte, en cases. En ville, la moitié est la distance où un ennemi perdu est déplacé (game.js : LOIN_CASES) : son point
-// sort par un bord ; dans les coins, plus éloignés, il s'efface sur les FONDU dernières cases.
-const COTE_VILLE = 90, COTE_ARENE = 52, FONDU = 6;
 const parMetre = map => (estVille(map) ? 24 : TILE);  // unités de jeu par mètre affiché
 
 // Repères des derniers ennemis de la vague (5 au plus, quand plus aucun ne doit arriver).
@@ -47,7 +39,7 @@ export function lastZombieMarkers(state, view, w, h) {
 // opts.manette() : la manette est le dernier appareil utilisé (touches nommées dans les bannières). opts.tactile : téléphone, panneaux plus petits.
 export function createOverlay(canvas, opts = {}) {
   const ctx = canvas.getContext('2d');
-  let W = 0, H = 0, dpr = 1, temps = 0, fond = null, fondDe = null, fondId, fonds = 0;
+  let W = 0, H = 0, dpr = 1, temps = 0;
   const bannieres = [];
   const textes = Array.from({ length: MAX_TEXTES }, () => ({ x: 0, y: 0, h: 0, vie: 0, texte: '', couleur: '', taille: 0, pts: 0, n: 0, lot: 0 }));   // n, pts, lot : points de n morts réunis, image où ils l'ont été
   let iTexte = 0, lot = 0, visible = true, ville = false;   // ville : carte de l'image en cours
@@ -74,49 +66,11 @@ export function createOverlay(canvas, opts = {}) {
     if (e.mult > 1) { f.couleur = JAUNE; f.taille = 17; }
   }
 
-  function cadre(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-
-  // Fond de la minicarte : une case = un pixel, construit une fois par carte.
-  function preparerFond(map) {
-    if (fondDe === map.grid && fondId === map.id) return;
-    fondDe = map.grid; fondId = map.id; fonds++;
-    fond = document.createElement('canvas'); fond.width = map.cols; fond.height = map.rows;
-    const g = fond.getContext('2d'), img = g.createImageData(map.cols, map.rows), pal = PALETTES[estVille(map) ? 'city' : 'arene'];
-    for (let k = 0; k < map.grid.length; k++) { const c = pal[map.grid[k]] || pal[0]; img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255; }
-    g.putImageData(img, 0, 0);
-  }
-
-  function minicarte(state, x, y, taille) {
-    const { map, player: p } = state, T = map.tile, s = taille / (ville ? COTE_VILLE : COTE_ARENE), limite = distancePerdu(state) / T;
-    preparerFond(map);
-    ctx.fillStyle = 'rgba(12,13,16,.72)'; cadre(x - 4, y - 4, taille + 8, taille + 8, 8); ctx.fill();
-    ctx.save(); ctx.beginPath(); ctx.rect(x, y, taille, taille); ctx.clip();
-    ctx.fillStyle = '#16171b'; ctx.fillRect(x, y, taille, taille);
-    // tournée de 45° : le haut de la carte est le haut de l'écran
-    ctx.translate(x + taille / 2, y + taille / 2); ctx.rotate(Math.PI / 4); ctx.scale(s, s);
-    ctx.translate(ville ? -p.x / T : -map.cols / 2, ville ? -p.y / T : -map.rows / 2);
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(fond, 0, 0);
-    ctx.fillStyle = '#ff4d3d';
-    for (const e of state.enemies) {
-      const reste = limite - Math.hypot(e.x - p.x, e.y - p.y) / T; if (reste <= 0) continue;
-      ctx.globalAlpha = Math.min(1, reste / FONDU); ctx.fillRect(e.x / T - 1.5 / s, e.y / T - 1.5 / s, 3 / s, 3 / s);
-    }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = JAUNE;
-    for (const c of state.pickups) ctx.fillRect(c.x / T - 2 / s, c.y / T - 2 / s, 4 / s, 4 / s);
-    ctx.translate(p.x / T, p.y / T); ctx.rotate(p.angle); ctx.scale(1 / s, 1 / s);
-    ctx.fillStyle = '#5fb4ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
-    if (ville) { ctx.fillStyle = '#aab0bd'; ctx.font = `700 10px ${POLICE}`; ctx.fillText('N', x + taille * .9, y + taille * .1); }
-  }
-
-  // Panneaux du HUD (hud.js) et minicarte, agrandis du rayon d'un repère : un repère n'y est jamais dessiné.
-  const petit = !!opts.tactile, M = 24, tailleCarte = () => (petit ? 88 : Math.max(110, Math.min(170, Math.min(W, H) * .2)));
-  const hautCarte = () => (petit ? (ville ? 78 : 54) : ville ? 112 : 78);        // en ville, le nom de la rue est au-dessus
-  const surPanneau = (x, y) => petit ? y > H - 66 - M || y < 48 + M || y < hautCarte() + tailleCarte() + M && x < 18 + tailleCarte() + M || y < 102 + M && x > W - 178 - M
-    : y > H - 80 - M || (y < 64 + M && Math.abs(x - W / 2) < 110 + M) || (y < (ville ? 98 : 64) + M && x < 264 + M)
-    || (y < hautCarte() + 4 + tailleCarte() + M && x < 22 + tailleCarte() + M) || (y < 182 + M && x > W - 234 - M);
+  // Blocs du HUD (hud.js), agrandis du rayon d'un repère : un repère n'y est jamais dessiné. Téléphone : boutons à droite (tactile.js).
+  const petit = !!opts.tactile, M = 24;
+  const surPanneau = (x, y) => petit ? y < 50 + M || y > H - 64 - M || x > W - 84 - M
+    : (y > H - 110 - M && Math.abs(x - W / 2) < 190 + M) || y > H - 20 || (y < 72 + M && Math.abs(x - W / 2) < 120 + M)
+    || (y < (ville ? 60 : 40) + M && x < 250 + M) || (y < 96 + M && x > W - 210 - M);
 
   function reperes(state, view) {
     const l = lastZombieMarkers(state, view, W, H), pouls = .65 + .35 * Math.sin(temps * 6);
@@ -177,7 +131,7 @@ export function createOverlay(canvas, opts = {}) {
     const p = 1 - b.t / b.duree, a = Math.max(0, Math.min(1, p * 6, b.t * 2.5)), y = H * .28 - (1 - Math.min(1, p * 6)) * 20;
     ctx.globalAlpha = a;
     const k = Math.min(1, W / 640);
-    ctx.font = `900 ${46 * k}px ${POLICE}`; ctx.fillStyle = '#000'; ctx.fillText(b.texte, W / 2 + 3, y + 3); ctx.fillStyle = b.couleur; ctx.fillText(b.texte, W / 2, y);
+    ctx.font = `${52 * k}px ${TITRE}`; ctx.fillStyle = '#000'; ctx.fillText(b.texte, W / 2 + 3, y + 3); ctx.fillStyle = b.couleur; ctx.fillText(b.texte, W / 2, y);
     if (b.sous) { ctx.font = `700 ${Math.max(13, 20 * k)}px ${POLICE}`; ctx.fillStyle = '#000'; ctx.fillText(b.sous, W / 2 + 2, y + 40 * k + 2); ctx.fillStyle = '#fff'; ctx.fillText(b.sous, W / 2, y + 40 * k); }
     ctx.globalAlpha = 1;
   }
@@ -217,7 +171,6 @@ export function createOverlay(canvas, opts = {}) {
         ctx.fillStyle = '#000'; ctx.fillText(f.texte, x + 1.5, y + 1.5); ctx.fillStyle = f.couleur; ctx.fillText(f.texte, x, y);
       }
       ctx.globalAlpha = 1;
-      minicarte(state, petit ? 12 : 18, hautCarte(), tailleCarte());
       reperes(state, view);
       if (state.over) bannieres.length = 0;          // l'écran de fin prend la place
       else if (bannieres.length) {
@@ -229,6 +182,6 @@ export function createOverlay(canvas, opts = {}) {
       else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y); }
     },
     reset() { bannieres.length = 0; for (const f of textes) f.vie = 0; },
-    stats() { return { bannieres: bannieres.map(b => ({ texte: b.texte, sous: b.sous })), textes: textes.reduce((n, f) => n + (f.vie > 0 ? 1 : 0), 0), liste: textes.filter(f => f.vie > 0).map(f => ({ texte: f.texte, x: f.x, h: f.h })), fonds }; },
+    stats() { return { bannieres: bannieres.map(b => ({ texte: b.texte, sous: b.sous })), textes: textes.reduce((n, f) => n + (f.vie > 0 ? 1 : 0), 0), liste: textes.filter(f => f.vie > 0).map(f => ({ texte: f.texte, x: f.x, h: f.h })) }; },
   };
 }

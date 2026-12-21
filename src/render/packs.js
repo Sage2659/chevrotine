@@ -68,12 +68,25 @@ export const PACKS = {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'rodeur', yeux: YEUX_ENNEMI,
         recolor: { corps: CORPS, zones: zonesHaut('veste', 'pantalon') }, extras: ['mariniere'],
         clips: { ...zombieClips },
+        // autres tenues (varianteDe) : ce qui n'est pas redonné reste celui du rôle
+        variantes: [
+          { outfit: 'rodeurBleu', extras: [] },                                   // bleu de travail
+          { outfit: 'rodeurCostume', extras: [],                                  // costume, chemise et cravate
+            recolor: { corps: CORPS, zones: zonesHaut('veste', 'pantalon'),
+                       motifs: [{ type: 'devant', zones: ['torse'], largeur: 0.3, couleur: 'chemise' },
+                                { type: 'devant', zones: ['torse'], largeur: 0.07, couleur: 'cravate' }] } },
+          { outfit: 'rodeurPull', extras: [] },                                   // pull rouge et jean
+          { outfit: 'rodeurChasse' },                                             // marinière verte et kaki
+          { outfit: 'rodeurPyjama', extras: ['mariniere'],                        // pyjama rayé, pieds nus
+            recolor: { corps: CORPS, zones: { ...zonesHaut('veste', 'pantalon'), pieds: 'peau' } } },
+        ],
       },
       runner: {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'coureur', yeux: YEUX_ENNEMI,
         recolor: { corps: CORPS, zones: { ...zonesHaut('survetement', 'short'), mollets: 'peau' } },
         extras: ['bandes'],
         clips: { ...zombieClips, run: 'Sprint_Loop' },
+        variantes: [{ outfit: 'coureurBleu' }, { outfit: 'coureurVert' }],
       },
       brute: {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'brute', yeux: YEUX_ENNEMI,
@@ -82,6 +95,7 @@ export const PACKS = {
                    motifs: [{ type: 'devant', zones: ['torse'], largeur: 0.32, couleur: 'peau' }] },
         extras: ['gilet'],
         clips: { ...zombieClips, attack: 'Melee_Hook' },
+        variantes: [{ outfit: 'bruteJaune' }, { outfit: 'bruteCuir' }],
       },
       spitter: {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'cracheur', yeux: '#e9ff9a',
@@ -96,6 +110,7 @@ export const PACKS = {
                             { type: 'devant', zones: ['cuisses'], largeur: 0.8, plancher: 0.45, couleur: 'tablier' }] },
         extras: ['pustules'],
         clips: { ...zombieClips },
+        variantes: [{ outfit: 'cracheurBoucher' }, { outfit: 'cracheurBlouse' }],
       },
     },
   },
@@ -111,7 +126,36 @@ export const OUTFITS = {
   coureur: { survetement: '#b8322a', bande: '#f0ece4', short: '#2a2d33', peau: '#97a283' },
   brute: { peau: '#a08a80', gilet: '#f07a1a', bande: '#d7dadc', pantalon: '#5a4a33' },
   cracheur: { peau: '#a3ab86', haut: '#a7b08c', pantalon: '#3d4f6b', tablier: '#d6cfb4', acide: '#9be04a' },
+  // variantes des ennemis (mêmes clés que la tenue du rôle, plus celles de leurs motifs)
+  rodeurBleu: { veste: '#2f4f7f', pantalon: '#2b4470', peau: '#7f9475' },
+  rodeurCostume: { veste: '#3a3d44', pantalon: '#33363c', chemise: '#d9d6cc', cravate: '#7a1f2b', peau: '#9aa58c' },
+  rodeurPull: { veste: '#8e2b2b', pantalon: '#3a5576', peau: '#86977a' },
+  rodeurChasse: { veste: '#5b5a3a', mariniere: '#4b7a3f', rayure: '#1f2b1d', pantalon: '#7b6c4c', peau: '#8a9b78' },
+  rodeurPyjama: { veste: '#9fb3c9', mariniere: '#c9d6e3', rayure: '#4e6787', pantalon: '#9fb3c9', peau: '#a2ad92' },
+  coureurBleu: { survetement: '#2d5aa8', bande: '#f0ece4', short: '#1d1f24', peau: '#93a081' },
+  coureurVert: { survetement: '#2f7a4a', bande: '#e8d34a', short: '#55585e', peau: '#9aa489' },
+  bruteJaune: { peau: '#8d9a85', gilet: '#e3d23a', bande: '#cfd4d6', pantalon: '#2c3a55' },
+  bruteCuir: { peau: '#b09a8c', gilet: '#2b2522', bande: '#8a8f94', pantalon: '#3a3a3e' },
+  cracheurBoucher: { peau: '#a9b08f', haut: '#cfd2c4', pantalon: '#2e2f33', tablier: '#9e3b34', acide: '#9be04a' },
+  cracheurBlouse: { peau: '#9fa985', haut: '#4f8f8a', pantalon: '#4a7f7a', tablier: '#8a8f86', acide: '#9be04a' },
 };
+
+// Descripteur de la variante i d'un rôle (0 : la tenue du rôle lui-même) : les champs donnés par la variante remplacent
+// ceux du rôle. Toujours le même objet pour un même (desc, i) : il sert de clé de cache.
+const variantesFaites = new WeakMap();
+export function descVariante(desc, i = 0) {
+  const v = desc.variantes, n = v ? v.length : 0;
+  if (!i || !n) return desc;
+  if (!variantesFaites.has(desc)) variantesFaites.set(desc, v.map(o => ({ ...desc, ...o, variantes: undefined })));
+  return variantesFaites.get(desc)[(i - 1) % n];
+}
+export const nbVariantes = desc => 1 + (desc && desc.variantes ? desc.variantes.length : 0);
+// Variante d'un ennemi d'identifiant id : la même toute sa vie (cadavre et morceaux compris), voisins mélangés.
+export function varianteDe(id, desc) {
+  let x = id >>> 0;
+  x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
+  return (x >>> 0) % nbVariantes(desc);
+}
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const estObjet = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -123,8 +167,17 @@ export function validatePack(desc) {
   if (!desc || typeof desc !== 'object') return ['descripteur absent'];
   if (!desc.label) errs.push('label manquant');
   for (const r of ROLE_KEYS) {
-    const role = desc.roles && desc.roles[r];
-    if (!role) { errs.push(`rôle manquant : ${r}`); continue; }
+    const base = desc.roles && desc.roles[r];
+    if (!base) { errs.push(`rôle manquant : ${r}`); continue; }
+    if (base.variantes !== undefined && !(Array.isArray(base.variantes) && base.variantes.every(estObjet))) { errs.push(`${r} : variantes doit être un tableau d'objets`); continue; }
+    for (let i = 0; i < nbVariantes(base); i++) errs.push(...erreursRole(i ? `${r} (variante ${i})` : r, descVariante(base, i)));
+  }
+  return errs;
+}
+
+function erreursRole(r, role) {
+  const errs = [];
+  {
     if (!role.url) errs.push(`${r} : url manquante`);
     if (!(role.scale > 0)) errs.push(`${r} : scale invalide`);
     if (role.animUrls !== undefined && !(Array.isArray(role.animUrls) && role.animUrls.every(u => typeof u === 'string' && u)))

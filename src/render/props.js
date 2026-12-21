@@ -1,11 +1,13 @@
-// Objets de la partie, en cubes : barils de l'arène et caisses.
+// Objets de la partie, en cubes : barils de l'arène, caisses et grenades lancées.
 // sync(state) recopie l'état à chaque image, sans jamais le modifier : un lot instancié par sorte d'objet, réservé à la
 // création, agrandi (doublé) seulement s'il est plein. Les clignotements suivent state.time.
 import * as THREE from 'three';
 import { voxelGroup, materiauVoxel, VOXEL_U } from './voxel.js';
 import { geometrieBaril } from './arenaMesh.js';
 import { groundAt } from '../sim/ragdoll.js';
+import { MECHE_S } from '../sim/grenades.js';
 
+const KAKI = '#4d5a2c', KAKI_FONCE = '#333d1c', ACIER = '#9aa0a6';
 const BOIS = '#a8733c', BOIS_CLAIR = '#c08a4c', BOIS_FONCE = '#6e4a24', JAUNE = '#f2c230';
 
 // Boîte en nombres de cubes : x et z = bords minimaux.
@@ -22,8 +24,11 @@ const GEOMETRIES = {
     b.push(c(-2, 4, 5, 4, 2, 1, JAUNE), c(5, 4, -2, 1, 2, 4, JAUNE));
     return modele(b);
   },
+  // grenade quadrillée, cuillère et goupille : un peu plus grosse que nature, pour être vue de loin
+  'grenade': () => modele([c(-3, 0, -3, 6, 7, 6, KAKI), c(-3, 2, -3, 6, 1, 6, KAKI_FONCE), c(-3, 4, -3, 6, 1, 6, KAKI_FONCE),
+    c(-1, 0, -3, 1, 7, 6, KAKI_FONCE), c(-1, 7, -1, 3, 2, 3, ACIER), c(2, 4, -1, 1, 5, 2, ACIER), c(-2, 8, 0, 1, 2, 1, ACIER)]),
 };
-const CAPACITE = { baril: 32, caisse: 8 };
+const CAPACITE = { baril: 32, caisse: 8, grenade: 8 };
 
 export function createProps(scene) {
   const lots = {}, _m = new THREE.Matrix4(), _blanc = new THREE.Color(1, 1, 1), _chaud = new THREE.Color(4, 4, 4);
@@ -66,6 +71,11 @@ export function createProps(scene) {
       for (const p of state.pickups) {
         if (p.life < 4 && !bat(18)) continue;        // clignote avant de disparaître
         poser('caisse', p.x, groundAt(state, p.x, p.y) + 3 + Math.sin(temps * 4 + p.x) * 2, p.y, Math.PI / 2);
+      }
+      // en vol, elle tourne ; au sol, elle clignote de plus en plus vite
+      for (const g of state.grenades || []) {
+        const reste = MECHE_S - g.t, chaud = g.posee && reste < .9 && bat(reste < .4 ? 50 : 24);
+        poser('grenade', g.x, (g.posee ? groundAt(state, g.x, g.y) : 0) + g.z, g.y, g.posee ? 0 : g.t * 14, chaud ? _chaud : _blanc);
       }
       for (const nom in lots) {
         const L = lots[nom]; L.m.count = L.n;

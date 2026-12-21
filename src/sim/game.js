@@ -9,6 +9,8 @@ import { rollLimbs, dismemberDead, blastGibs, updateGibs } from './gibs.js';
 import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt } from './ragdoll.js';
 import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
 import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
+import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGrenades } from './grenades.js';
+import { createChien, updateChien } from './chien.js';
 
 export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
@@ -25,6 +27,19 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Ennemis de la vague n.
 export const vagueTaille = n => 6 + 4 * n;
+// Poids des types dans une vague. Les classiques pèsent double et les brutes moitié de l'ancien tirage (10 et wave × .6) ;
+// la vague grandit d'autant (tailleVague) : en moyenne, deux fois plus de classiques, deux fois moins de brutes, autant des autres.
+export function poidsVague(wave) {
+  const t = [['zombie', 20]];
+  if (wave >= 2) t.push(['runner', 1 + wave]);
+  if (wave >= 4) t.push(['spitter', 1 + wave * .5]);
+  if (wave >= 5) t.push(['brute', wave * .3]);
+  return t;
+}
+export function tailleVague(wave) {
+  const ancien = 10 + (wave >= 2 ? 1 + wave : 0) + (wave >= 4 ? 1 + wave * .5 : 0) + (wave >= 5 ? wave * .6 : 0);
+  return Math.round(vagueTaille(wave) * poidsVague(wave).reduce((s, t) => s + t[1], 0) / ancien);
+}
 
 export function knockbackSpeed(dmg, kb) { return Math.min(700, dmg * kb * 3.5); }
 
@@ -32,7 +47,8 @@ export function createGame(map, rng = Math.random) {
   const ville = map.spawnMode === 'roam';
   const state = {
     map, rng, time: 0,
-    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0 },   // dispersion : weapons.js
+    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0 },   // dispersion : weapons.js ; grenades : grenades.js
+    grenades: [],
     enemies: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
     // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
     // (exploded: true). fuse < 0 : éteint ; sinon secondes avant l'explosion.
@@ -50,6 +66,7 @@ export function createGame(map, rng = Math.random) {
     vueL: 1920, vueH: 1080,   // étendue visible en unités (view.visibleSize), reçue par input.vueL et vueH : rien n'apparaît dedans
   };
   refreshField(state);
+  state.chien = createChien(state); collideWalls(map, state.chien);   // berger allemand (chien.js)
   return state;
 }
 
@@ -171,10 +188,7 @@ function spawnEnemy(state) {
   const { rng, wave } = state;
   const p = spawnPoint(state);
   if (!p) return false;
-  const types = [['zombie', 10]];
-  if (wave >= 2) types.push(['runner', 1 + wave]);
-  if (wave >= 4) types.push(['spitter', 1 + wave * .5]);
-  if (wave >= 5) types.push(['brute', wave * .6]);
+  const types = poidsVague(wave);
   let pick = rng() * types.reduce((s, t) => s + t[1], 0), type = 'zombie';
   for (const [t, w] of types) { pick -= w; if (pick <= 0) { type = t; break; } }
   // seule la brute durcit avec les vagues : le reste de la difficulté vient du nombre
@@ -195,7 +209,7 @@ function updateWaves(state, dt) {
     state.breakT -= dt;
     if (state.breakT <= 0) {
       state.inBreak = false; state.wave++;
-      state.toSpawn = vagueTaille(state.wave);
+      state.toSpawn = tailleVague(state.wave);
       state.spawnInterval = Math.max(.3, 1.2 - state.wave * .06);
       state.spawnTimer = .5;
       state.events.push({ type: 'wave', n: state.wave });
@@ -232,11 +246,12 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
   if (kx || ky) {
     const m = KB_MASS[e.type] * (e.crawl ? 1.2 : 1);
     e.hitAng = Math.atan2(ky, kx);
+    if (m > 0) {
     e.kvx += kx * m; e.kvy += ky * m;
     const kv = Math.hypot(e.kvx, e.kvy);
     if (kv > KV_MAX) { e.kvx *= KV_MAX / kv; e.kvy *= KV_MAX / kv; }
     e.stagger = Math.max(e.stagger, Math.min(.45, Math.hypot(kx, ky) * m / 900));
-    e.anim = 'hit';
+    }
   }
   state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx) });
   if (e.hp <= 0) killEnemy(state, e, cause, arme); else rollLimbs(state, e, cause);
@@ -260,21 +275,24 @@ function dropPickup(state, x, y) {
   state.pickups.push({ x, y, life: PICKUP_LIFE });
 }
 
+// Une caisse sur trois donne aussi une grenade, s'il reste de la place (grenades.js).
+export const CHANCE_GRENADE = 1 / 3;
 function collectPickup(state, p) {
   const { rng, player } = state;
+  const grenade = player.grenades < GRENADES_MAX && rng() < CHANCE_GRENADE && ramasserGrenade(state), plus = grenade ? ['+1 grenade'] : [];
   const owned = WEAPON_LIST.filter(w => w.pickup && state.arsenal[w.id].unlocked && state.arsenal[w.id].ammo < w.max);
   if ((player.hp < 70 && rng() < .4) || (!owned.length && player.hp < 100)) {
     player.hp = Math.min(100, player.hp + 40);
-    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+40 santé'] });
+    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+40 santé', ...plus] });
     return;
   }
   if (!owned.length) {
     state.score += 250; checkUnlocks(state);
-    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+250'] });
+    state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: ['+250', ...plus] });
     return;
   }
   for (let i = owned.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [owned[i], owned[j]] = [owned[j], owned[i]]; }
-  const textes = [];
+  const textes = [...plus];
   for (const w of owned.slice(0, 2)) {
     const a = state.arsenal[w.id];
     a.ammo = Math.min(w.max, a.ammo + w.pickup); textes.push(`+${w.pickup} ${w.name}`);
@@ -362,6 +380,7 @@ function updatePlayer(state, input, dt) {
   reglerLaser(state, input.laser);
   tickWeapons(state, dt);
   if (input.fire) fire(state);
+  if (input.grenade) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
 }
 
 // Si la case pleine que touche la balle est une voiture, elle l'abîme (vrai).
@@ -512,7 +531,8 @@ function updateEnemies(state, dt) {
       e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35;
     }
     const moved = Math.hypot(e.x - px, e.y - py) / dt;
-    e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.stagger > 0 ? 'hit' : e.atkAnim > 0 ? 'attack' : moved < 5 ? 'idle' : e.type === 'runner' ? 'run' : 'walk';
+    // recul : l'ennemi glisse en arrière dans sa pose de marche (plus de geste « touché »)
+    e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.atkAnim > 0 && !(e.stagger > 0) ? 'attack' : moved < 5 ? 'idle' : e.type === 'runner' ? 'run' : 'walk';
   }
   // séparation ennemis / ennemis et ennemis / joueur
   const list = state.enemies;
@@ -589,9 +609,11 @@ export function stepGame(state, input = {}, dt = 0) {
   if (state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
   updatePickups(state, dt);
   updateEnemies(state, dt);
+  updateChien(state, dt);
   updateBullets(state, dt);
   updateEshots(state, dt);
   updateBarrels(state, dt);
+  updateGrenades(state, dt, explode);
   updateCars(state, dt);
   updateGibs(state, dt);
   updateRagdolls(state, dt);

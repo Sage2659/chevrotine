@@ -48,25 +48,22 @@ const CSS = `
   #tactile button { position: absolute; box-sizing: border-box; padding: 0; border: 2px solid rgba(255,255,255,.4); border-radius: 50%; background: rgba(12,13,16,.7); color: #fff; font: 800 10px/1 "Segoe UI",system-ui,sans-serif; touch-action: none; }
   #tactile button[hidden] { display: none; } #tactile button:active { background: #ff9f2e; color: #1a1000; }
   .t-pause { right: 8px; top: 8px; width: 44px; height: 44px; font-size: 15px !important; border-radius: 10px !important; border-color: transparent !important; }
-  .t-recharge, .t-laser { right: 14px; width: 54px; height: 54px; } .t-recharge { bottom: 186px; font-size: 24px !important; } .t-laser { bottom: 250px; }
+  .t-recharge, .t-laser { right: 14px; width: 54px; height: 54px; } .t-recharge { bottom: 186px; font-size: 24px !important; } .t-laser { bottom: 316px; }
+  .t-grenade { right: 11px; bottom: 246px; width: 60px; height: 60px; line-height: 1.15 !important; } .t-grenade b { display: block; font-size: 17px; }
+  .t-grenade.vide { opacity: .4; }
   .t-laser.allume { color: #ff8d84; border-color: #ff4a3d; }
-  body.tactile .hud-pan { padding: 3px 8px; font-size: 11px; border-radius: 7px; }
-  body.tactile .hud-sante { left: 8px; top: 8px; width: 118px; height: 38px; } body.tactile .hud-tete { line-height: 14px; } body.tactile .hud-tete span { font-size: 10px; }
-  body.tactile .hud-jauge { height: 10px; }
-  body.tactile .hud-rue { left: 8px; top: 50px; max-width: 150px; height: 20px; line-height: 20px; padding: 0 8px; }
-  body.tactile .hud-vague { top: 8px; width: 124px; height: 38px; margin-left: -62px; line-height: 13px; white-space: nowrap; } body.tactile .hud-vague b { font-size: 15px; line-height: 18px; } body.tactile .hud-vague span { font-size: 10px; }
-  body.tactile .hud-score { right: 58px; top: 8px; width: 118px; height: 38px; } body.tactile .hud-score .hud-tete b { font-size: 16px; line-height: 17px; } body.tactile .hud-record { font-size: 10px; line-height: 13px; }
-  body.tactile .hud-combo { right: 58px; top: 50px; width: 118px; height: 30px; } body.tactile .hud-combo b { font-size: 13px; line-height: 15px; }
-  body.tactile .hud-son { right: 8px; top: 58px; } body.tactile .hud-laser { display: none !important; }
-  body.tactile .hud-armes { left: 0; right: 0; bottom: 18px; gap: 3px; font-size: 8px; line-height: 9px; pointer-events: none; }
-  body.tactile .hud-case { flex: 0 0 47px; height: 44px; border-radius: 7px; pointer-events: auto; touch-action: none; text-align: center; } body.tactile .hud-case u { display: none; }
-  body.tactile .hud-case span { padding-top: 0; } body.tactile .hud-case b { font-size: 11px; line-height: 14px; } body.tactile .hud-case.prochaine b { font-size: 9px; } body.tactile .hud-case.prochaine { pointer-events: none; }
-  body.tactile .hud-arme { bottom: 65px; font-size: 11px; }
+  body.tactile .hud-sante { left: max(44px, env(safe-area-inset-left)); top: 12px; width: 150px; } body.tactile .hud-ligne { font-size: 13px; gap: 6px; }
+  body.tactile .hud-rue { font-size: 11px; margin-top: 4px; }
+  body.tactile .hud-vague { top: 8px; } body.tactile .hud-vague .hud-titre, body.tactile .hud-score .hud-titre { font-size: 26px; line-height: 26px; } body.tactile .hud-vague span { font-size: 11px; }
+  body.tactile .hud-score { right: 60px; top: 8px; } body.tactile .hud-record, body.tactile .hud-son { font-size: 10px; } body.tactile .hud-combo { font-size: 13px; }
+  body.tactile .hud-laser { display: none !important; }
+  body.tactile .hud-arme { bottom: 10px; gap: 14px; } body.tactile .hud-mun { font-size: 30px; line-height: 28px; } body.tactile .hud-nom { font-size: 11px; }
+  body.tactile .hud-armes { gap: 4px; } body.tactile .hud-grenades { padding-bottom: 32px; font-size: 15px; }
+  body.tactile .hud-case { width: 34px; height: 28px; border-radius: 6px; background: rgba(12,13,16,.6); box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); pointer-events: auto; touch-action: none; }
+  body.tactile .hud-case.courante { box-shadow: inset 0 0 0 2px #ffb347; background: rgba(92,58,20,.75); } body.tactile .hud-case.prochaine { opacity: .35; }
+  body.tactile .hud-case.vide:not(.courante) { box-shadow: inset 0 0 0 2px rgba(232,71,59,.7); }
   body.tactile .hud-mention { right: 6px; font-size: 10px; bottom: 2px; }
-  @media (max-width: 560px) {
-    body.tactile .hud-score { right: 8px; top: 58px; } body.tactile .hud-combo { right: 8px; top: 100px; } body.tactile .hud-son { top: 136px; }
-    body.tactile .hud-case { flex-basis: 45px; }
-  }
+  @media (max-width: 560px) { body.tactile .hud-score { top: 52px; right: 8px; } body.tactile .hud-sante { width: 120px; } }
 `;
 
 export function createTactile(racine, opts = {}) {
@@ -81,7 +78,8 @@ export function createTactile(racine, opts = {}) {
   const stick = (axe, classe) => { const n = noeud('div', 't-stick ' + classe); n.append(document.createElement('i')); return { n, bouton: n.firstChild, axe, doigt: null, x0: 0, y0: 0, dx: 0, dy: 0 }; };
   const gauche = stick(0, 'marche'), droite = stick(2, 'tir');
   const pause = noeud('button', 't-pause', '❚❚'), recharge = noeud('button', 't-recharge', '↻'), laser = noeud('button', 't-laser', 'LASER');
-  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
+  const grenade = noeud('button', 't-grenade', 'GREN.'), nbGrenades = document.createElement('b'); grenade.append(nbGrenades);
+  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser'], [grenade, 'Lancer une grenade']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
 
   function placer(s) {
     s.n.style.left = s.doigt === null ? (s === gauche ? '78px' : 'calc(100% - 78px)') : `${s.x0}px`; s.n.style.top = s.doigt === null ? 'calc(100% - 122px)' : `${s.y0}px`;
@@ -118,7 +116,7 @@ export function createTactile(racine, opts = {}) {
   // boutons : un appui dure jusqu'à la lecture suivante, même si le doigt est déjà levé
   const demandes = new Set();
   pause.addEventListener('pointerdown', () => surPause());
-  for (const [n, i] of [[recharge, 2], [laser, 11]]) n.addEventListener('pointerdown', () => demandes.add(i));
+  for (const [n, i] of [[recharge, 2], [laser, 11], [grenade, 4]]) n.addEventListener('pointerdown', () => demandes.add(i));
   document.addEventListener('pointerdown', e => {
     const c = !racine.hidden && e.target.closest && e.target.closest('.hud-case.vue'); if (!c || c.classList.contains('prochaine')) return;
     e.preventDefault(); surArme([...c.parentNode.children].indexOf(c));
@@ -128,13 +126,13 @@ export function createTactile(racine, opts = {}) {
 
   const relacher = () => { lacher(gauche); lacher(droite); demandes.clear(); for (let i = 0; i < 16; i++) appui(i, false); };
   relacher();
-  let vuRecharge = null, vuLaser = null;
+  let vuRecharge = null, vuLaser = null, vuGrenades = null;
   return {
     api: {
       getGamepads() {
         let l = null; try { l = vraie && vraie.getGamepads ? vraie.getGamepads() : null; } catch { /* interdit dans ce cadre */ }
         if (l) for (const g of l) if (g && g.connected !== false) return l;
-        appui(2, demandes.delete(2)); appui(11, demandes.delete(11));
+        appui(2, demandes.delete(2)); appui(11, demandes.delete(11)); appui(4, demandes.delete(4));
         return liste;
       },
     },
@@ -144,6 +142,8 @@ export function createTactile(racine, opts = {}) {
       const r = !!WEAPONS[state.player.weapon].mag, l = WEAPONS[state.player.weapon].type === 'melee' || !state.laser.niveau ? 0 : state.laser.actif ? 2 : 1;
       if (r !== vuRecharge) { vuRecharge = r; recharge.hidden = !r; }
       if (l !== vuLaser) { vuLaser = l; laser.hidden = !l; laser.classList.toggle('allume', l === 2); }
+      const g = state.player.grenades || 0;
+      if (g !== vuGrenades) { vuGrenades = g; nbGrenades.textContent = g; grenade.classList.toggle('vide', !g); }
     },
     viser(state, cmd) {
       if (droite.doigt === null) return;

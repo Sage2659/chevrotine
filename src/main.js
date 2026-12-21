@@ -23,6 +23,7 @@ import { createActors } from './render/actors.js';
 import { createCapsules } from './render/capsules.js';
 import { createFx } from './render/fx.js';
 import { createProps } from './render/props.js';
+import { createChienRendu } from './render/chien.js';
 import { createProjectiles, hauteurVisee } from './render/projectiles.js';
 import { createDouilles } from './render/douilles.js';
 import { createChoixLaser, createLaser } from './render/laser.js';
@@ -82,7 +83,7 @@ try {
   view.resize();
   const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
-  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE }), fx = createFx(view.scene), props = createProps(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
+  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee });
   const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
@@ -169,6 +170,7 @@ try {
     state.events.length = 0;
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
+    garde('Chien', () => chien.sync(state, dtMonde));
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
 
     view.follow(p.x, p.y, dt);
@@ -196,7 +198,7 @@ try {
     const a = fondT / FOND_TOUR * Math.PI * 2, x = monde.map.start[0] + Math.sin(a) * FOND_RAYON, y = monde.map.start[1] + Math.sin(2 * a) * FOND_RAYON / 2;
     view.follow(x, y, pas, premier);
     if (monde.ville) garde('Ville', () => { monde.ville.update(x, y, 0, undefined, pas, state.cars); fermerTrou(); });
-    if (premier) props.sync(state);
+    if (premier) { props.sync(state); chien.reset(); }
     view.renderer.render(view.scene, view.camera);
   }
   function renderStudio(dt) {

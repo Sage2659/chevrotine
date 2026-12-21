@@ -25,8 +25,8 @@ import { BALAYAGE_S, DEPART_S } from './characters.js';
 import { CAR_COLORS } from '../sim/city.js';
 import { poseVoitures } from './cityProps.js';
 
-export const MAX_DECALS = 200;
-const MAX_TRACES = 400;
+export const MAX_DECALS = 500;
+const MAX_TRACES = 1000;
 const MAX_TRAINEES = 160, FIN_BALLE = 2, FIN_PLOMB = 1.1;   // unités : épaisseur des traînées
 const ARC_S = 0.3, ARC_PAS = 40, HAUT_ARC = 42, ARC_DEDANS = 24;   // coup de mêlée : durée, tranches de l'arc, hauteur, rayon intérieur
 const FEU_PAR_S = 45;                         // flammes/s d'un ennemi en feu
@@ -43,9 +43,9 @@ const ACIDE = C(0x9be04a), ACIDE_SOL = C(0x4f7d1c);
 const sangDe = t => (t === 'spitter' ? SANG_VERT : t === 'brute' ? SANG_BRUTE : SANG);
 const AU_SOL = new Map([SANG, SANG_BRUTE, SANG_VERT].map(c => [c, c.clone().multiplyScalar(SEC)])), solDe = t => AU_SOL.get(sangDe(t));
 // Gerbe d'un coup, par cause : [gouttes, vitesse mini, maxi, montée]. En mêlée, peu : le sang cacherait le coup.
-const GERBES = { bullet: [12, 130, 340, 95], heavy: [15, 150, 400, 115], melee: [6, 90, 230, 90], blade: [13, 120, 300, 120], explosion: [6, 90, 260, 150] };
-const MAX_GOUTTES = 100, MAX_GOUTTES_MELEE = 52, MAX_PAR_ENNEMI = 24, OUVERTURE_SANG = .34;   // par image, par ennemi et par image ; rad de part et d'autre
-const GROSSE = 3.95;                                // taille d'une goutte qui laisse une flaque
+const GERBES = { bullet: [18, 130, 340, 95], heavy: [22, 150, 400, 115], melee: [9, 90, 230, 90], blade: [20, 120, 300, 120], explosion: [9, 90, 260, 150] };
+const MAX_GOUTTES = 150, MAX_GOUTTES_MELEE = 78, MAX_PAR_ENNEMI = 36, OUVERTURE_SANG = .34;   // par image, par ennemi et par image ; rad de part et d'autre
+const GROSSE = 3.6;                                // taille d'une goutte qui laisse une flaque
 const MAX_ETINCELLES = 56;                          // par image, sur les murs
 const GRIS = C(0x9a9a98), SUIE = C(0x2c2a28);
 const DEBRIS = [C(0x2a2724), C(0x5a544c), C(0x7d8186)], METAL = [C(0x9aa0ad), C(0x626b77), C(0xf2c230)];

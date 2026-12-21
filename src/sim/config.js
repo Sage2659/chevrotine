@@ -23,8 +23,9 @@ export const WEAPONS = Object.fromEntries(WEAPON_LIST.map(w => [w.id, w]));
 export const ETYPES = {
   zombie:  { r:13, speed:68,  hp:70,   dmg:10, score:120,  arms:true,  scale:1 },
   runner:  { r:11, speed:128, hp:45,   dmg:7,  score:170,  arms:true,  scale:0.85 },
-  brute:   { r:20, speed:52,  hp:1400, dmg:24, score:1000, arms:true,  scale:1.5 },
+  brute:   { r:20, speed:52,  hp:1960, dmg:24, score:1000, arms:true,  scale:1.5 },
   spitter: { r:14, speed:62,  hp:95,   dmg:8,  score:330,  arms:false, scale:1.08 },
 };
 
-export const KB_MASS = { zombie: 1, runner: 1.3, brute: .22, spitter: .9 };
+// brute : 0, rien ne la fait reculer (ni balles, ni coups, ni explosions).
+export const KB_MASS = { zombie: 1, runner: 1.3, brute: 0, spitter: .9 };

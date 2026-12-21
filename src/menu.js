@@ -79,10 +79,10 @@ const CARTES = [
   { id: 'arena', nom: 'ARÈNE', detail: 'Bunker fermé, 4 portes', attente: 'Ouverture de l’arène…' },
 ];
 const COMMANDES = [
-  ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['R'], 'Recharger'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
-  ['Manette', [[['Stick G', 'Croix'], 'Se déplacer'], [['Stick D'], 'Viser'], [['RT', 'LT'], 'Tirer, frapper'], [['LB', 'RB', 'Y'], 'Changer d’arme'], [['X'], 'Recharger'], [['Clic stick D'], 'Visée laser'], [['Start'], 'Pause']]],
+  ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
+  ['Manette', [[['Stick G', 'Croix'], 'Se déplacer'], [['Stick D'], 'Viser'], [['RT', 'LT'], 'Tirer, frapper'], [['RB', 'Y'], 'Changer d’arme'], [['LB'], 'Lancer une grenade'], [['X'], 'Recharger'], [['Clic stick D'], 'Visée laser'], [['Start'], 'Pause']]],
 ];
-const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
+const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
 // En dessous de ce rapport largeur / hauteur, le personnage passe au-dessus du menu de personnalisation (studio.js : cadreLook).
 export const EMPILE = 4 / 3;
 const STYLE = `

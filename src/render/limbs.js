@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { createCharacter } from './characters.js';
 import { applyOutfit, attachToBone } from './outfits.js';
+import { descVariante, nbVariantes, varianteDe } from './packs.js';
 import { voxeliserPersonnage, maillerVoxels, voxelGroup, materiauVoxel, VOXEL_U } from './voxel.js';
 import { ETYPES } from '../sim/config.js';
 import { MAX_GIBS } from '../sim/gibs.js';
@@ -118,24 +119,26 @@ export function applyMissing(character, flags) {
 }
 
 // ---------- morceaux ----------
-const morceaux = new WeakMap();                    // rôle chargé → { voxel, bones, parts }
-function modeleVoxel(lp, role) {
+const morceaux = new WeakMap();                    // rôle chargé → [variante] → { voxel, bones, parts }
+function modeleVoxel(lp, role, variante = 0) {
   const lr = lp.roles[role];
   if (!lr) throw new Error(`Rôle inconnu : ${role}`);
-  if (!morceaux.has(lr)) {
-    const m = { voxel: null, bones: null, parts: {} };
-    if (lr.desc.outfit) {                          // même habillage qu'en jeu : la géométrie voxel est déjà en cache
-      const c = createCharacter(lp, role, lr.desc.outfit);
-      try { applyOutfit(c, lr.desc.outfit, lr.desc); const v = voxeliserPersonnage(c, { yeux: lr.desc.yeux }); m.voxel = v.geometry; m.bones = v.skeleton.bones; }
+  if (!morceaux.has(lr)) morceaux.set(lr, []);
+  const liste = morceaux.get(lr);
+  if (!liste[variante]) {
+    const m = { voxel: null, bones: null, parts: {} }, d = descVariante(lr.desc, variante);
+    if (d.outfit) {                                // même habillage qu'en jeu : la géométrie voxel est déjà en cache
+      const c = createCharacter(lp, role, d.outfit);
+      try { applyOutfit(c, d.outfit, d); const v = voxeliserPersonnage(c, { yeux: d.yeux }); m.voxel = v.geometry; m.bones = v.skeleton.bones; }
       finally { c.dispose(); }
     }
-    morceaux.set(lr, m);
+    liste[variante] = m;
   }
-  return morceaux.get(lr);
+  return liste[variante];
 }
-export function limbGeometry(loadedPack, role, part) {
+export function limbGeometry(loadedPack, role, part, variante = 0) {
   if (!PARTIES.includes(part)) throw new Error(`Partie inconnue : ${part}`);
-  const m = modeleVoxel(loadedPack, role);
+  const m = modeleVoxel(loadedPack, role, variante);
   if (!m.voxel) return null;
   if (m.parts[part] === undefined) {
     const g = m.voxel.userData.grille, sel = selection(g, m.bones, part), rouges = new Set();
@@ -145,7 +148,7 @@ export function limbGeometry(loadedPack, role, part) {
     if (axe) r['makeRotation' + axe](a);
     const geo = mailler(g, sel, rouges, r), c = geo.boundingBox.getCenter(new THREE.Vector3());
     geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); geo.computeBoundingSphere();
-    geo.name = `morceau:${role}:${part}`;
+    geo.name = `morceau:${role}:${variante}:${part}`;
     m.parts[part] = geo;
   }
   return m.parts[part];
@@ -174,17 +177,24 @@ export function createGibs(scene) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(m); lots.set(cle, { m, echelle, demi: geometrie.boundingBox.max.y * echelle });
   }
+  let desc = {};                                   // type → descripteur de rôle du pack préparé (variantes)
   function vider() { for (const L of lots.values()) { L.m.removeFromParent(); L.m.dispose(); } lots.clear(); }
 
   return {
     // Prépare tous les morceaux et moignons d'un pack (au chargement) ; remplace ceux du pack précédent.
     prepare(lp) {
       const neufs = [];
+      desc = {};
       for (const type in ETYPES) {
-        const lr = lp.roles[type], v = lr && modeleVoxel(lp, type);
-        if (!v || !v.voxel) continue;
-        for (const p of NOMS) geometrieMoignon(v.voxel, v.bones, p);
-        for (const p of PARTIES) { const g = limbGeometry(lp, type, p); if (g) neufs.push([type + ':' + p, g, lr.desc.scale * ETYPES[type].scale]); }
+        const lr = lp.roles[type];
+        if (!lr) continue;
+        desc[type] = lr.desc;
+        for (let k = 0; k < nbVariantes(lr.desc); k++) {
+          const v = modeleVoxel(lp, type, k);
+          if (!v.voxel) continue;
+          for (const p of NOMS) geometrieMoignon(v.voxel, v.bones, p);
+          for (const p of PARTIES) { const g = limbGeometry(lp, type, p, k); if (g) neufs.push([`${type}:${k}:${p}`, g, lr.desc.scale * ETYPES[type].scale]); }
+        }
       }
       vider(); lot('chunk', chair, 1);
       for (const n of neufs) lot(...n);
@@ -193,7 +203,8 @@ export function createGibs(scene) {
       for (const L of lots.values()) L.m.count = 0;
       const gibs = state.gibs;
       if (gibs && lots.size) for (let i = 0; i < gibs.length; i++) {
-        const b = gibs[i], part = partieDe(b), L = lots.get(b.etype + ':' + part) || lots.get('chunk'), T = ETYPES[b.etype];
+        const b = gibs[i], part = partieDe(b), k = desc[b.etype] && b.src !== undefined ? varianteDe(b.src, desc[b.etype]) : 0;
+        const L = lots.get(`${b.etype}:${k}:${part}`) || lots.get('chunk'), T = ETYPES[b.etype];
         const h = b.z + Math.max(0, 1 - b.age / CHUTE) * HAUTEUR[part] * (T ? T.scale : 1);
         _q.setFromAxisAngle(Y, -b.ang); _t.setFromAxisAngle(X, h * CULBUTE * (b.id % 2 ? 1 : -1)); _q.multiply(_t);
         _m.compose(_p.set(b.x, h + L.demi, b.y), _q, _s.setScalar(L.echelle));

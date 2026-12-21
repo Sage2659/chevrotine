@@ -1,7 +1,7 @@
 // Démembrement (ancien:1057-1074, 1105-1127, 1492-1531). Pur, aléatoire par state.rng.
 // Ennemi : armL, armR, legL, legR (false = perdu ; armL/armR valent aussi false pour un cracheur, qui n'en
 // perd jamais), headless, crawl. Un membre perdu part en morceau dans state.gibs :
-//   { id, kind: 'head'|'arm'|'leg'|'torso'|'chunk', side: 'L'|'R'|null, etype, burnt, x, y, z (hauteur), vx, vy, vz,
+//   { id, src (id de l'ennemi), kind: 'head'|'arm'|'leg'|'torso'|'chunk', side: 'L'|'R'|null, etype, burnt, x, y, z (hauteur), vx, vy, vz,
 //     ang, va (rotation autour de la verticale), age (s), rest (s à l'arrêt), pose (immobile) }
 // L'ancien jeu fondait les morceaux posés dans le sol ; ici ils restent dans la liste, 60 au plus (les plus
 // anciens partent), et une explosion peut les relancer.
@@ -18,7 +18,7 @@ export function spawnGib(state, e, kind, power = 1, side = null) {
   const base = e.hitAng !== undefined ? e.hitAng : rand(state, 0, TAU);
   const a = base + rand(state, -1.1, 1.1), s = rand(state, 50, 150) * power;
   state.gibs.push({
-    id: state.nextId++, kind, side, etype: e.type, burnt: e.burn > 0,
+    id: state.nextId++, src: e.id, kind, side, etype: e.type, burnt: e.burn > 0,
     x: e.x + rand(state, -4, 4), y: e.y + rand(state, -4, 4), z: 6 + (e.z0 || 0),
     vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(state, 80, 170) * Math.min(1.4, power),
     ang: rand(state, 0, TAU), va: rand(state, -14, 14), age: 0, rest: 0, pose: false,

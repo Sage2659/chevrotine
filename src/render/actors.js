@@ -23,7 +23,7 @@
 // opts.look : personnalisation du héros (look.js) ; absent : tenue civile du pack. Ses cubes sont construits au chargement du pack
 // et par setLook(look), jamais en jeu, et gardés d'une partie à l'autre ; ceux du look précédent sont libérés.
 // opts.voxel === false : garder les modèles d'origine (tests, comparaisons de mesure).
-import { loadPack as loadPackDefaut, ROLE_KEYS } from './packs.js';
+import { loadPack as loadPackDefaut, ROLE_KEYS, descVariante, nbVariantes, varianteDe } from './packs.js';
 import { createCharacter, CLIP_VISEE } from './characters.js';
 import { applyOutfit } from './outfits.js';
 import { applyLook, preparerLook } from './look.js';
@@ -67,13 +67,14 @@ export function createActors(scene, packId, opts = {}) {
   let pack = null, idCourant = null, demande = 0, stamp = 0, hero = null;
   let look = opts.look || null, lookPret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène
 
-  function makeCharacter(role, type, lp = pack) {
-    const lr = lp.roles[role];
-    const ch = createCharacter(lp, role, lr.desc.outfit);
-    if (role === 'hero' && look && lr.desc.outfit) applyLook(ch, lp, look);
-    else if (lr.desc.outfit) {
-      applyOutfit(ch, lr.desc.outfit, lr.desc);
-      if (opts.voxel !== false) voxeliserPersonnage(ch, { yeux: lr.desc.yeux });
+  // variante : tenue du rôle (0) ou l'une de ses variantes (packs.js : varianteDe)
+  function makeCharacter(role, type, lp = pack, variante = 0) {
+    const lr = lp.roles[role], d = descVariante(lr.desc, variante);
+    const ch = createCharacter(lp, role, d.outfit);
+    if (role === 'hero' && look && d.outfit) applyLook(ch, lp, look);
+    else if (d.outfit) {
+      applyOutfit(ch, d.outfit, d);
+      if (opts.voxel !== false) voxeliserPersonnage(ch, { yeux: d.yeux });
     }
     ch.object3D.scale.multiplyScalar(type ? ETYPES[type].scale : 1);
     ch.object3D.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -87,15 +88,18 @@ export function createActors(scene, packId, opts = {}) {
     if (avant) avant.liberer();
   }
 
-  function newActor(role, type, x, y) {
-    return { character: makeCharacter(role, type), role, type, x, y, v: 0, clip: null, stamp, sol: false, coup: 0, crachat: 0, anim: null };
+  const varianteDeId = (id, role) => (role === 'hero' || id === undefined ? 0 : varianteDe(id, pack.roles[role].desc));
+  function newActor(role, type, x, y, id) {
+    const variante = varianteDeId(id, role);
+    return { character: makeCharacter(role, type, pack, variante), role, type, variante, id, x, y, v: 0, clip: null, stamp, sol: false, coup: 0, crachat: 0, anim: null };
   }
 
   // Remplace le modèle d'un acteur par celui du pack courant (même position/orientation).
   // libererAncien = false : l'appelant libère l'ancien personnage (retour en arrière possible).
   function remake(a, libererAncien = true) {
     const old = a.character;
-    a.character = makeCharacter(a.role, a.type);
+    a.variante = varianteDeId(a.id, a.role);
+    a.character = makeCharacter(a.role, a.type, pack, a.variante);
     a.character.object3D.position.copy(old.object3D.position);
     a.character.object3D.rotation.copy(old.object3D.rotation);
     a.clip = null; a.sol = false;
@@ -198,7 +202,7 @@ export function createActors(scene, packId, opts = {}) {
     for (let i = 0, n = 0; i < state.corpses.length && n < ADOPTIONS; i++) {
       const c = state.corpses[i];
       if (corpses.has(c)) continue;
-      const ch = makeCharacter(c.type, c.type);
+      const ch = makeCharacter(c.type, c.type, pack, varianteDeId(c.id, c.type));
       ch.object3D.position.set(c.x, c.z0 || 0, c.y);
       ch.object3D.rotation.y = Math.PI / 2 - (c.ang || 0);
       applyMissing(ch, lossesOf(c));
@@ -229,7 +233,7 @@ export function createActors(scene, packId, opts = {}) {
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
         let a = vivants.get(e.id);
-        if (!a) { a = newActor(e.type, e.type, e.x, e.y); vivants.set(e.id, a); }
+        if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
         a.stamp = stamp;
         animate(a, e.x, e.y, e.z0, e.ang, e.stagger > 0 && !e.crawl ? 'hit' : e.anim, dt, e);
       }
@@ -253,11 +257,14 @@ export function createActors(scene, packId, opts = {}) {
         // Essai à blanc : un personnage par rôle avec le nouveau pack, libéré aussitôt. Une erreur
         // de description (couleur, os, clip, tenue) lève ici, avant tout changement.
         for (const r of ROLE_KEYS) {
-          let essai;
-          try { essai = makeCharacter(r, r === 'hero' ? null : r, lp); }
-          catch (e) { throw new Error(`Pack « ${id} » inutilisable (${r}) : ${e && e.message ? e.message : e}`); }
-          if (r !== 'hero') prechargerSilhouette(essai);   // rien à calculer à la première mort
-          essai.dispose();
+          // chaque variante : rien à voxeliser en jeu à la première apparition
+          for (let v = 0; v < (r === 'hero' ? 1 : nbVariantes(lp.roles[r].desc)); v++) {
+            let essai;
+            try { essai = makeCharacter(r, r === 'hero' ? null : r, lp, v); }
+            catch (e) { throw new Error(`Pack « ${id} » inutilisable (${r}${v ? ', variante ' + v : ''}) : ${e && e.message ? e.message : e}`); }
+            if (r !== 'hero') prechargerSilhouette(essai);   // rien à calculer à la première mort
+            essai.dispose();
+          }
         }
         (opts.precharger || prechargerArmes)();
         if (opts.voxel !== false) gibs.prepare(lp);   // morceaux et moignons : rien à construire au premier démembrement
