@@ -15,6 +15,7 @@ import { invite, QUARTIERS } from '../sim/abri.js';
 import { etape, missionDe } from '../sim/missions.js';
 import { reglee } from '../sim/ameliorations.js';
 import { aCouvert } from '../sim/couvert.js';
+import { CHAUFFE_S, inviteSiege } from '../sim/siege.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -155,18 +156,24 @@ export function createOverlay(canvas, opts = {}) {
       case 'renforts': banniere('DES RENFORTS', 'Tout ce bruit a rameuté d’autres pillards', ROUGE, 3); return true;
       case 'releveZombie': texteFlottant(e.x, e.y, 'Il se relève…', ROUGE, 15, 1.6); return true;
       case 'reveil': texteFlottant(e.x, e.y, 'Il se réveille…', ROUGE, 15, 1); return true;
-      case 'pose': texteFlottant(e.x, e.y, 'Glacière posée', '#fff', 14, 0); return true;
+      case 'pose': texteFlottant(e.x, e.y, POSE[e.sorte] || 'Glacière posée', '#fff', 14, 0); return true;
+      case 'siege': banniere('LES MOTEURS CHAUFFENT', `Restez près du ferry · tenez ${CHAUFFE_S} secondes`, ROUGE, 3.5); return true;
+      case 'assaut': if (e.i > 1) banniere('ILS REVIENNENT', `${e.n} de plus, du côté des conteneurs`, ROUGE, 2.6); return true;
+      case 'barricadeCasse': texteFlottant(e.x, e.y, 'Barricade détruite', ROUGE, 15, 0); return true;
+      case 'chien': banniere('LE CHIEN VOUS SUIT', 'Un berger allemand · il se bat à vos côtés', VERT, 3.5); return true;
       case 'courant': banniere('LE COURANT REVIENT', 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
       case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
       case 'alarme': texteFlottant(e.x, e.y, 'ALARME !', ROUGE, 18, 0); return true;
       case 'alerte': texteFlottant(e.x, e.y, '!', ROUGE, 24, 1.6); return true;
       case 'intrigue': texteFlottant(e.x, e.y, '?', JAUNE, 22, 1.6); return true;
       case 'casse': texteFlottant(e.x, e.y, 'Arme cassée · réparable à l’abri', ROUGE, 15, 1); return true;
-      case 'fouilleFin': if (e.annulee) texteFlottant(p.x, p.y, 'Fouille interrompue', '#ccc', 13, 1); return true;
+      case 'fouilleFin': if (e.annulee) texteFlottant(p.x, p.y, 'Fouille interrompue', '#ccc', 13, 1); else if (e.sorte === 'voiture' && state.rogue.siege) texteFlottant(e.x, e.y, 'Marchez contre son bout pour la pousser', '#fff', 14, 1); return true;
       default: return false;
     }
   }
-  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…', escalier: 'Vous y allez…', glaciere: 'Vous prenez la glacière…' };
+  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…', escalier: 'Vous y allez…', glaciere: 'Vous prenez la glacière…',
+    ferry: 'Vous êtes aux commandes…', chien: 'Vous soignez le chien…', propane: 'Vous prenez la bouteille…', barriere: 'Vous prenez la barricade…' };
+  const POSE = { propane: 'Bouteille posée · un tir la fait sauter', barriere: 'Barricade posée' };
   const VERBES = { generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre' };
   const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
@@ -187,13 +194,23 @@ export function createOverlay(canvas, opts = {}) {
     else if (r.proche) {
       const c = r.proche, [x, y] = view.groundToScreen(c.x, c.y, (c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' ? 60 : 40) + (c.z || 0));
       if (r.abri) { const i = invite(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, !i.ok ? '#ccc' : c.sorte === 'pickup' ? VERT : JAUNE); }
+      else if (inviteSiege(state, c)) { const i = inviteSiege(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, i.ok ? JAUNE : '#ccc'); }
       else {
       const m = missionDe(state), sonne = c.antivol && !r.sonnees.has(c.voiture), verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : verbeDe(c);
       etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : JAUNE);
       }
     }
+    else if (r.pousse) etiquette('Vous poussez la voiture…', sx, sy + 30);
     else if (p.porte && temps < aideT) etiquette(opts.auDoigt && opts.auDoigt() ? 'Tir : coup de pied' : `${touche}Poser · tir : coup de pied`, sx, sy + 30, '#c9d0d8');
     if (p.accroupi) { const abrite = state.map.toits && aCouvert(state, p); etiquette(abrite ? 'À COUVERT' : 'ACCROUPI', sx, sy + (r.fouille || p.soin || p.porte ? 50 : 30), abrite ? VERT : '#9fb3c8'); }
+  }
+
+  // Port : la chauffe des moteurs, sous l'objectif.
+  function jaugeSiege(state) {
+    const s = state.rogue.siege; if (!s || s.etat === 'calme') return;
+    const l = Math.min(240, W * .3), x = W / 2 - l / 2, y = petit ? 60 : 84, f = s.chauffe / CHAUFFE_S;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 3, y - 3, l + 6, 12);
+    ctx.fillStyle = s.etat === 'pret' ? VERT : s.loin && temps % .8 < .4 ? ROUGE : ORANGE; ctx.fillRect(x, y, l * f, 6);
   }
 
   function dessinerBanniere(b) {
@@ -240,7 +257,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
-      if (state.rogue && !state.over) rogue(state, view);
+      if (state.rogue && !state.over) { rogue(state, view); jaugeSiege(state); }
       const J = state.joueurs || [state.player], coop = J.length > 1;
       for (const p of J) {
         const cdv = p.cdVertical, w = WEAPONS[p.weapon];

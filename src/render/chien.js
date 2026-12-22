@@ -56,6 +56,10 @@ export function createChienRendu(scene) {
       cap += Math.atan2(Math.sin(voulu - cap), Math.cos(voulu - cap)) * Math.min(1, dt * 14);
       racine.position.set(c.x, groundAt(state, c.x, c.y), c.y);
       racine.rotation.y = cap;
+      if (c.blesse) {                                // port : couché devant son conteneur, il attend
+        racine.position.y -= 9; for (const p of pattes) p.g.rotation.x = p.g.position.z > 0 ? -1.35 : 1.35;
+        corps.position.y = Math.sin(t * 2.2) * .5; tete.position.y = PIECES.tete.pivot[1] - 4; tete.rotation.x = .3 + Math.sin(t * .8) * .08; queue.rotation.y = 0; queue.rotation.x = -.15; return;
+      }
       const court = allure > .35, ph = c.pas * .16;   // les pattes suivent le chemin parcouru, leur ampleur la vitesse
       for (const p of pattes) p.g.rotation.x = Math.sin(ph + p.phase) * .75 * allure;
       corps.position.y = Math.abs(Math.sin(ph)) * 1.6 * allure + Math.sin(t * 3) * .3 * (1 - allure);

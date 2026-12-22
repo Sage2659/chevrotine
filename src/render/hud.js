@@ -92,6 +92,7 @@ const STYLE = `
   @keyframes hud-pouls { from { opacity: .22; } to { opacity: .5; } }
 `;
 
+const PORTE_TITRE = { glaciere: 'GLACIÈRE', propane: 'PROPANE', barriere: 'BARRICADE' };
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 // Touche de sélection directe de la i-ème arme (ancien:437).
 export const toucheArme = i => String(i + 1);
@@ -102,6 +103,7 @@ export function texteVague(state) {
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
     if (r.horde) return ['LA HORDE', 'Tenez bon, ou fuyez'];
+    if (r.siege && r.siege.etat !== 'calme') return ['LE SIÈGE', etape(state).texte];   // port
     const nom = r.quartier > 1 ? `QUARTIER ${r.quartier} / ${QUARTIERS}` : state.map.nom || 'SUBURBS';
     return [nom, etape(state).texte];
   }
@@ -228,13 +230,13 @@ export function createHud(root, opts = {}) {
       if (a.unlocked && change('vide' + w.id, a.ammo > 0)) cases.get(w.id).classList.toggle('vide', !(a.ammo > 0));
     }
     const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
-    const porte = !!state.player.porte;               // roguelite : la glacière à la place de l'arme (sim/porter.js)
+    const porte = state.player.porte ? state.player.porte.sorte : '';   // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
     if (change('arme', id + porte)) {
       for (const c of cases.values()) c.classList.remove('courante');
       if (!porte) cases.get(id).classList.add('courante');
       nomArme.textContent = porte ? 'LES MAINS PRISES' : w.name.toUpperCase();
     }
-    const [gros, petit] = porte ? ['GLACIÈRE', ''] : texteMunitions(w, a);
+    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : texteMunitions(w, a);
     if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
     poser('munVide', courante, porte || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
   }

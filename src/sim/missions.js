@@ -1,10 +1,10 @@
 // Les cartes d'une partie roguelite, dans l'ordre, et ce qu'on y fait. Pur : lu par le HUD, la carte et le calque.
 //   carteDe(quartier) → id de la carte ; etape(state) → { texte, cible { x, y } | null, repere, sue } : ce qu'il faut faire maintenant ;
 //     sue : on sait où c'est, la carte le montre sans l'avoir vu ; MISSIONS[id] : textes du pick-up et de l'objectif accompli.
-// La carte 5 du plan (docs/game-design/chevrotine-roguelite.md) n'existe pas encore : les suburbs y reviennent.
 import { prochain, zoneEn } from './zones.js';
+import { CHAUFFE_S } from './siege.js';
 
-export const PARCOURS = ['suburbs', 'stripmall', 'tripledeckers', 'downtown', 'suburbs'];
+export const PARCOURS = ['suburbs', 'stripmall', 'tripledeckers', 'downtown', 'port'];
 export const carteDe = quartier => PARCOURS[(Math.max(1, quartier) - 1) % PARCOURS.length];
 export const GENEREES = [...new Set(PARCOURS)];      // cartes refaites à chaque chargement
 
@@ -25,6 +25,10 @@ export const MISSIONS = {
     conseil: 'la lampe réveille les dormeurs', manque: 'Il manque les médicaments :', refus: 'Rapportez d’abord la glacière', partir: 'Charger la glacière et partir avec', sortie: 'PICK-UP',
     trouve: 'La glacière', annonce: ['LES MÉDICAMENTS', 'Les deux mains prises : un coup de pied, ou la fuite'],
   },
+  port: {
+    conseil: 'barricades, propane, voitures : fermez les passages', manque: '', refus: '', partir: '', sortie: 'FERRY',
+    trouve: '', annonce: ['LES MOTEURS SONT CHAUDS', 'À bord ! Larguez les amarres'],
+  },
 };
 export const missionDe = state => MISSIONS[state.map.id] || MISSIONS.suburbs;
 
@@ -37,6 +41,12 @@ export function etape(state) {
     return { texte: 'Rallumez le groupe électrogène', cible: map.objectif, repere: 'GROUPE ÉLECTROGÈNE' };
   }
   if (map.id === 'tripledeckers') return r.cles ? { texte: 'Ramenez l’essence au pick-up', cible: null, repere: '' } : { texte: 'Volez l’essence dans le camp des pillards', cible: map.objectif, repere: 'CAMP DES PILLARDS', sue: true };
+  if (map.id === 'port') {
+    const s = r.siege;
+    if (s.etat === 'pret') return { texte: 'Montez à bord et larguez les amarres', cible: map.sortie, repere: 'FERRY', sue: true };
+    if (s.etat === 'chauffe') { const t = Math.ceil(CHAUFFE_S - s.chauffe); return { texte: s.loin ? 'Revenez près du ferry' : `Tenez encore ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, cible: map.sortie, repere: 'FERRY', sue: true }; }
+    return { texte: 'Préparez la défense, puis démarrez le ferry', cible: map.objectif, repere: 'FERRY', sue: true };
+  }
   if (map.id === 'downtown') {
     const p = state.player, z = zoneEn(map, p.x, p.y), g = r.glaciere;
     // la cible, ou l'escalier qui y mène quand elle est dans une autre zone

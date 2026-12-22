@@ -8,7 +8,7 @@ export const T = TILE_VILLE;
 export const COTES = ['N', 'E', 'S', 'W'], DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const VOIT_L = 2.2, VOIT_l = .9, VOIT_PV = 260;      // cases (city.js : 4,4 m × 1,8 m)
 // Types de case (arena.js)
-export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18, CLOISON = 19, VIDE = 20;
+export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18, CLOISON = 19, VIDE = 20, MARITIME = 21, BARRICADE = 22;
 
 export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', '#1f2a3a', '#7a2f4f', '#c9c3b5', '#e0b13a'];
 export const COULEUR_PICKUP = '#b83a32';
@@ -58,6 +58,13 @@ export const SORTES = {
   distributeur: { nom: 'le distributeur', duree: 2.5, bruit: 7 },
   glaciere: { nom: 'la glacière', duree: .5, bruit: 0 },
   escalier: { nom: 'l’escalier', duree: .7, bruit: 1 },
+  // port (propane, barriere : on les porte, porter.js ; ferry, chien : siege.js)
+  maritime: { nom: 'le conteneur', duree: 3, bruit: 9 },
+  entrepot: { nom: 'l’entrepôt', duree: 4, bruit: 5 },
+  propane: { nom: 'la bouteille de propane', duree: .5, bruit: 1 },
+  barriere: { nom: 'la barricade', duree: .6, bruit: 2 },
+  ferry: { nom: 'le ferry', duree: 4, bruit: 0 },
+  chien: { nom: 'le chien blessé', duree: 3, bruit: 0 },
 };
 
 // mulberry32 : suite de tirages 0…1 fixée par la graine.
@@ -150,6 +157,9 @@ export function chantier(rng, cols, rows, measureText) {
       case 'chariot': if (si(.7)) b.push({ k: 'pansement', n: alea(1, 2) }); if (si(.3)) b.push({ k: 'bandage', n: 1 }); break;
       case 'casier': if (si(.7)) dollars(5, 30); if (si(.35)) b.push({ k: 'cartouches', n: alea(1, 3) }); if (si(.1)) b.push({ k: 'arme', id: 'hache', n: 1 }); break;
       case 'distributeur': b.push({ k: 'nourriture', n: alea(1, 2) }); dollars(3, 12); break;
+      // port
+      case 'maritime': b.push({ k: 'cartouches', n: alea(3, 6) }); if (si(.6)) b.push({ k: 'balles', n: alea(10, 20) }); if (si(.4)) b.push({ k: 'grenade', n: 1 }); if (si(.35)) b.push({ k: 'bandage', n: 1 }); if (si(.4)) dollars(15, 45); break;
+      case 'entrepot': b.push({ k: unDe(['trousse', 'bandage']), n: 1 }, { k: 'nourriture', n: 2 }, { k: 'cartouches', n: alea(2, 4) }); dollars(20, 50); break;
       default: break;
     }
     return b;
@@ -170,7 +180,7 @@ export function retourner(m) {
   const point = o => { [o.x, o.y] = [o.y, o.x]; if (o.ang !== undefined) o.ang = Math.PI / 2 - o.ang; };
   const paire = p => p.reverse(), boite = ([c0, r0, c1, r1]) => [r0, c0, r1, c1];
   Object.assign(m, { cols: rows, rows: cols, grid: table(m.grid, Uint8Array), bid: table(m.bid, Uint16Array), carAt: table(m.carAt, Uint16Array) });
-  for (const l of [m.trees, m.lamps, m.cars, m.zombies, m.conteneurs, m.labels, m.marques, [m.objectif, m.essence, m.sortie, m.ralliement].filter(Boolean)]) l.forEach(point);
+  for (const l of [m.trees, m.lamps, m.cars, m.zombies, m.conteneurs, m.labels, m.marques, [m.objectif, m.essence, m.sortie, m.ralliement, m.chien].filter(Boolean)]) l.forEach(point);
   for (const z of m.zombies) if (z.ronde) z.ronde.forEach(paire);
   for (const c of m.conteneurs) { if (c.vers) paire(c.vers); if (c.pied) paire(c.pied); }
   for (const q of m.labels) [q.tx, q.ty] = [q.ty, q.tx];
@@ -179,7 +189,7 @@ export function retourner(m) {
   for (const b of m.buildings) { const [[c0, r0], , [c1, r1]] = b.pts; b.pts = [[r0, c0], [r1, c0], [r1, c1], [r0, c1]]; if (b.face) b.face = 'E'; }
   m.barrels.forEach(paire); m.start = [m.start[1], m.start[0]]; if (m.rideau) m.rideau = m.rideau.map(k);
   for (const l of m.centerLines) l.forEach(paire); for (const r of m.roads) r.pts.forEach(paire);
-  if (m.magasin) m.magasin = boite(m.magasin); if (m.camp) m.camp = boite(m.camp); for (const z of m.zones || []) z.rect = boite(z.rect);
+  if (m.magasin) m.magasin = boite(m.magasin); for (const k of ['camp', 'ferry', 'assaut']) if (m[k]) m[k] = boite(m[k]); (m.passages || []).forEach(point); for (const p of m.piles || []) p.rect = boite(p.rect); for (const z of m.zones || []) z.rect = boite(z.rect);
   for (const t of m.toits || []) { t.rect = boite(t.rect); t.blocs.forEach(paire); for (const e of t.echelles) { paire(e.pied); paire(e.haut); } }
   return m;
 }

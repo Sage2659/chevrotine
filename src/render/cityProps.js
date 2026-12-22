@@ -321,7 +321,7 @@ export function createCityProps(parent, map, pret = () => true) {
   const fixes = Object.values(lots);
 
   // voitures : lots remplis selon l'état, une matrice par voiture
-  const P = poseVoitures(map), nv = P.length, matV = new Float32Array(nv * 16), teinte = new Float32Array(nv * 3), vus = new Float32Array(nv).fill(-1), _c = new THREE.Color();
+  const P = poseVoitures(map), nv = P.length, matV = new Float32Array(nv * 16), pose0 = P.map((p, i) => [p.x - map.cars[i].x, p.y - map.cars[i].y]), teinte = new Float32Array(nv * 3), vus = new Float32Array(nv).fill(-1), _c = new THREE.Color();
   P.forEach((p, i) => { _m.makeRotationY(Math.PI / 2 - p.ang).setPosition(p.x, 0, p.y).toArray(matV, i * 16); _c.set(map.cars[i].color).toArray(teinte, i * 3); });
   const parModele = {}, lotsV = [];
   for (const m in MODELES) {
@@ -357,6 +357,15 @@ export function createCityProps(parent, map, pret = () => true) {
     }
     for (const L of fixes) envoyer(L);
   }
+  // Port : une voiture se pousse (sim/siege.js) ; sa pose suit, pour tous ceux qui la lisent (poseVoitures). Vrai si l'une a bougé.
+  function suivre(voitures) {
+    let b = false; if (!map.ferry || voitures.length !== nv) return b;   // ailleurs, aucune ne bouge
+    for (let i = 0; i < nv; i++) {
+      const p = P[i], x = voitures[i].x + pose0[i][0], y = voitures[i].y + pose0[i][1]; if (x === p.x && y === p.y) continue;
+      p.x = matV[i * 16 + 12] = x; p.y = matV[i * 16 + 14] = y; b = true;
+    }
+    return b;
+  }
   // vus[i] : aspect dessiné, -1 si la voiture est hors de vue
   function remplirVoitures(voitures) {
     for (const L of lotsV) L.n = 0;
@@ -375,8 +384,10 @@ export function createCityProps(parent, map, pret = () => true) {
   return {
     lots,
     update(x, y, w, h, voitures = map.cars, version = 0) {
+      const roule = suivre(voitures);
       const bouge = !(Math.abs(x - px) < PAS && Math.abs(y - py) < PAS) || w !== pw || h !== ph || version !== pv;
       if (bouge) { px = x; py = y; pw = w; ph = h; pv = version; etat.remplis++; remplirDecor(); remplirVoitures(voitures); return; }
+      if (roule) { remplirVoitures(voitures); return; }
       for (let i = 0; i < nv; i++) if (vus[i] >= 0 && vus[i] !== aspect(voitures[i])) { remplirVoitures(voitures); return; }
     },
     // exemplaires dessinés, triangles (sans les ombres) et nombre de recopies du décor

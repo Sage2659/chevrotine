@@ -119,6 +119,8 @@ export function relief(map) {
       else if (own[i] === 0) { own[i] = bid[k]; mat[i] = SOCLE; h[i] = 2; }
     }
   }
+  // port : piles de conteneurs, dessinées par render/port.js ; ici, seulement leur hauteur, pour ce qu'elles cachent
+  for (const { rect: [c0, r0, c1, r1], h: H } of map.piles || []) for (let r = r0 * SOUS; r < r1 * SOUS; r++) h.fill(Math.round(H / Z), r * larg + c0 * SOUS, r * larg + c1 * SOUS);
 
   // Matières avant toute préparation : la seule chose qu'un bâtiment lit de ses voisins, dont l'ordre de préparation
   // dépend du chemin du joueur.

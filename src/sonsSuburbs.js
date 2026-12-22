@@ -32,8 +32,14 @@ export function sonsBrefs(events, state) {
     case 'alerte': case 'intrigue': if (e.humain) { if (e.type === 'alerte') ajouter('refermer', attenuation(distance(p, e), PORTEE.arme)); break; }   // un humain arme son fusil, il ne grogne pas
       ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
     case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
-    case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : state.map.id === 'downtown' ? 'refermer' : 'portiere'); break;
+    case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : state.map.id === 'downtown' ? 'refermer' : state.map.id === 'port' ? 'depart' : 'portiere'); break;
     case 'prise': case 'pose': ajouter('refermer', .7); break;
+    // port (sim/siege.js)
+    case 'siege': ajouter('depart'); break;
+    case 'assaut': ajouter('horde'); break;
+    case 'barricadeCoup': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .7); break;
+    case 'barricadeCasse': ajouter('casse', Math.max(.3, attenuation(distance(p, e), PORTEE.arme))); break;
+    case 'pousse': ajouter('pied', .5); break;
     case 'passage': ajouter('portiere', .8); break;
     case 'reveil': ajouter('intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
     case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
@@ -55,7 +61,8 @@ export function sonsTenus(state) {
   if (r.fouille) {
     const { c, t } = r.fouille;
     if (c.sorte === 'cadavre' || c.sorte === 'voisin' || c.sorte === 'pillard') out.push(['sac', 1]);
-    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && c.sorte !== 'escalier' && c.sorte !== 'glaciere' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
+    else if (c.sorte === 'chien') out.push(['bandage', 1]);
+    else if (!['ferry', 'propane', 'barriere'].includes(c.sorte) && c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && c.sorte !== 'escalier' && c.sorte !== 'glaciere' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
   }
   if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
   const sonnent = r.alarmes.filter(a => !a.moteur);    // plusieurs alarmes : une seule boucle, la plus proche

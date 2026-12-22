@@ -11,6 +11,7 @@ import { buildSuburbs } from './sim/suburbs.js';
 import { buildStripmall } from './sim/stripmall.js';
 import { buildTripledeckers } from './sim/tripledeckers.js';
 import { buildDowntown } from './sim/downtown.js';
+import { buildPort } from './sim/port.js';
 import { buildAbri } from './sim/abri.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
@@ -26,7 +27,7 @@ function graineVoulue() {
   const g = parseInt(new URLSearchParams(location.search).get('graine'), 10);
   return Number.isFinite(g) ? g : Math.floor(Math.random() * 2 ** 31);
 }
-const GENERATEURS = { suburbs: buildSuburbs, stripmall: buildStripmall, tripledeckers: buildTripledeckers, downtown: buildDowntown };
+const GENERATEURS = { suburbs: buildSuburbs, stripmall: buildStripmall, tripledeckers: buildTripledeckers, downtown: buildDowntown, port: buildPort };
 async function lireCarte(id, quartier) {
   if (GENERATEURS[id]) return GENERATEURS[id](graineVoulue() + quartier - 1, mesureur(), quartier);
   if (id === 'abri') return buildAbri();

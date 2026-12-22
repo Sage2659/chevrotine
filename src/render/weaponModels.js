@@ -1,4 +1,4 @@
-// Les onze armes du héros et la glacière qu'il porte, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+// Les onze armes du héros et ce qu'il porte à deux mains (glacière, propane, barricade), en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
 //
 // buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
 // jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
@@ -65,6 +65,14 @@ const MODELES = {
     boites: [b(-14, 14, -8, 16, ROUGE, 24, 13), b(-13, 2, -8.5, 17, '#a92a22', 24.5, 13), b(0, 3, -8.5, 17, BLANC, 25, 13), b(3, 1, -5, 10, CLAIR, 18, 13), b(-1, 2, -3, 6, METAL, 2, 0), b(-1, 2, -3, 6, METAL, 2, 26),
       b(-10, 8, 8, .6, BLANC, 9, 13), b(-7.4, 2.8, 8.4, .6, ROUGE, 7, 13), b(-9.2, 6.4, 8.4, .6, ROUGE, 2.8, 13), b(3.6, .8, -2, 4, ROUGE, 9, 13), b(3.8, .8, -4.5, 9, ROUGE, 3, 13)],
     muzzle: [13, 0, 9], grip2: [26, 0, 0],
+  },
+  propane: {                                       // port : bouteille de propane, tenue par les flancs
+    boites: [b(-12, 2, -7, 14, '#8d9298', 14, 11), b(-10, 20, -8, 16, '#e6e2d6', 20, 11), b(-10, 20, -10, 20, '#e6e2d6', 16, 11), b(10, 3, -7, 14, '#cfcabb', 16, 11), b(13, 5, -2, 4, METAL, 4, 11), b(13, 7, -7, 1.6, '#cfcabb', 12, 11), b(13, 7, 5.4, 1.6, '#cfcabb', 12, 11), b(-3, 6, 10, .6, ROUGE, 14, 11)],
+    muzzle: [11, 0, 11], grip2: [22, 0, 0],
+  },
+  barriere: {                                      // port : barricade de planches, portée devant lui
+    boites: [b(-16, 34, 2, 3, BOIS_FONCE, 4, -8), b(-16, 34, 2, 3, BOIS_FONCE, 4, 32), b(-12, 7, 5, 2, BOIS_CLAIR, 56, 12), b(-3, 7, 5, 2, BOIS, 54, 12), b(6, 7, 5, 2, BOIS_CLAIR, 56, 11), b(-10, 3, 7, .6, JAUNE, 12, 12)],
+    muzzle: [12, 0, 8], grip2: [25, 0, 0],
   },
   hache: {                                         // hache de pompier : manche clair, fer rouge, tranchant vers −Y, pic vers +Y
     boites: [b(-1, 2, -10, 1, NOIR), b(-1, 2, -9, 33, BOIS_CLAIR), b(-1, 2, -9, 7, NOIR, 3), b(-3, 6, 20, 5, ROUGE, 3), b(-6, 3, 19, 7, ROUGE, 2),

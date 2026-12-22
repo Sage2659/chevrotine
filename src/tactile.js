@@ -8,6 +8,7 @@
 // sur l'ennemi visible le plus proche.
 import { WEAPONS } from './sim/config.js';
 import { PIED } from './sim/porter.js';
+import { inviteSiege } from './sim/siege.js';
 import { vue } from './sim/couvert.js';
 import { isWall } from './sim/arena.js';
 import { invite } from './sim/abri.js';
@@ -149,12 +150,12 @@ export function createTactile(racine, opts = {}) {
 
   // Boutons du mode roguelite : réécrits seulement quand quelque chose change.
   function majRogue(state) {
-    const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null;
+    const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null, port = c && inviteSiege(state, c);
     const n = r ? Object.values(p.soins).reduce((a, b) => a + b, 0) : 0;
-    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || '') : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
+    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : port ? port.ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || (port ? port.bref : '')) : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
     if (cle === vuRogue) return;
     vuRogue = cle; racine.classList.toggle('rogue', !!r); if (!r) return;
-    agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
+    agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = port ? port.bref : c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
     nbSoins.textContent = n; soin.classList.toggle('vide', !n);
     baisser.classList.toggle('allume', !!p.accroupi); lampe.classList.toggle('allume', !!p.lampe);
   }

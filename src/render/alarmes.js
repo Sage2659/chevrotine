@@ -33,6 +33,7 @@ export function createAlarmes(scene) {
       const r = state.rogue; if (r && poses.length) {
         const p = state.player;
         for (const v of voyants) {
+          v.x = poses[v.n].x; v.z = poses[v.n].y;      // port : elle a pu être poussée
           if (r.sonnees.has(v.n) || state.cars[v.n].wreck || Math.abs(v.x - p.x) + Math.abs(v.z - p.y) > 1900 || (t + v.n * .37) % 1.3 > .55) continue;
           poser(halos, v.x, v.y, v.z, 13, '#ff2a1a', 1); poser(halos, v.x, v.y, v.z, 4, '#ffb0a0', 1);
         }

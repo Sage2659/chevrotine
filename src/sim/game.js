@@ -21,6 +21,7 @@ import { arrete, memeNiveau } from './couvert.js';
 import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 import { dormir } from './dormeurs.js';
 import { porter } from './porter.js';
+import { defoncer, pointAssaut } from './siege.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
 export const DT_MAX = 0.05;
@@ -215,7 +216,7 @@ function pointAutour(state) {
 export function spawnPoint(state) {
   const { map, player, rng } = state, T = map.tile;
   if (map.zones && zoneEn(map, player.x, player.y)) return parLEscalier(state);   // à l'étage, sous terre : ils arrivent par les escaliers
-  if (map.spawnMode === 'roam') return pointAutour(state);
+  if (map.spawnMode === 'roam') return pointAssaut(state) || pointAutour(state);
   const far = map.spawns.filter(([c, r]) => Math.hypot((c + .5) * T - player.x, (r + .5) * T - player.y) > 260);
   const list = far.length ? far : map.spawns;
   const [c, r] = list[Math.floor(rng() * list.length) % list.length];
@@ -741,6 +742,9 @@ function updateEnemies(state, dt) {
     } else if (vu) { ux = dx / (d || 1); uy = dy / (d || 1); }
     else {
       const s = fieldStep(map, state.field, e.x, e.y);
+      if (s && state.rogue && state.rogue.barricades.length && defoncer(state, e, s.c, s.r, e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY)) {   // port : une barricade en travers (siege.js)
+        moveEnemy(state, e, dt, 0, 0); e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.atkAnim > 0 ? 'attack' : 'idle'; continue;
+      }
       if (s) { const m = Math.hypot(s.dc, s.dr); ux = s.dc / m; uy = s.dr / m; }
       else if (d > 1) { ux = dx / d; uy = dy / d; }
     }

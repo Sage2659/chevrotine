@@ -16,6 +16,8 @@ const modele = boites => voxelGroup(boites.map(b => ({ x: b.x * VOXEL_U, y: b.y 
 
 const GEOMETRIES = {
   'baril': geometrieBaril,
+  // port : bouteille de propane blanche, bandeau rouge, robinet sous sa collerette
+  'propane': () => modele([c(-4, 0, -4, 8, 1, 8, ACIER), c(-5, 1, -4, 10, 9, 8, '#e6e2d6'), c(-4, 1, -5, 8, 9, 10, '#e6e2d6'), c(-5, 5, -4, 10, 2, 8, '#d2352b'), c(-4, 5, -5, 8, 2, 10, '#d2352b'), c(-4, 10, -3, 8, 1, 6, '#cfcabb'), c(-1, 11, -1, 2, 2, 2, ACIER), c(-3, 11, -3, 6, 3, 1, '#cfcabb'), c(-3, 11, 2, 6, 3, 1, '#cfcabb')]),
   'caisse': () => {
     const b = [c(-6, 0, -6, 12, 10, 12, BOIS_CLAIR), c(-6, 3, -6, 12, 1, 12, BOIS_FONCE), c(-6, 6, -6, 12, 1, 12, BOIS_FONCE), c(-5, 9, -5, 10, 1, 10, BOIS)];
     for (const x of [-6, 4]) for (const z of [-6, 4]) b.push(c(x, 0, z, 2, 10, 2, BOIS_FONCE));
@@ -28,7 +30,7 @@ const GEOMETRIES = {
   'grenade': () => modele([c(-3, 0, -3, 6, 7, 6, KAKI), c(-3, 2, -3, 6, 1, 6, KAKI_FONCE), c(-3, 4, -3, 6, 1, 6, KAKI_FONCE),
     c(-1, 0, -3, 1, 7, 6, KAKI_FONCE), c(-1, 7, -1, 3, 2, 3, ACIER), c(2, 4, -1, 1, 5, 2, ACIER), c(-2, 8, 0, 1, 2, 1, ACIER)]),
 };
-const CAPACITE = { baril: 32, caisse: 8, grenade: 8 };
+const CAPACITE = { baril: 32, propane: 16, caisse: 8, grenade: 8 };
 
 export function createProps(scene) {
   const lots = {}, _m = new THREE.Matrix4(), _blanc = new THREE.Color(1, 1, 1), _chaud = new THREE.Color(4, 4, 4);
@@ -67,7 +69,7 @@ export function createProps(scene) {
     sync(state) {
       temps = state.time;
       for (const nom in lots) lots[nom].n = 0;
-      for (const b of state.barrels) if (!b.exploded) poser('baril', b.x, 0, b.y, Math.PI / 2, b.fuse >= 0 && bat(60) ? _chaud : _blanc);
+      for (const b of state.barrels) if (!b.exploded) poser(b.c ? 'propane' : 'baril', b.x, 0, b.y, Math.PI / 2, b.fuse >= 0 && bat(60) ? _chaud : _blanc);
       for (const p of state.pickups) {
         if (p.life < 4 && !bat(18)) continue;        // clignote avant de disparaître
         poser('caisse', p.x, groundAt(state, p.x, p.y) + 3 + Math.sin(temps * 4 + p.x) * 2, p.y, Math.PI / 2);

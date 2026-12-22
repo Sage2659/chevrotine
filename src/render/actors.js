@@ -219,7 +219,7 @@ export function createActors(scene, packId, opts = {}) {
   // Arme à montrer : celle qui a tiré dans l'image, sinon celle du joueur. À la dernière munition la simulation
   // a déjà changé d'arme ; flash et balles doivent quand même sortir du bon canon.
   function armeAffichee(state, p, j) {
-    if (p.porte) return 'glaciere';                   // roguelite : les deux mains prises (sim/porter.js)
+    if (p.porte) return p.porte.sorte;                 // roguelite : les deux mains prises (sim/porter.js)
     for (let i = state.events.length - 1; i >= 0; i--) {
       const e = state.events[i];
       if ((e.j || 0) === j && (e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;

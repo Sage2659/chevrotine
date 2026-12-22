@@ -69,7 +69,7 @@ function balader(state, c, dt) {
 }
 export function updateChien(state, dt) {
   const c = state.chien, p = state.player;
-  if (!c) return;
+  if (!c || c.blesse) return;                        // port : il attend dans son conteneur qu'on le soigne (siege.js)
   if (c.mordCd > 0) c.mordCd -= dt;
   if (Math.hypot(p.x - c.x, p.y - c.y) > TROP_LOIN) {            // perdu (téléporté, coincé) : il rejoint le joueur
     lacher(state, c);

@@ -5,6 +5,7 @@
 //     cette carte est finie, main.js charge l'autre), cles (de quoi faire partir le pick-up), montre, victoire, proche (conteneur à portée), fouille { c, t }, vus (cases découvertes),
 //     alarmes [{ x, y, n (rang de la voiture, -1 : aucune), t, pouls, metres, pas, moteur (le groupe électrogène), champ }] : bruits qui durent, sonnees (voitures dont l'alarme a servi),
 //     courant (le groupe électrogène tourne), dedans (dans le magasin géant), noir (dedans et sans courant : la lampe y sert comme la nuit),
+//     siege, barricades, pousse, chien (port : siege.js),
 //     zone (rang dans map.zones, zones.js), traque (zones.js), glaciere, trouvee (la glacière, porter.js : cles suit ce qu'il porte),
 //     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
 //   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
@@ -25,7 +26,8 @@ import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
 import { reglee, usureMax } from './ameliorations.js';
 import { memeZone, franchir, zoneEn } from './zones.js';
 import { coucher, endormir, SOMMEIL } from './dormeurs.js';
-import { LENTEUR, prendre, poser } from './porter.js';
+import { LENTEUR, PORTES, prendre, poser } from './porter.js';
+import { demarrer, initSiege, inviteSiege, pousser, soignerChien, souffler, updateSiege } from './siege.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
 export const AVANT_NUIT_S = 420;                     // 7 min de l'aube à la nuit, sauf carte qui en décide autrement (map.avantNuit)
@@ -58,11 +60,12 @@ export function initRogue(state) {
     cles: false, montre: false, victoire: false, proche: null, fouille: null, alarmes: [], sonnees: new Set(), courant: false, dedans: false, noir: false, interAvant: false, soinAvant: false,
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, rayon: null, armeDuJour: null, zone: 0, traque: null, passeA: 0, glaciere: null, trouvee: false,
+    siege: null, barricades: [], pousse: null, appuiT: 0, chien: false,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
   state.rogue.glaciere = state.conteneurs.find(c => c.sorte === 'glaciere') || null;
   if (map.rideau) for (const k of map.rideau) map.grid[k] = RIDEAU;   // seule chose de la carte qu'une partie modifie
-  state.chien = null;                                // il se trouve après les cinq cartes
+  state.chien = null;                                // roguelite : il se trouve au port, puis nous suit (restart.js)
   state.inBreak = true; state.breakT = Infinity;
   state.events.length = 0;
   state.events.push({ type: 'start' });
@@ -74,6 +77,7 @@ export function initRogue(state) {
   const d = state.arsenal.double; d.unlocked = true; d.ammo = 6; d.mag = 2; d.horsJeu = false;
   p.weapon = 'couteau';
   p.grenades = 0;
+  if (map.ferry) initSiege(state);
   if (map.camp) initPillards(state);
   for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; if (z.type === 'pillard') armer(state, e, z); else if (z.dort) endormir(state, e); }
   coucher(state);
@@ -109,7 +113,7 @@ export function entendre(state) {
     else if (e.type === 'coupPied') bruit(state, e.x, e.y, e.hits ? 5 : 2);
     else if (e.type === 'tirPillard') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon], null, false);   // leurs tirs attirent aussi, sans compter dans le tapage
     else if (e.type === 'explosion') {
-      bruit(state, e.x, e.y, BRUIT_EXPLOSION);
+      bruit(state, e.x, e.y, BRUIT_EXPLOSION); if (r.barricades.length) souffler(state, e.x, e.y, e.radius);
       state.cars.forEach((v, n) => { if (antivol(state, n) && Math.hypot(v.x - e.x, v.y - e.y) < ALARME_SOUFFLE) sonner(state, v.x, v.y, n); });
     } else if (e.type === 'carHit' && antivol(state, e.n)) sonner(state, state.cars[e.n].x, state.cars[e.n].y, e.n);
     else if (e.type === 'death') { r.tapage += e.execution ? 1 : 5; if (e.execution) r.executions = (r.executions || 0) + 1; }
@@ -139,6 +143,7 @@ export function updateRogue(state, dt) {
   if (!r.nuit && r.heure >= NUIT) {
     r.nuit = true; if (r.pillards) { const { ralliement: q, tile: T } = state.map; r.tapage = 0; r.pillards.champ = computeField(state.map, Math.floor(q.x / T), Math.floor(q.y / T)); }   // la rue du camp
     state.events.push({ type: 'nuit' }); }
+  const assiege = !!r.siege && r.siege.etat !== 'calme'; if (assiege) r.tapage = 0; updateSiege(state, dt);   // port : la horde est déjà là (siege.js)
   const humains = !!r.pillards && !r.nuit; if (r.pillards) updatePillards(state, dt);   // triple-deckers (pillards.js)
   // la jauge retombe doucement quand on se fait oublier
   r.calmeT += dt;
@@ -193,7 +198,7 @@ export function allureRogue(state, input, dt) {
   if (input.accroupi) p.accroupi = !p.accroupi;
   if (input.lampe) { p.lampe = !p.lampe; state.events.push({ type: 'lampe', allumee: p.lampe }); }
   p.marche = !!input.marche;
-  if (p.exec || r.passage || r.boutique) { r.fouille = null; return 0; }
+  if (p.exec || r.passage || r.boutique || r.pousse) { r.fouille = null; return 0; }
   let k = p.accroupi ? VITESSE.accroupi : p.marche ? VITESSE.marche : 1;
   if (p.soin) k = Math.min(k, VITESSE.soin);
   if (p.porte) k *= LENTEUR;
@@ -205,6 +210,7 @@ export function allureRogue(state, input, dt) {
 export function actionsRogue(state, input, dt) {
   const r = state.rogue, p = state.player;
   if (r.passage || r.boutique) return;
+  if (r.siege) { pousser(state, input, dt); if (r.pousse) { r.proche = null; return; } }
   // pas : un petit bruit régulier selon l'allure
   r.bruitT -= dt;
   if (p.moving && r.bruitT <= 0) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course']); }
@@ -213,7 +219,7 @@ export function actionsRogue(state, input, dt) {
   let proche = null, dmin = Infinity;
   for (const c of state.conteneurs) {
     if (c.fouille || !memeNiveau(c, p) || (p.porte && c.sorte !== 'escalier' && c.sorte !== 'pickup')) continue;
-    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' ? PORTEE_VOITURE : PORTEE_FOUILLE;
+    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' || c.k >= 0 ? PORTEE_VOITURE : PORTEE_FOUILLE;
     if (d < max && d < dmin) { dmin = d; proche = c; }
   }
   r.proche = proche;
@@ -224,13 +230,14 @@ export function actionsRogue(state, input, dt) {
   } else if (input.interagir && proche) commencerFouille(state, proche);
   else if (input.interagir && p.porte) poser(state);
   if (p.soin && (p.soin.t += dt) >= p.soin.duree) { const s = SOINS[p.soin.k]; p.soin = null; soigner(state, s); }
-  if (input.soigner && !p.soin) { if (p.porte) state.events.push({ type: 'message', texte: 'Posez la glacière d’abord' }); else choisirSoin(state); }
+  if (input.soigner && !p.soin) { if (p.porte) state.events.push({ type: 'message', texte: `Posez ${PORTES[p.porte.sorte]} d’abord` }); else choisirSoin(state); }
 }
 
 function commencerFouille(state, c) {
   const r = state.rogue, p = state.player;
   if (r.abri && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
   if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
+  { const i = inviteSiege(state, c); if (i && !i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   if (c.sorte === 'pickup' && !r.cles) { state.events.push({ type: 'message', texte: missionDe(state).refus }); return; }
   r.fouille = { c, t: 0 };
   state.events.push({ type: 'fouille', x: c.x, y: c.y, duree: c.duree, sorte: c.sorte });
@@ -245,10 +252,12 @@ function finirFouille(state, c) {
   if (r.abri && c.sorte !== 'pickup') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); servir(state, c); return; }
   if (c.sorte === 'echelle') { [p.x, p.y] = c.vers; p.toit = c.versToit; state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); decouvrir(state); return; }   // sur le toit, ou en bas
   if (c.sorte === 'escalier') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); franchir(state, c); r.zone = c.versZone; state.fieldT = 0; decouvrir(state); return; }
-  if (c.sorte === 'glaciere') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); prendre(state, c); return; }
+  if (c.sorte === 'ferry' && r.siege.etat === 'calme') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); demarrer(state, c); return; }
+  if (c.sorte === 'chien') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); soignerChien(state, c); return; }
+  if (PORTES[c.sorte]) { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); prendre(state, c); return; }
   c.fouille = true;
   state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte });
-  if (c.sorte === 'pickup') {                        // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
+  if (c.sorte === 'pickup' || c.sorte === 'ferry') {   // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
     if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? carteDe(r.quartier + 1) : 'abri'; state.events.push({ type: 'depart' }); return; }
     r.victoire = true; state.over = true; state.events.push({ type: 'victoire' }); return;
   }
@@ -319,7 +328,7 @@ export function decouvrir(state) {
       if (c < 0 || rr < 0 || c >= map.cols || rr >= map.rows) break;
       const k = rr * map.cols + c; r.vus[k] = 1;
       const t = map.grid[k]; if (p.toit) continue;   // d'un toit, on voit par-dessus tout
-      if (t === 1 || t === 6 || t === 11 || (isSolid(map, k) && t !== 8 && t !== 10 && t !== 5 && !(map.zones && t >= 15 && t <= 17))) break;   // par-dessus un lit, une table, des sacs de sable
+      if (t === 1 || t === 6 || t === 11 || (isSolid(map, k) && t !== 8 && t !== 10 && t !== 5 && t !== 22 && !((map.zones || map.ferry) && t >= 15 && t <= 17))) break;   // par-dessus un lit, une table, des sacs de sable
     }
   }
 }

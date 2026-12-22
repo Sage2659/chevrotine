@@ -9,7 +9,7 @@ import { texteHeure } from '../sim/rogue.js';
 import { etape, missionDe } from '../sim/missions.js';
 
 // Couleur de chaque type de case (arena.js), carte découverte.
-const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468', '#b39a62', '#6b7076', '#6d5236', '#8f9698', '#0c0c0e'];
+const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468', '#b39a62', '#6b7076', '#6d5236', '#8f9698', '#0c0c0e', '#8a5a3a', '#d8a83a'];
 const RGB = COULEURS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const NOIR = [12, 12, 14];
 
@@ -52,7 +52,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     for (const c of state.conteneurs) {
       if (!vu(c.x, c.y) || c.sorte === 'pickup') continue;
       const [x, y] = versEcran(c.x, c.y);
-      ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : c.sorte === 'escalier' ? '#5fd0ff' : '#ffd24a';
+      ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : c.sorte === 'escalier' ? '#5fd0ff' : c.sorte === 'propane' || c.sorte === 'barriere' ? '#ff8a3a' : '#ffd24a';
       ctx.beginPath(); ctx.arc(x, y, c.fouille ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

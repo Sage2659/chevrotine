@@ -1,13 +1,15 @@
 // Champ de navigation : Dijkstra 8 directions depuis une case (copie adaptée de l'ancien jeu).
 import { isSolid } from './arena.js';
 
+const BARRICADE = 22; export const COUT_BARRICADE = 14;   // port (siege.js) : on la défonce ; cases de détour qu'elle vaut
+
 const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
 
 // Une diagonale ne frôle jamais une case pleine.
 function canStep(map, c, r, dc, dr) {
   const nc = c + dc, nr = r + dr, { cols, rows } = map;
   if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) return false;
-  if (isSolid(map, nr * cols + nc)) return false;
+  if (isSolid(map, nr * cols + nc) && (map.grid[nr * cols + nc] !== BARRICADE || (dc && dr))) return false;
   return !(dc && dr && (isSolid(map, r * cols + nc) || isSolid(map, nr * cols + c)));
 }
 
@@ -56,7 +58,7 @@ export function computeField(map, sc, sr, { max = Infinity, champ: F = createFie
     for (let q = 0; q < 8; q++) {
       const D = DIRS[q], dc = D[0], dr = D[1], ni = i + dr * cols + dc;
       if (!canStep(map, c, r, dc, dr)) continue;
-      const nd = d + D[2];
+      const nd = d + D[2] + (map.grid[ni] === BARRICADE ? COUT_BARRICADE : 0);
       if (nd < dist[ni] && nd <= max) { if (dist[ni] === Infinity) cases[F.n++] = ni; dist[ni] = nd; push(F, nd, ni); }
     }
   }
