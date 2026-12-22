@@ -349,7 +349,7 @@ export function createFx(scene, opts = {}) {
 
   // Sang sur les murs : une balle qui traverse un zombie adossé à un mur y projette son sang, sur la face que touche la
   // trajectoire, à la hauteur de l'impact. Plaques debout, MAX_MURS au plus (les plus anciennes sont reprises).
-  const MAX_MURS = 80, PORTEE_MUR = 75;
+  const MAX_MURS = 180, PORTEE_MUR = 110, GOUTTES_MUR = 3;   // gouttes : petites plaques autour de la grande
   const murMat = new THREE.MeshStandardMaterial({ map: tacheSang(), color: 0xffffff, transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const murs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), murMat, MAX_MURS);
   murs.name = 'sang:murs'; murs.frustumCulled = false; murs.renderOrder = 1;
@@ -359,7 +359,7 @@ export function createFx(scene, opts = {}) {
   let murSuivant = 0, nMurs = 0;
   const _n = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1);
   function sangAuMur(e) {
-    if (!carte || (e.cause !== 'bullet' && e.cause !== 'heavy')) return;
+    if (!carte || !['bullet', 'heavy', 'melee', 'blade'].includes(e.cause)) return;
     const c = Math.cos(e.ang), s = Math.sin(e.ang), T = carte.tile, t = ETYPES[e.etype];
     let px = e.x, py = e.y;
     for (let d = 2; d <= PORTEE_MUR; d += 2) {
@@ -369,12 +369,17 @@ export function createFx(scene, opts = {}) {
       let wx, wy;
       if (surX) { wx = (c > 0 ? Math.floor(x / T) * T : (Math.floor(x / T) + 1) * T) - Math.sign(c) * .6; wy = py + (wx - px) * s / (c || 1e-6); _n.set(-Math.sign(c), 0, 0); }
       else { wy = (s > 0 ? Math.floor(y / T) * T : (Math.floor(y / T) + 1) * T) - Math.sign(s) * .6; wx = px + (wy - py) * c / (s || 1e-6); _n.set(0, 0, -Math.sign(s)); }
-      const loin = d / PORTEE_MUR, taille = (e.cause === 'heavy' ? 34 : 24) * (1.15 - .5 * loin) * entre(.8, 1.2);
+      const loin = d / PORTEE_MUR, taille = (e.cause === 'heavy' ? 48 : 34) * (1.15 - .5 * loin) * entre(.8, 1.2);
       const h = (e.crawl ? HAUT_SANG_SOL : HAUT_SANG * (t ? t.scale : 1)) + (e.z0 || 0) + entre(-5, 7) - loin * 8;   // plus bas plus loin : la gerbe retombe
       _p.set(wx, Math.max(taille * .3, h), wy); _q.setFromUnitVectors(_z, _n).multiply(_q2.setFromAxisAngle(_z, alea() * 6.28)); _s.set(taille, taille * entre(.8, 1.3), 1);
-      _m.compose(_p, _q, _s); murs.setMatrixAt(murSuivant, _m); murs.setColorAt(murSuivant, sangDe(e.etype));
+      const poser = () => { _m.compose(_p, _q, _s); murs.setMatrixAt(murSuivant, _m); murs.setColorAt(murSuivant, sangDe(e.etype)); murSuivant = (murSuivant + 1) % MAX_MURS; nMurs = Math.min(MAX_MURS, nMurs + 1); };
+      poser();
+      const cx = _p.x, cy = _p.y, cz = _p.z, lat = _n.x ? 'z' : 'x';            // le long du mur : z si la face regarde en x
+      for (let i = 0; i < GOUTTES_MUR; i++) {
+        const g = taille * entre(.15, .35); _p.set(cx, Math.max(g * .5, cy + entre(-.7, .5) * taille), cz); _p[lat] += entre(-.8, .8) * taille;
+        _q.setFromUnitVectors(_z, _n).multiply(_q2.setFromAxisAngle(_z, alea() * 6.28)); _s.set(g, g * entre(.8, 1.6), 1); poser();
+      }
       murs.instanceMatrix.needsUpdate = true; murs.instanceColor.needsUpdate = true;
-      murSuivant = (murSuivant + 1) % MAX_MURS; nMurs = Math.min(MAX_MURS, nMurs + 1);
       return;
     }
   }

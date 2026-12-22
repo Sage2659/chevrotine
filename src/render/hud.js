@@ -225,7 +225,7 @@ export function createHud(root, opts = {}) {
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail);
       if (change('score', state.score)) score.textContent = nombre(state.score);
       majRue(state); majRecord(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state);
-      poser('bords', bords.style, String(Math.round((1 - state.echelleTemps) / (1 - LENT) * 10) / 10), 'opacity');
+      poser('bords', bords.style, String(Math.round((1 - (state.echelleRalenti ?? state.echelleTemps)) / (1 - LENT) * 10) / 10), 'opacity');
       if (dernierPv !== null && p.hp < dernierPv) voileT = performance.now();
       dernierPv = p.hp;
       const touche = performance.now() - voileT < 180;

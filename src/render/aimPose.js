@@ -68,7 +68,7 @@ const INCLINE = .55, HAUT_DIAG = 11, UPPERCUT = 2.3;               // coup en di
 const DEUX_MAINS = 7;                               // coup vertical : la main gauche, à tant d'unités au-dessus de la droite sur le manche
 const POSES = {
   pistol: { main: [-2, 50, 15.5], buste: 0 },
-  dual: { main: [-7, 48.5, 14.5], gauche: [7, 48.5, 14.5], buste: 0 },
+  dual: { main: [-6, 50, 19], gauche: [6, 50, 19], buste: 0 },                 // bras tendus devant, à hauteur d'épaule
   double: FUSIL, shotgun: FUSIL, autoshotgun: FUSIL,
   bat: { main: [-3.2, 43, 8.8], buste: -14, garde: [58, 24] },
   katana: { main: [-2.4, 40, 9.8], buste: -10, garde: [38, 16] },

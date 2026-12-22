@@ -209,7 +209,6 @@ function spawnEnemy(state) {
 
 function updateWaves(state, dt) {
   if (state.inBreak) {
-    if (state.sauterPause) { state.sauterPause = false; state.breakT = 0; }   // ralenti coupé d'un bouton : la vague suivante tout de suite
     state.breakT -= dt;
     if (state.breakT <= 0) {
       state.inBreak = false; state.wave++;
@@ -693,8 +692,8 @@ function finirLesTirs(state, dt) {
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
-  if (input.passer && state.ralentiT >= 0 && !state.over) { arreterRalenti(state); state.sauterPause = true; }   // un bouton : fin du ralenti, vague suivante
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
+  state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
     state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;
   }

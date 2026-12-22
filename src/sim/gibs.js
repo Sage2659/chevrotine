@@ -73,11 +73,21 @@ function trancher(state, e) {
 
 // Membres arrachés par un coup non mortel : la lame coupe à chaque fois ; pour le reste, un seul tirage par salve (.15 s), les
 // plombs d'une cartouche comptent pour un. À appeler après les dégâts.
+// Un géant ne perd pas ses membres : chaque coup qui porte lui arrache de petits morceaux de chair (plus avec les plombs).
+export const MORCEAU_GEANT = { bullet: .55, heavy: .9, melee: .6, explosion: 1 };
+function ecorner(state, e, cause) {
+  if (state.rng() >= (MORCEAU_GEANT[cause] ?? 0)) return;
+  const n = cause === 'heavy' || cause === 'explosion' ? 2 : 1;
+  for (let i = 0; i < n; i++) spawnGib(state, e, 'chunk', .55);
+  state.events.push({ type: 'goutte', x: e.x, y: e.y, z: 30 + (e.z0 || 0), etype: e.type });
+}
+
 export function rollLimbs(state, e, cause) {
   if (cause === 'blade') { trancher(state, e); return; }
   if (state.time - (e.limbT ?? -9) < .15) return;
   e.limbT = state.time;
   if (cause === 'fire') return;
+  if (e.type === 'brute') ecorner(state, e, cause);
   if (ETYPES[e.type].arms && e.hp < e.max * .65 && state.rng() < (cause === 'bullet' ? .12 : .35)) loseArm(state, e, state.rng() < .5 ? 'L' : 'R');
   if (e.type !== 'brute' && e.hp < e.max * .7 && state.rng() < (cause === 'explosion' ? .5 : cause === 'heavy' ? .18 : .02))
     loseLeg(state, e, e.legL && (!e.legR || state.rng() < .5) ? 'L' : 'R');
