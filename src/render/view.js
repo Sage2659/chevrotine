@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const ELEV = Math.PI / 6;          // 30°
 const DIST = 2000;                 // recul de la caméra (sans effet visuel en ortho)
 const FOLLOW = 0.15;               // lissage du suivi
-export const ZOOM = 1.38;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
+export const ZOOM = 1.66;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -20,7 +20,7 @@ export function createView(canvas) {
   scene.background = new THREE.Color(0x1b1e22);
   const camera = new THREE.OrthographicCamera(-400, 400, 300, -300, 1, DIST * 3);
   const target = new THREE.Vector3(720, 0, 520);
-  let cssW = 800, cssH = 600, echelle = 1;
+  let cssW = 800, cssH = 600, echelle = 1, zoomBase = ZOOM, zoomEnPlus = 1;
   const _v = new THREE.Vector3(), _a = new THREE.Vector3();
 
   function placeCamera() {
@@ -37,7 +37,8 @@ export function createView(canvas) {
     renderer.setSize(cssW, cssH, false);
     camera.left = -cssW / 2; camera.right = cssW / 2; camera.top = cssH / 2; camera.bottom = -cssH / 2;
     // ZOOM : 15 % plus près que la vue d'origine ; téléphone : on y voit encore autour de soi aussi loin qu'il le faut
-    camera.zoom = ZOOM * (view.petitEcran ? Math.max(.62, Math.min(1, Math.min(cssW, cssH) / 600)) : 1);
+    zoomBase = ZOOM * (view.petitEcran ? Math.max(.62, Math.min(1, Math.min(cssW, cssH) / 600)) : 1);
+    camera.zoom = zoomBase * zoomEnPlus;
     camera.updateProjectionMatrix();
     placeCamera();
   }
@@ -67,6 +68,12 @@ export function createView(canvas) {
   // Étendue visible en unités, zoom de la caméra compris : [largeur, hauteur à l'écran] (au sol, la hauteur couvre le double).
   const visibleSize = () => [(camera.right - camera.left) / camera.zoom, (camera.top - camera.bottom) / camera.zoom];
 
+  // Grossissement en plus de la vue (caméra du dernier kill : killcam.js) ; 1 : la vue normale.
+  function setZoomEnPlus(m) {
+    if (m === zoomEnPlus) return;
+    zoomEnPlus = m; camera.zoom = zoomBase * m; camera.updateProjectionMatrix();
+  }
+
   function setResolution(e) { echelle = e; resize(); }
 
   function setQuality(q) {
@@ -79,7 +86,7 @@ export function createView(canvas) {
     view.quality = q;
   }
 
-  const view = { renderer, scene, camera, resize, follow, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
+  const view = { renderer, scene, camera, resize, follow, setZoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
   resize();
   return view;
 }

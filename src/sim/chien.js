@@ -9,10 +9,14 @@ import { lineClear, collideWalls, hurtEnemy } from './game.js';
 export const CHIEN_R = 9, VITESSE_CHIEN = 245, VITESSE_CHASSE = 275;     // le joueur : 205
 export const PORTEE_CHASSE = 300, TROP_LOIN = 520;                      // unités
 export const MANGER_S = 5, CADENCE_MORSURE = .45;                        // s
+// Balade : de temps en temps (tous les BALADE_ATTENTE s, au hasard), il s'écarte un peu du joueur et y reste un moment.
+export const BALADE_ATTENTE = [4, 9], BALADE_S = [1.6, 3.2], BALADE_DIST = [60, 140], VITESSE_BALADE = 95;
+const hasard = (n, k) => ((Math.imul(n + 11, 2654435761) ^ Math.imul(k + 3, 40503)) >>> 0) % 1000 / 1000;   // sans state.rng
+const entre = ([a, b], u) => a + (b - a) * u;
 
 export function createChien(state) {
   const p = state.player;
-  return { x: p.x - 30, y: p.y + 10, r: CHIEN_R, ang: 0, anim: 'idle', cible: null, mange: 0, mordCd: 0, pas: 0 };
+  return { x: p.x - 30, y: p.y + 10, r: CHIEN_R, ang: 0, anim: 'idle', cible: null, mange: 0, mordCd: 0, pas: 0, balade: null, attente: BALADE_ATTENTE[0], nBalade: 0 };
 }
 
 function avancer(state, c, tx, ty, v, dt) {
@@ -41,6 +45,25 @@ function choisirCible(state, c) {
   return mieux;
 }
 
+// Vrai tant qu'il se balade (et il a bougé de c.dernierPas). Une cible le rappelle aussitôt (updateChien).
+function balader(state, c, dt) {
+  const p = state.player;
+  if (!c.balade) {
+    c.attente -= dt;
+    if (c.attente > 0) return false;
+    const n = c.nBalade++, a = hasard(n, 1) * Math.PI * 2, d = entre(BALADE_DIST, hasard(n, 2));
+    c.balade = { dx: Math.cos(a) * d, dy: Math.sin(a) * d, t: entre(BALADE_S, hasard(n, 3)) };
+    c.attente = entre(BALADE_ATTENTE, hasard(n, 4));
+  }
+  const b = c.balade;
+  b.t -= dt;
+  if (b.t <= 0 || Math.hypot(p.x - c.x, p.y - c.y) > BALADE_DIST[1] * 1.6) { c.balade = null; return false; }
+  const tx = p.x + b.dx, ty = p.y + b.dy, d = Math.hypot(tx - c.x, ty - c.y);
+  c.dernierPas = 0;
+  if (d > 10) { c.dernierPas = avancer(state, c, tx, ty, VITESSE_BALADE, dt); c.anim = 'run'; }
+  else c.anim = 'idle';
+  return true;
+}
 export function updateChien(state, dt) {
   const c = state.chien, p = state.player;
   if (!c) return;
@@ -55,6 +78,7 @@ export function updateChien(state, dt) {
   c.cible = e ? e.id : null;
   let parcouru = 0;
   if (e) {
+    c.balade = null;
     const d = Math.hypot(e.x - c.x, e.y - c.y);
     if (!c.mange && d > e.r + c.r + 4) { parcouru = avancer(state, c, e.x, e.y, VITESSE_CHASSE, dt); c.anim = 'run'; }
     else {
@@ -69,7 +93,8 @@ export function updateChien(state, dt) {
         state.events.push({ type: 'chienMange', x: e.x, y: e.y, id: e.id });
       }
     }
-  } else {
+  } else if (balader(state, c, dt)) parcouru = c.dernierPas;
+  else {
     // au pied : un peu derrière le joueur, du côté opposé à la visée
     const tx = p.x - Math.cos(p.angle) * 34 + Math.sin(p.angle) * 18, ty = p.y - Math.sin(p.angle) * 34 - Math.cos(p.angle) * 18;
     const d = Math.hypot(tx - c.x, ty - c.y);

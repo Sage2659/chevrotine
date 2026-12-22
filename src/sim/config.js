@@ -12,10 +12,10 @@ export const WEAPON_LIST = [
   { id:'bat',         name:'Batte barbelée',       short:'BATTE',       unlock:0,     type:'melee', rate:.5, dmg:45, reach:58, arc:100, kb:3.4, start:Infinity },
   { id:'pistol',      name:'Pistolet',             short:'PISTOLET',    unlock:0,     rate:.24, dmg:24, spread:.03, speed:1900, pellets:1, kb:1, start:Infinity },
   { id:'dual',        name:'Pistolets akimbo',     short:'AKIMBO',      unlock:2000,  rate:.12, dmg:22, spread:.05, speed:1900, pellets:1, kb:.9, dual:true, start:240, pickup:180, max:720 },
-  { id:'double',      name:'Fusil à double canon', short:'DOUBLE',      unlock:8000,  rate:.18, dmg:40, spread:.26, speed:1700, pellets:10, kb:3, heavy:true, mag:2, reload:1.1, start:40, pickup:24, max:120 },
+  { id:'double',      name:'Fusil à double canon', short:'DOUBLE',      unlock:8000,  rate:.18, dmg:40, spread:.26, speed:1700, pellets:10, kb:3, heavy:true, recul:150, mag:2, reload:1.1, start:40, pickup:24, max:120 },
   { id:'katana',      name:'Katana',               short:'KATANA',      unlock:18000, type:'melee', rate:.4, dmg:90, reach:66, arc:130, kb:.5, cut:true, start:Infinity },
-  { id:'shotgun',     name:'Pompe semi-auto',      short:'POMPE',       unlock:40000, rate:.35, dmg:36, spread:.2,  speed:1800, pellets:8, kb:2.6, heavy:true, start:60, pickup:40, max:160 },
-  { id:'autoshotgun', name:'Pompe automatique',    short:'POMPE AUTO',  unlock:80000, rate:.2,  dmg:35, spread:.22, speed:1800, pellets:9, kb:2.2, heavy:true, start:80, pickup:10, max:200 },
+  { id:'shotgun',     name:'Pompe semi-auto',      short:'POMPE',       unlock:40000, rate:.35, dmg:36, spread:.2,  speed:1800, pellets:8, kb:2.6, heavy:true, recul:95, start:60, pickup:40, max:160 },
+  { id:'autoshotgun', name:'Pompe automatique',    short:'POMPE AUTO',  unlock:80000, rate:.2,  dmg:35, spread:.22, speed:1800, pellets:9, kb:2.2, heavy:true, recul:60, start:80, pickup:10, max:200 },
   // armes de départ tirées au sort (weapons.js : ARMES_DEPART), jamais gagnées au score
   { id:'pied',        name:'Pied de biche',        short:'PIED DE BICHE', unlock:Infinity, type:'melee', rate:.45, dmg:50, reach:56, arc:95,  kb:3,   start:Infinity },
   { id:'hache',       name:'Hache de pompier',     short:'HACHE',       unlock:Infinity, type:'melee', rate:.62, dmg:85, reach:60, arc:110, kb:2,   cut:true, start:Infinity },

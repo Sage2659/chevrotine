@@ -152,7 +152,7 @@ export function createAudio(opts = {}) {
         const e = events[i];
         if (e.type === 'shot' || e.type === 'swing') api.play(e.weapon, echelle);
         else if (e.type === 'hit' || e.type === 'hitCadavre') api.play(IMPACTS[e.cause] || 'hit', echelle);
-        else if (e.type === 'eclatCadavre') api.play('splat', echelle);
+        else if (e.type === 'eclatCadavre' || e.type === 'acideEclat') api.play('splat', echelle);
         else if (e.type === 'death') api.play(e.eclate || e.headless ? 'splat' : 'kill', echelle);
         else if (e.type === 'recharge') { if (RECHARGE[e.etape]) api.play(RECHARGE[e.etape], echelle); }
         else if (e.type === 'carHit') api.play(e.melee ? 'choc' : 'vitre', echelle);

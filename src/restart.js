@@ -4,7 +4,7 @@
 import { createGame } from './sim/game.js';
 import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
 
-export function nouvellePartie(state, map, { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser }) {
+export function nouvellePartie(state, map, { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
   actors.reset();                          // vivants, héros, cadavres libérés (ids réutilisés)
@@ -14,5 +14,6 @@ export function nouvellePartie(state, map, { actors, capsules, fx, hud, view, pr
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
   armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main
+  if (killcam) { killcam.reset(); view.setZoomEnPlus(1); }   // caméra du dernier kill
   view.follow(state.player.x, state.player.y, 1, true);
 }

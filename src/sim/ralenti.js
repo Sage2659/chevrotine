@@ -15,8 +15,9 @@ function monde(t) {
   return LENT_S * LENT + RETOUR_S * (LENT * u + (1 - LENT) * (u * u * u - u * u * u * u / 2)) + Math.max(0, t - TOTAL);
 }
 
-export function lancerRalenti(state) {
-  state.ralentiT = 0; state.events.push({ type: 'ralenti', debut: true });
+// mort : { x, y, z0, cause, sx, sy } (sx, sy : le héros) pour la caméra du dernier kill (render/killcam.js) ; null : aucune.
+export function lancerRalenti(state, mort = null) {
+  state.ralentiT = 0; state.events.push({ type: 'ralenti', debut: true, mort });
 }
 export function arreterRalenti(state) {
   state.echelleTemps = 1;

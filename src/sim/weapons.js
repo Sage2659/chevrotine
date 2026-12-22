@@ -137,6 +137,7 @@ function fireBullets(state, w, st) {
     shootBullet(state, bx, by, p.angle + part * ouverture, w);
   }
   state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
+  if (w.recul) { p.rvx = (p.rvx || 0) - Math.cos(p.angle) * w.recul; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * w.recul; }   // léger recul du héros (game.js)
 }
 
 // ---------- mêlée ----------

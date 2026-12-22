@@ -488,7 +488,10 @@ export function createFx(scene, opts = {}) {
         else if (e.type === 'corpseFlatten') aplatir(e);
         else if (e.type === 'goutte') parts.emettre('sang', e.x + entre(-3, 3), 3 + e.z, e.y + entre(-3, 3), 0, 0, 0, 2.5, entre(1.6, 2.6), sangDe(e.etype));
         else if (e.type === 'spit') gerbe('debris', e.x, (e.crawl ? HAUT_BOUCHE_SOL : HAUT_BOUCHE) + (e.z0 || 0), e.y, 5, 60, 160, 60, .7, 2.4, ACIDE, e.ang, .35);
-        else if (e.type === 'spitHit') {
+        else if (e.type === 'acideEclat') {        // cracheur éclaté : gerbe d'acide qui blesse les zombies autour (game.js)
+          gerbe('debris', e.x, HAUT_SANG + (e.z0 || 0), e.y, 26, 80, 260, 160, 1.2, 3.2, ACIDE);
+          decal(decSang, e.x, e.y, e.radius * .9, alea() * 6.28, ACIDE_SOL);
+        } else if (e.type === 'spitHit') {
           gerbe('debris', e.x, (e.bas ? HAUT_BOUCHE_SOL : HAUT_SANG) + (e.z0 || 0), e.y, 10, 30, 110, 110, 1.3, 2.8, ACIDE);
           decal(decSang, e.x, e.y, 32, alea() * 6.28, ACIDE_SOL);
         } else if (e.type === 'explosion') {

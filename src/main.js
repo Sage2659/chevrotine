@@ -23,6 +23,7 @@ import { nouvellePartie } from './restart.js';
 import { createActors } from './render/actors.js';
 import { createCapsules } from './render/capsules.js';
 import { createFx } from './render/fx.js';
+import { createKillcam } from './render/killcam.js';
 import { createProps } from './render/props.js';
 import { createChienRendu } from './render/chien.js';
 import { createProjectiles, hauteurVisee } from './render/projectiles.js';
@@ -104,7 +105,8 @@ try {
   const actors = createActors(view.scene, PACK_DEFAUT, { look, loadPack: async id => { const lp = await loadPack(id); await premiereCarte; return lp; } });
   const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; })
     .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
-  const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser };
+  const killcam = createKillcam(view.scene);
+  const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam };
 
   // ---------- états ----------
   let chaud = null, aRedessiner = false, bilan = {};         // chaud : carte dont les shaders sont prêts, modèles compris
@@ -174,13 +176,16 @@ try {
     garde('Vibrations', () => vibrations.handle(state.events));
     garde('Calque (événements)', () => overlay.handle(state.events, state));
     garde('Effets (événements)', () => fx.handle(state.events, bouche));
+    garde('Caméra du dernier kill', () => killcam.handle(state.events, bouche));
     state.events.length = 0;
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
 
-    view.follow(p.x, p.y, dt);
+    const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
+    if (kc) { view.follow(kc.x, kc.y, dt, true); view.setZoomEnPlus(kc.zoom); }
+    else { view.setZoomEnPlus(1); view.follow(p.x, p.y, dt); }
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);

@@ -322,6 +322,18 @@ function updateAgonies(state, dt) {
   }
 }
 
+// Cracheur qui éclate : une gerbe d'acide qui blesse les zombies autour (jamais le héros ni le chien), en chaîne s'il y a d'autres cracheurs.
+export const ACIDE_R = 85, ACIDE_DMG = 70;
+function eclaboussure(state, s) {
+  state.events.push({ type: 'acideEclat', x: s.x, y: s.y, radius: ACIDE_R, z0: s.z0 || 0 });
+  for (const e of state.enemies.slice()) {
+    if (e.dead) continue;
+    const d = Math.hypot(e.x - s.x, e.y - s.y);
+    if (d >= ACIDE_R + e.r) continue;
+    const f = 1 - .5 * Math.min(1, d / ACIDE_R), k = 300 * f / Math.max(d, 1);
+    hurtEnemy(state, e, ACIDE_DMG * f, (e.x - s.x) * k, (e.y - s.y) * k, 'explosion');
+  }
+}
 function killEnemy(state, e, cause, arme = null) {
   e.dead = true; e.anim = 'death'; e.deathT = 0;
   state.kills++;
@@ -332,6 +344,7 @@ function killEnemy(state, e, cause, arme = null) {
   if (e.chute) { if (eclate) relever(state, e); else mourirAuSol(state, e, cause); }   // tué à terre : son corps tombé reste
   else if (!eclate && !agoniser(state, e, cause)) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
   state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate });
+  if (e.type === 'spitter') eclaboussure(state, e);
   if (state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);
 }
 
@@ -435,6 +448,7 @@ export function explode(state, x, y, radius, dmg, echelleVoitures = 1, rampants 
 }
 
 // ---------- joueur / tirs ----------
+export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map;
   let mx = input.moveX || 0, my = input.moveY || 0;
@@ -443,6 +457,11 @@ function updatePlayer(state, input, dt) {
   if (p.moving) {
     const k = PLAYER_SPEED * Math.min(1, ml) / ml * dt;
     p.x += mx * k; p.y += my * k; p.walk += dt * 13;
+  }
+  if (p.rvx || p.rvy) {                              // recul des armes lourdes (config.js : recul, unités/s), vite amorti
+    p.x += p.rvx * dt; p.y += p.rvy * dt;
+    const k = Math.exp(-AMORTI_RECUL * dt); p.rvx *= k; p.rvy *= k;
+    if (Math.hypot(p.rvx, p.rvy) < 2) p.rvx = p.rvy = 0;
   }
   collideWalls(map, p); collideBarrels(state, p); collideWalls(map, p);
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
@@ -701,6 +720,9 @@ export function stepGame(state, input = {}, dt = 0) {
   updateAgonies(state, dt); updateRagdolls(state, dt);
   monterSurLesTas(state, dt);
   // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
-  if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) lancerRalenti(state);
+  if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) {
+    let m = null; for (const ev of state.events) if (ev.type === 'death') m = ev;   // le dernier mort : la caméra va le voir
+    lancerRalenti(state, m && { x: m.x, y: m.y, z0: m.z0, cause: m.cause, sx: state.player.x, sy: state.player.y });
+  }
   return state;
 }
