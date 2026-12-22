@@ -4,7 +4,7 @@
 // selon X ; dessinées par morceaux de carte, un lot par morceau, avec le même grain de cubes que les maisons (decor.js).
 import * as THREE from 'three';
 import { percer } from './occlusion.js';
-import { alea } from './decor.js';
+import { alea, effacerBoites } from './decor.js';
 import { carcasse } from './cityProps.js';
 
 const NOIR = '#1a1a1b', SUIE = '#262220', ROUILLE = '#5a3320', ACIER = '#7d8287', ACIER_2 = '#565b60', BOIS = '#6d5135', BOIS_2 = '#8a6a45', BOIS_3 = '#4f3b28', BLANC = '#b9b5a8', TOILE = '#6f6a4a', SANG = '#5c1512', VERRE = '#23303a', PNEU = '#202022', BETON = '#8f8b82', BETON_2 = '#757168';
@@ -140,26 +140,27 @@ export function createChaos(scene) {
   const mat = new THREE.MeshLambertMaterial(); mat.userData.grain = true; percer(mat);
   const cube = new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5), plan = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), halo = new THREE.MeshBasicMaterial({ map: texHalo(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const _m = new THREE.Matrix4(), _o = new THREE.Matrix4(), _r = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler(), _p = new THREE.Vector3();
-  let g = null, map = null, lueurs = null, cendres = null, grains = null, t = 0;
+  let g = null, map = null, rangs = [], lueurs = null, cendres = null, grains = null, t = 0;
   function retirer() { if (!g) return; scene.remove(g); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); g = map = lueurs = cendres = null; }
   function construire(m) {
     map = m; g = new THREE.Group(); g.name = 'chaos'; scene.add(g); const T = m.tile, lots = new Map();
-    for (const d of m.decors) {
+    rangs = []; m.decors.forEach((d, rang) => {
       const f = DESSINS[d.sorte], x = d.c !== undefined ? (d.c + d.l / 2) * T : d.x, y = d.c !== undefined ? (d.r + d.p / 2) * T : d.y, a = d.ang !== undefined ? d.ang : (d.q || 0) * Math.PI / 2, n = d.n || 1;
       if (d.sorte === 'brulee' || d.sorte === 'retournee') {   // une vraie carcasse, sur ses jantes ou sur le toit
-        const o = new THREE.Mesh(carcasse(['berline', 'suv', 'pickup', 'citadine', 'fourgon'][n % 5]), CARCASSE()); o.position.set(x, 0, y); o.rotation.order = 'YXZ'; o.rotation.y = -a + Math.PI / 2 + (n % 7 - 3) * .03; if (d.sorte === 'retournee') { o.rotation.z = Math.PI; o.position.y = 38; } o.castShadow = o.receiveShadow = true; g.add(o); continue;
+        const o = new THREE.Mesh(carcasse(['berline', 'suv', 'pickup', 'citadine', 'fourgon'][n % 5]), CARCASSE()); o.position.set(x, 0, y); o.rotation.order = 'YXZ'; o.rotation.y = -a + Math.PI / 2 + (n % 7 - 3) * .03; if (d.sorte === 'retournee') { o.rotation.z = Math.PI; o.position.y = 38; } o.castShadow = o.receiveShadow = true; g.add(o); rangs[rang] = o; return;
       }
-      if (!f) continue;
+      if (!f) return;
       const B = [], q = k => alea(n, Math.floor(k * 13) + 1, 5); f(B, q, d.l, d.p); _o.makeRotationY(-a).setPosition(x, 0, y);
-      const cle = Math.floor(x / T / MORCEAU) + ',' + Math.floor(y / T / MORCEAU); let l = lots.get(cle); if (!l) lots.set(cle, l = []);
+      const cle = Math.floor(x / T / MORCEAU) + ',' + Math.floor(y / T / MORCEAU); let l = lots.get(cle); if (!l) lots.set(cle, l = []); const debut = l.length / 2;
       for (const [bx, by, bz, w, h, p, couleur, rot] of B) {
         _m.makeScale(w, h, p); if (rot) { _r.makeRotationFromEuler(_e.set(...rot)); _m.setPosition(-w / 2, -h / 2, -p / 2); _m.premultiply(_r); _r.makeTranslation(bx + w / 2, by + h / 2, bz + p / 2); _m.premultiply(_r); } else _m.setPosition(bx, by, bz);
         l.push(_m.clone().premultiply(_o), couleur);
       }
-    }
+      rangs[rang] = [l, debut, l.length / 2];
+    });
     for (const l of lots.values()) {
       const o = new THREE.InstancedMesh(cube, mat, l.length / 2); for (let i = 0; i < l.length; i += 2) { o.setMatrixAt(i / 2, l[i]); o.setColorAt(i / 2, _c.set(l[i + 1])); }
-      o.castShadow = o.receiveShadow = true; o.computeBoundingSphere(); g.add(o);
+      o.castShadow = o.receiveShadow = true; o.computeBoundingSphere(); g.add(o); l.lot = o;
     }
     const F = (m.feux || []).filter(f => f.f); if (F.length) { lueurs = new THREE.InstancedMesh(plan, halo, F.length); F.forEach((f, i) => { lueurs.setMatrixAt(i, _m.makeScale(330 * Math.sqrt(f.f), 1, 330 * Math.sqrt(f.f)).setPosition(f.x, 2.2, f.y)); lueurs.setColorAt(i, _c.set('#ff7a2a')); }); lueurs.userData.feux = F; lueurs.frustumCulled = false; lueurs.renderOrder = 1; g.add(lueurs); }
     const A = AIR[m.id]; if (A) {
@@ -168,6 +169,8 @@ export function createChaos(scene) {
     }
   }
   return {
+    // Un objet du décor a cassé ou est parti (render/casse.js) : ses boîtes, retirées du lot.
+    oter(i) { const q = rangs[i]; if (!q) return []; if (q.isObject3D) { q.visible = false; return []; } return effacerBoites(q[0].lot, q[1], q[2]); },
     preparer(m) { retirer(); if (m.decors && m.decors.length) construire(m); },
     sync(state, dt) {
       if (!g || state.map !== map) return; t += dt; const p = state.player, nuit = state.rogue ? Math.min(1, Math.max(0, state.rogue.heure - 17) / 3) : 0;

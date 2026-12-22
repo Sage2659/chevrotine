@@ -210,7 +210,7 @@ export function createDowntown(scene) {
     // meubles, passages et cloisons, chacun dans sa zone
     const I = { rdc: [], 1: [], 2: [], 3: [] }; annexes = [null, 1, 2, 3].map(i => { if (!i) return null; const q = new THREE.Group(); g.add(q); return q; });
     const ou = (c, r) => { const z = chez(c, r); return z === 'rdc' ? [I.rdc, dedans] : z ? [I[z], annexes[z]] : [lot(c, r), ville]; };
-    for (const q of P.meubles) { const [B] = ou(q.c, q.r), z = chez(q.c, q.r), milieu = z === 'rdc' ? H.r + H.p / 2 : z ? (Z[z][1] + Z[z][3]) / 2 : 0; meubler(B, q, z === 0 || q.r < milieu); }
+    for (const q of P.meubles) { if (q.mobile) continue; const [B] = ou(q.c, q.r), z = chez(q.c, q.r), milieu = z === 'rdc' ? H.r + H.p / 2 : z ? (Z[z][1] + Z[z][3]) / 2 : 0; meubler(B, q, z === 0 || q.r < milieu); }
     for (const e of P.escaliers) { const [B, parent] = ou(e.c, e.r); escalier(B, parent, e, e.sorte === 'marches' && e.p === 1 && e.r > Z[3][1] + 5); }
     cloisons(I.rdc, m, [H.c, H.r, H.c + H.l, H.r + H.p], MURS.ville); for (const i of [1, 2, 3]) cloisons(I[i], m, Z[i], MURS[m.zones[i].id]);
     { const [c0, r0, c1] = Z[3], B = I[3]; for (const z of [r0 + 4.55, r0 + 6.35]) B.push([(c0 + 1) * T, 1, z * T, (c1 - c0 - 2) * T, 3, 5, '#8b8f94']); for (let c = c0 + 1; c < c1 - 1; c += .5) B.push([c * T + 6, .4, (r0 + 4.2) * T, 9, 1.2, 2.6 * T, '#4a3b2b']);   // les voies

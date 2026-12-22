@@ -9,13 +9,14 @@ import { vue } from './couvert.js';
 import { alerterPillard } from './pillards.js';
 import { talent } from './base.js';
 import { ouvrirLesYeux, SOMMEIL } from './dormeurs.js';
+import { voile } from './elements.js';
 
 export const PAR_METRE = 24;                         // unités par mètre (1 case = 2 m = 48 unités)
 // Vision : cône (degrés) et portée (m), bulle tout autour (m) ; accroupi : portée × ACCROUPI ; nuit : portée NUIT, lampe
 // allumée la nuit ou dans un intérieur noir : × LAMPE ; sans lampe dans un intérieur noir : × NOIR ; VU_S : s à voir le joueur avant de l'alerter (deux fois moins la nuit ou intrigué).
 // Bulle : il sent le héros tout autour de lui, même dans son dos ; accroupi, pas de bulle (on peut l'exécuter) ; en courant,
 // la bulle l'alerte d'un coup, sinon elle compte comme le voir (VU_S avant l'alerte : le temps d'un coup de couteau).
-export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, vuS: .6 };
+export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, propre: .7, vuS: .6 };
 const court = p => p.moving && !p.marche && !p.accroupi;
 export const CRI_M = 6;                              // un zombie qui s'alerte alerte ceux qui sont à moins de CRI_M
 export const PERDU_S2 = 5, INTRIGUE_S = 9;           // s : alerté qui ne voit plus le joueur ; intrigué qui ne trouve rien
@@ -27,11 +28,12 @@ const ecartAngle = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI)
 // Le zombie e voit-il le héros p ?
 export function voit(state, e, p) {
   const r = state.rogue, dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
-  const libre = () => (state.map.toits ? vue(state.map, e, p) : lineClear(state, e.x, e.y, p.x, p.y));
-  if (!p.accroupi && d < VUE.bulle * PAR_METRE + e.r + p.r) return libre();
+  const libre = () => !voile(state, e.x, e.y, p.x, p.y) && (state.map.toits && (!state.map.perche || p.toit || e.toit) ? vue(state.map, e, p) : lineClear(state, e.x, e.y, p.x, p.y));
+  if (!p.accroupi && !(p.propreT > 0) && d < VUE.bulle * PAR_METRE + e.r + p.r) return libre();   // lavé (downtown) : plus d'odeur, plus de bulle
   let portee = (r && r.nuit ? VUE.nuit : VUE.portee) * PAR_METRE;
   if (p.accroupi) portee *= VUE.accroupi;
   if (talent(state, 'ombre')) portee *= VUE.ombre;
+  if (p.propreT > 0) portee *= VUE.propre;
   if (r && (r.nuit || r.noir) && p.lampe) portee *= VUE.lampe;
   else if (r && r.noir && !r.nuit) portee *= VUE.noir;
   if (d > portee) return false;
@@ -105,6 +107,7 @@ function allerVers(state, e, c, k, dt) {
 // Calme : la moitié restent plantés et tournent la tête ; les autres font quelques pas, s'arrêtent, repartent.
 function errer(state, e, dt) {
   const plante = (Math.imul(e.id, 2654435761) >>> 0) % 2 === 0, arret = { ux: 0, uy: 0, k: 0 };
+  if (e.fige) return arret;                          // au milieu des mannequins : il ne bouge pas d'un cil
   e.errT = (e.errT ?? 0) - dt;
   if (plante) {
     if (e.errT <= 0) { e.errT = 2 + state.rng() * 4; e.angVise = e.ang + (state.rng() - .5) * 2.2; }

@@ -5,6 +5,7 @@
 //   createLampe(scene) → { sync(state, dt) } : la lampe frontale du héros, dans la direction visée (touche F).
 //   La lumière reste toujours dans la scène (intensité nulle éteinte) : en ajouter ou en retirer recompilerait les shaders.
 import * as THREE from 'three';
+import { devoile } from './vue.js';
 import { buildWeaponModel, CUBE_ARME } from './weaponModels.js';
 import { corpsCivil } from './civils.js';
 import { hayon, poseVoitures } from './cityProps.js';
@@ -27,6 +28,7 @@ const FORMES = {
   armoire: [[32, 52, 16, '#dcd9cf', 0], [14, 40, 1, '#8fa8b0', 8.5, 8, -7.5], [14, 40, 1, '#8fa8b0', 8.5, 8, 7.5], [9, 3, 1, '#c8322b', 9, 49, 0], [3, 9, 1, '#c8322b', 9, 46, 0]],
   pharmacie: [[40, 24, 18, '#dcd9cf', 0], [42, 3, 20, '#5f7a72', 0, 24], [8, 9, 7, '#d8b04a', 0, 27, -10], [7, 6, 7, '#c9453a', 2, 27, 1], [9, 11, 6, '#e8e4d8', -2, 27, 11]],
   distributeur: [[34, 58, 24, '#2f5f8a', 0], [20, 34, 1.4, '#22313a', 12.4, 18, -4], [5, 14, 1.6, '#9aa3a9', 12.4, 26, 12], [22, 7, 1.4, '#25282c', 12.4, 6, -3]],
+  ballon: [[9, 13, 9, '#d8742a', 0], [13, 9, 9, '#d8742a', 0, 2], [9, 9, 13, '#d8742a', 0, 2]],   // elements/tripledeckers.js
   munitions: [[40, 16, 24, '#56623c', 0], [41, 3, 25, '#3b4429', 0], [12, 4, 25.5, '#d8c33a', 0]],
 };
 
@@ -117,7 +119,7 @@ export function createConteneurs(scene) {
   function briller(state) {
     const p = state.player, r = state.rogue; let n = 0;
     if (r && !r.abri && !p.porte) for (const c of liste) {
-      if (c.fouille || n >= ECLATS || !memeNiveau(c, p)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
+      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M || (c.dedans && devoile(...(c.pied || [c.x, c.y])) < .6)) continue;
       const f = Math.max(0, Math.sin(t * 2.3 + c.id * 1.7)) ** 3, k = Math.min(1, (ECLAT_M - d) / 60) * (.35 + .65 * f), h = (c.z || 0) + (HAUT_ECLAT[c.sorte] || (c.meuble ? 60 : 44)); if (k < .05) continue;
       let x = c.x, y = c.y; const q = c.sorte === 'voiture' && poses[c.voiture]; if (q) { x = q.x - Math.cos(q.ang) * (q.L / 2 - 6); y = q.y - Math.sin(q.ang) * (q.L / 2 - 6); }
       eclats.setMatrixAt(n, _m.compose(_p.set(x + 14, h + 9, y + 14), face, _s.setScalar(9 + 13 * f))); eclats.setColorAt(n, _c.set(c.arme ? RARETES[c.sorte === 'arme' ? c.arme.rarete || 0 : 3].couleur : '#ffe9b0').multiplyScalar(k)); n++;
@@ -134,6 +136,7 @@ export function createConteneurs(scene) {
         if (o.tourne) { o.groupe.visible = !o.c.fouille; o.tourne.rotation.y = t * 1.1 + o.c.id; o.tourne.position.y = 17 + 2 * Math.sin(t * 2 + o.c.id); continue; }
         if (o.fouille !== o.c.fouille) { o.fouille = o.c.fouille; if (o.boites) for (const m of o.boites) m.material = mat(m.userData.couleur, o.fouille); if (o.soloOuvert) o.groupe.visible = o.fouille; if (!o.fouille) o.t = 0; }
         if (o.p && o.fouille) { const v = state.cars[o.c.voiture]; o.groupe.visible = !v.wreck; o.groupe.position.set(o.p.x, 0, o.p.y); }
+        if (o.c.debris) { o.groupe.visible = false; continue; }
         if (!o.bras.length || !o.fouille || o.t >= 1) continue;
         o.t = dt ? Math.min(1, o.t + dt / OUVRE_S) : 1; const k = elan(o.t); for (const b of o.bras) if (b.axe === 'z') b.o.position.z = b.z + b.angle * k; else b.o.rotation[b.axe] = b.angle * k;
       }

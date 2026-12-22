@@ -296,7 +296,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   const map = {
     id: 'downtown', name: 'Downtown', nom: 'DOWNTOWN', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 80, avantNuit: AVANT_NUIT_DOWNTOWN,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps, cars: L.cars, carAt: L.carAt, labels: L.labels,
-    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste, zones, sansCourant: true,
+    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste, zones, pieces: pieces.map(q => ({ rect: [q.c, q.r, q.c + q.l, q.r + q.p] })), sansCourant: true,
     objectif: { x: glaciere.x, y: glaciere.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, magasin: [hx, hy, hx + HOP_L, hy + HOP_P], hautMagasin: 380, plan,
   };
   return retourne ? retourner(map) : map;

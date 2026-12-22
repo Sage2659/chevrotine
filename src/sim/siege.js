@@ -4,7 +4,7 @@
 //   state.rogue.barricades : les conteneurs 'barriere' posés, avec k (leur case), sous (ce qu'elle était), pv, travers (sens de la barricade)
 //   state.rogue.pousse : la voiture que le héros pousse { n, dx, dy, t, … } ; elle avance d'une case à la fois, dans son axe
 //   state.rogue.chien : le berger allemand a été soigné (il attendait dans son conteneur : state.chien.blesse)
-// Seules choses de la carte qu'une partie modifie : grid et carAt ; map.origine les garde, initSiege les rétablit.
+// Seules choses de la carte qu'une partie modifie : grid et carAt ; map.neuf les garde, casse.js les rétablit.
 // Une barricade arrête la marche et la vue, pas les balles. Pour le champ de navigation, la traverser vaut un détour de COUT_BARRICADE
 // cases (field.js) : la horde prend un passage libre s'il n'est pas trop loin, sinon elle défonce.
 // Événements : siege, assaut { n, i }, objectif (les moteurs sont chauds), barricadeCoup { x, y }, barricadeCasse { x, y }, pousse { x, y }, chien { x, y }.
@@ -26,7 +26,6 @@ const FERRY_M = 60, DEVANT = [50, 66];               // bruit des moteurs [m] ; 
 
 export function initSiege(state) {
   const r = state.rogue, { map } = state;
-  if (map.origine) { map.grid.set(map.origine.grid); map.carAt.set(map.origine.carAt); } else map.origine = { grid: map.grid.slice(), carAt: map.carAt.slice() };
   r.siege = { etat: 'calme', t: 0, chauffe: 0, loin: false, vague: 0, reste: 0, pasT: 0 };
   state.cars.forEach((v, n) => { v.cells = map.cars[n].cells.slice(); });
   for (const c of state.conteneurs) if (c.sorte === 'propane') poserBaril(state, c); else if (c.sorte === 'barriere') { c.k = -1; c.pv = PV_BARRICADE; }
@@ -143,7 +142,8 @@ export function updateSiege(state, dt) {
   s.t += dt; s.loin = ecartFerry(state) > RAYON_FERRY;
   if (s.etat === 'chauffe' && !s.loin && (s.chauffe += dt) >= CHAUFFE_S) { s.chauffe = CHAUFFE_S; s.etat = 'pret'; r.cles = true; state.events.push({ type: 'objectif' }); }
   const der = VAGUES.length - 1, [quand, combien] = s.vague <= der ? VAGUES[s.vague] : [VAGUES[der][0] + (s.vague - der) * ENTRE_VAGUES, VAGUE_SUIVANTE];
-  if (s.t >= quand) { s.reste += combien; s.pasT = 0; s.vague++; state.events.push({ type: 'assaut', n: combien, i: s.vague }); }
+  if (s.t >= quand) { const moins = Math.min(combien - 4, s.moins || 0); s.moins = (s.moins || 0) - moins; s.reste += combien - moins;   // moins : ceux d'un conteneur vidé d'avance (elements/port.js)
+    s.pasT = 0; s.vague++; state.events.push({ type: 'assaut', n: combien, i: s.vague }); }
   if (s.reste > 0 && (s.pasT -= dt) <= 0) {
     s.pasT = PAS_VAGUE * (.6 + state.rng() * .8);
     const pt = state.enemies.length < MAX_VIVANTS && spawnPoint(state); if (!pt) return;

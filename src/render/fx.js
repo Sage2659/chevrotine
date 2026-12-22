@@ -605,6 +605,19 @@ export function createFx(scene, opts = {}) {
     }
   }
 
+  // Feu au sol (sim/flammes.js).
+  function flamber(f, dt) {
+    const k = Math.min(1, f.t / .8);
+    for (let n = Math.floor(f.r * 2.1 * k * dt + alea()); n > 0; n--) { const a = alea() * 6.283, r = Math.sqrt(alea()) * f.r * k; parts.emettre('feu', f.x + Math.cos(a) * r, entre(2, 9), f.y + Math.sin(a) * r, entre(-6, 6), entre(35, 85), entre(-6, 6), entre(.3, .65), entre(5, 10), null); }
+    if (alea() < dt * 3) parts.emettre('fumee', f.x + entre(-f.r, f.r) * .5, 34, f.y, entre(4, 14), entre(40, 70), entre(-4, 8), entre(1.4, 2.4), entre(8, 14), SUIE);
+  }
+  // Quelque chose casse (sim/casse.js) : poussière et miettes de sa matière.
+  const ECLAIR = C(0x9fd4ff), PLUME = C(0xdfe3e4), MIETTES = { bois: C(0x7a5c3c), verre: C(0xa9c0c6), feuille: C(0x56622e), metal: C(0x7d8287), sable: C(0xb3a274), pierre: C(0x9a9384), carton: C(0x8f7048) }, POUDRE = { pierre: 16, sable: 9, bois: 3, carton: 2, feuille: 2, verre: 0, metal: 1 };
+  function brisure(e) {
+    const c = MIETTES[e.matiere] || GRIS; gerbe('debris', e.x, 26, e.y, e.matiere === 'verre' ? 12 : 7, 30, 130, 120, .9, e.matiere === 'verre' ? 1.8 : 2.6, c);
+    const n = POUDRE[e.matiere] || 0; if (n) gerbe('fumee', e.x, 22, e.y, n, 10, 60, 34, 1.5, n > 8 ? 15 : 8, e.matiere === 'pierre' ? GRIS : c);
+  }
+
   // Débits d'après ancien:737-745, plus fournis : les cubes sont plus petits que les anciens ronds. Rien hors de l'écran.
   function brulerVoitures(state, dt) {
     const l = state.cars, p = state.player, poses = poseVoitures(state.map);
@@ -698,6 +711,16 @@ export function createFx(scene, opts = {}) {
           gerbe('debris', e.x, 6, e.y, 14, 60, 230, 300, 2.2, 4, DEBRIS);
           secouer(13);
         } else if (e.type === 'carHit') { gerbe('feu', e.x, 26, e.y, 5, 40, 150, 90, .22, 2.6, ETINCELLE); gerbe('debris', e.x, 26, e.y, 2, 30, 90, 90, .8, 1.8, METAL); }
+        else if (e.type === 'bris') brisure(e);
+        // éléments des cartes (sim/elements.js)
+        else if (e.type === 'choc' && !e.ballon) { gerbe('fumee', e.x, 6, e.y, e.doux ? 5 : 12, 20, 70, 24, .8, e.doux ? 6 : 10, GRIS); if (!e.doux) secouer(4); }
+        else if (e.type === 'fracas') { gerbe('fumee', e.x, 8, e.y, 26, 50, 190, 50, 1.5, 18, GRIS); gerbe('debris', e.x, 8, e.y, 22, 60, 260, 240, 2, 4, METAL); secouer(14); }
+        else if (e.type === 'foudre') { gerbe('feu', e.x, 34, e.y, 34, 120, 380, 240, .5, 3, ECLAIR); secouer(8); }
+        else if (e.type === 'boites') gerbe('debris', e.x, 16, e.y, 12, 40, 140, 150, 1.6, 3.2, METAL);
+        else if (e.type === 'pigeons') gerbe('debris', e.x, 44, e.y, 16, 20, 80, 90, 2.2, 2.2, PLUME);
+        else if (e.type === 'fuite') gerbe('fumee', e.x, 22, e.y, 10, 30, 110, 50, .9, 7, PLUME);
+        else if (e.type === 'cogne') gerbe('fumee', e.x, 30, e.y, 2, 10, 30, 10, .5, 4, GRIS);
+        else if (e.type === 'porteCoup') gerbe('debris', e.x, 40, e.y, 4, 30, 90, 60, .7, 2, MIETTES[e.matiere] || GRIS);
         else if (e.type === 'carExplode') { gerbe('debris', e.x, 24, e.y, 26, 80, 320, 400, 3, 6.5, TOLES.get(e.color) || TOLE); gerbe('fumee', e.x, 20, e.y, 10, 20, 90, 90, 1.8, 15, SUIE); }
         else if (e.type === 'playerHurt') { gerbe('sang', e.x, HAUT_SANG + (e.z0 || 0), e.y, 4, 30, 110, 100, 3, 2.4, SANG); secouer(6);
           if (e.mort) { gerbe('sang', e.x, HAUT_SANG + (e.z0 || 0), e.y, 40, 40, 260, 260, 3, 3, SANG); decal(decSang, e.x, e.y, 90, alea() * 6.28); } }
@@ -736,6 +759,7 @@ export function createFx(scene, opts = {}) {
         if (state.cars && dt > 0) brulerVoitures(state, dt);
         if (state.rogue && state.rogue.abri && dt > 0) feuDeCamp(state.map.feu, dt);
         if (state.map && state.map.feux && dt > 0) feuxDuDecor(state, dt);
+        if (state.flammes && dt > 0) for (const f of state.flammes) flamber(f, dt);
       }
       trainees.count = n;
       if (n) { trainees.instanceMatrix.needsUpdate = true; trainees.instanceColor.needsUpdate = true; }

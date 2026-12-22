@@ -4,15 +4,15 @@
 // 15 mobilier d'extérieur (pompe, benne : les balles passent au-dessus) ; triple-deckers (tripledeckers.js) : 16 sacs de sable (bas : on tire
 // par-dessus), 17 grillage (on voit et on tire au travers), 18 palissade ; downtown (downtown.js) : 19 cloison
 // d'hôpital, 20 vide (entre les zones) ; port (port.js) : 21 conteneur maritime, 22 barricade posée par le joueur (on tire par-dessus ; les
-// zombies la défoncent, siege.js). Qui est protégé par quoi : couvert.js.
+// zombies la défoncent, siege.js) ; 23 porte fermée, 24 vitre (casse.js : posées au début d'une partie). Qui est protégé par quoi : couvert.js.
 import { TILE } from './config.js';
 
 export const COLS = 36, ROWS = 26;
 export const idx = (c, r, cols = COLS) => r * cols + c;
 export const ARENA_SPAWNS = [[17,0],[18,0],[17,25],[18,25],[0,12],[0,13],[35,12],[35,13]];
-//              0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22
-const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];   // arrête la marche, les corps et la vue
-const ARRETE = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0];   // arrête les projectiles
+//              0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];   // arrête la marche, les corps et la vue
+const ARRETE = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0];   // arrête les projectiles
 // i : index d'une case de la carte.
 export const isSolid = (map, i) => SOLIDE[map.grid[i]] === 1;
 export const blocksShot = (map, i) => ARRETE[map.grid[i]] === 1;

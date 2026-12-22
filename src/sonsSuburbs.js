@@ -39,6 +39,19 @@ export function sonsBrefs(events, state) {
     case 'assaut': ajouter('horde'); break;
     case 'barricadeCoup': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .7); break;
     case 'barricadeCasse': ajouter('casse', Math.max(.3, attenuation(distance(p, e), PORTEE.arme))); break;
+    // casse.js
+    case 'bris': ajouter({ verre: 'vitre', pierre: 'debris', metal: 'choc' }[e.matiere] || 'casse', Math.max(.15, attenuation(distance(p, e), PORTEE.arme)) * ({ carton: .35, feuille: .35, bois: .7 }[e.matiere] || 1)); break;
+    // elements.js
+    case 'choc': ajouter(e.ballon ? 'tombe' : 'choc', attenuation(distance(p, e), PORTEE.arme) * (e.doux ? .35 : .9)); break;
+    case 'fracas': ajouter('boom', Math.max(.25, attenuation(distance(p, e), PORTEE.tir)) * .8); ajouter('debris', attenuation(distance(p, e), PORTEE.tir)); break;
+    case 'aboie': ajouter('aboie', attenuation(distance(p, e), PORTEE.arme)); break;
+    case 'foudre': ajouter('vitre', .8); ajouter('laser', 1); break;
+    case 'boites': ajouter('vitre', Math.max(.2, attenuation(distance(p, e), PORTEE.arme))); ajouter('douille', 1); break;
+    case 'pigeons': ajouter('bat', attenuation(distance(p, e), PORTEE.arme)); break;
+    case 'ding': ajouter('option'); break;
+    case 'cogne': ajouter('pied', attenuation(distance(p, e), PORTEE.intrigue) * .6); break;
+    case 'fuite': ajouter('souffle', Math.max(.4, attenuation(distance(p, e), PORTEE.arme))); break;
+    case 'porteCoup': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .6); break;
     case 'pousse': ajouter('pied', .5); break;
     case 'passage': ajouter('portiere', .8); break;
     case 'reveil': ajouter(e.gisant ? 'alerte' : 'intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
@@ -48,7 +61,7 @@ export function sonsBrefs(events, state) {
     case 'essouffle': ajouter('souffle'); break;
     case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
     case 'boutique': ajouter('option'); break;
-    case 'fouille': if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
+    case 'fouille': if (e.sorte === 'porte') ajouter('portiere', .4); else if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
     case 'cadenas': ajouter('cles', .8); break;
     case 'casier': break;
     case 'soin': if (e.k === 'nourriture') ajouter('manger'); break;
@@ -64,7 +77,7 @@ export function sonsTenus(state) {
     const { c, t } = r.fouille;
     if (c.sorte === 'cadavre' || c.sorte === 'voisin' || c.sorte === 'pillard') out.push(['sac', 1]);
     else if (c.sorte === 'chien') out.push(['bandage', 1]);
-    else if (!['ferry', 'propane', 'barriere'].includes(c.sorte) && c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && c.sorte !== 'escalier' && c.sorte !== 'glaciere' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
+    else if (!['ferry', 'propane', 'barriere'].includes(c.sorte) && c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'porte' && c.sorte !== 'echelle' && c.sorte !== 'escalier' && c.sorte !== 'glaciere' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
   }
   if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
   const sonnent = r.alarmes.filter(a => !a.moteur);    // plusieurs alarmes : une seule boucle, la plus proche

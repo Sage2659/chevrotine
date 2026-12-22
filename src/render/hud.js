@@ -15,6 +15,7 @@ import { poids } from '../sim/base.js';
 import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
 import { QUARTIERS } from '../sim/abri.js';
+import { SPECIALS } from '../sim/elements.js';
 import { createRecords } from '../records.js';
 
 // Mention exigée par les licences des données : toujours lisible en ville, au-dessus des écrans de pause et de fin.
@@ -74,6 +75,7 @@ const STYLE = `
   .hud-case.vide:not(.courante) { background: rgba(232,71,59,.45); }
   .hud-grenades { display: flex; align-items: center; gap: 6px; padding-bottom: 14px; font-weight: 800; font-size: 18px; }
   .hud-grenades.aucune { opacity: .45; }
+  .hud-etats { padding-bottom: 14px; font-weight: 800; font-size: 13px; color: #9fd8a8; }
   .hud-soins { display: none; padding-bottom: 14px; font-weight: 800; font-size: 15px; color: #9be39b; white-space: nowrap; }
   .hud-soins.vu { display: block; } .hud-soins.aucun { opacity: .45; }
   /* Écran étroit (téléphone tenu droit, petite fenêtre) : la vague passe sous la santé, à gauche ; au centre, elle couvrait la santé et le score. */
@@ -172,6 +174,7 @@ export function createHud(root, opts = {}) {
   const barre = el('hud-armes', courante);
   const cases = new Map(WEAPON_LIST.map(w => [w.id, el('hud-case', barre, 's')]));
   const grenades = el('hud-grenades', arme); el('hud-g', grenades, 'span'); const nbGrenades = texte('', grenades, 'b');
+  const etats = el('hud-etats', arme); etats.style.display = 'none';   // roguelite : déguisé, sans odeur… (elements.js)
   const soins = el('hud-soins', arme);              // roguelite : soins portés (H, croix bas)
 
   const ips = document.createElement('div'); ips.id = 'hud-ips'; document.body.appendChild(ips);
@@ -266,8 +269,10 @@ export function createHud(root, opts = {}) {
     if (s) poser('soinsTitre', soins, `Pansements ${s.pansement} · nourriture ${s.nourriture} · bandages ${s.bandage} · trousses ${s.trousse} (H)`, 'title');
   }
   function majGrenades(state) {
-    const n = state.player.grenades || 0;
-    if (change('grenades', n)) { nbGrenades.textContent = `×${n}`; grenades.classList.toggle('aucune', !n); }
+    const p = state.player, S = p.specials && p.specials[0], n = S ? S.n : p.grenades || 0, nom = S ? ` ${SPECIALS[S.id].bref}` : '';   // ce qui partira au prochain lancer
+    if (change('grenades', nom + n)) { nbGrenades.textContent = `×${n}${nom}`; grenades.classList.toggle('aucune', !n); }
+    const e = !state.rogue ? '' : [p.deguise && 'DÉGUISÉ', p.defib > 0 && 'DÉFIBRILLATEUR', p.propreT > 0 && `SANS ODEUR ${Math.ceil(p.propreT)} s`, state.rogue.talkieT > 0 && `TALKIE ${Math.ceil(state.rogue.talkieT)} s`].filter(Boolean).join(' · ');
+    poser('etats', etats, e); poser('etatsVu', etats.style, e ? 'block' : 'none', 'display');
   }
 
   function majLaser(state) {

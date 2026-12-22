@@ -12,6 +12,7 @@ import { inviteSiege } from './sim/siege.js';
 import { vue } from './sim/couvert.js';
 import { isWall } from './sim/arena.js';
 import { invite } from './sim/abri.js';
+import { refusElement, SPECIALS } from './sim/elements.js';
 
 export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de course du stick ; fraction de la course
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
@@ -62,7 +63,7 @@ const CSS = `
   .t-recharge, .t-laser { right: 14px; width: 54px; height: 54px; } .t-recharge { bottom: 186px; font-size: 24px !important; } .t-laser { bottom: 316px; }
   .t-grenade { right: 11px; bottom: 246px; width: 60px; height: 60px; line-height: 1.15 !important; } .t-grenade b { display: block; font-size: 17px; }
   .t-pied { right: 80px; bottom: 264px; width: 50px; height: 50px; }
-  .t-grenade.vide { opacity: .4; }
+  .t-grenade.vide { opacity: .4; } .t-grenade.long { font-size: 10px !important; }
   #tactile .t-laser.allume { color: #ff8d84; border-color: #ff4a3d; }
   #tactile .t-r { display: none; } #tactile.rogue .t-r:not([hidden]) { display: block; }
   .t-r { width: 52px; height: 52px; font-size: 9px !important; line-height: 1.15 !important; } .t-r b { display: block; font-size: 16px; }
@@ -153,7 +154,7 @@ export function createTactile(racine, opts = {}) {
   function majRogue(state) {
     const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null, port = c && inviteSiege(state, c);
     const n = r ? Object.values(p.soins).reduce((a, b) => a + b, 0) : 0;
-    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : port ? port.ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || (port ? port.bref : '')) : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
+    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : refusElement(state, c) ? false : port ? port.ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || (port ? port.bref : '')) : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
     if (cle === vuRogue) return;
     vuRogue = cle; racine.classList.toggle('rogue', !!r); if (!r) return;
     agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = port ? port.bref : c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
@@ -181,8 +182,8 @@ export function createTactile(racine, opts = {}) {
       const r = !!WEAPONS[state.player.weapon].mag, l = WEAPONS[state.player.weapon].type === 'melee' || !state.laser.niveau ? 0 : state.laser.actif ? 2 : 1;
       if (r !== vuRecharge) { vuRecharge = r; recharge.hidden = !r; }
       if (l !== vuLaser) { vuLaser = l; laser.hidden = !l; laser.classList.toggle('allume', l === 2); }
-      const g = state.player.grenades || 0;
-      if (g !== vuGrenades) { vuGrenades = g; nbGrenades.textContent = g; grenade.classList.toggle('vide', !g); }
+      const S = state.player.specials && state.player.specials[0], g = S ? S.n : state.player.grenades || 0, cleG = (S ? S.id : '') + g;
+      if (cleG !== vuGrenades) { vuGrenades = cleG; grenade.firstChild.textContent = S ? SPECIALS[S.id].bref : 'GREN.'; grenade.classList.toggle('long', !!S); nbGrenades.textContent = g; grenade.classList.toggle('vide', !g); }
       majRogue(state);
     },
     viser(state, cmd) {

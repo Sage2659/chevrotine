@@ -29,8 +29,14 @@ const GEOMETRIES = {
   // grenade quadrillée, cuillère et goupille : un peu plus grosse que nature, pour être vue de loin
   'grenade': () => modele([c(-3, 0, -3, 6, 7, 6, KAKI), c(-3, 2, -3, 6, 1, 6, KAKI_FONCE), c(-3, 4, -3, 6, 1, 6, KAKI_FONCE),
     c(-1, 0, -3, 1, 7, 6, KAKI_FONCE), c(-1, 7, -1, 3, 2, 3, ACIER), c(2, 4, -1, 1, 5, 2, ACIER), c(-2, 8, 0, 1, 2, 1, ACIER)]),
+  // ce qui se lance d'autre (sim/elements.js : SPECIALS)
+  'molotov': () => modele([c(-2, 0, -2, 4, 7, 4, '#7a4f2a'), c(-1, 7, -1, 2, 3, 2, '#7a4f2a'), c(-1, 10, -1, 2, 2, 2, '#e2dac8'), c(-1, 12, -1, 2, 3, 2, '#ff9a3a'), c(0, 14, 0, 1, 2, 1, '#ffe08a')]),
+  'fumigene': () => modele([c(-2, 0, -2, 4, 8, 4, ACIER), c(-2, 2, -2, 4, 2, 4, '#22384f'), c(-1, 8, -1, 2, 1, 2, KAKI)]),
+  'fusee': () => modele([c(-1, 0, -1, 2, 9, 2, '#d2352b'), c(-1, 9, -1, 2, 2, 2, '#ffb08a'), c(0, 11, 0, 1, 2, 1, '#ffe8d8')]),
+  'filet': () => modele([c(-5, 0, -5, 10, 3, 10, '#3f7a6a'), c(-3, 3, -3, 7, 3, 6, '#4f8a78'), c(-5, 1, 4, 2, 2, 2, '#e0661e'), c(4, 1, -4, 2, 2, 2, '#e0661e')]),
+  'ballon': () => modele([c(-3, 1, -4, 6, 6, 8, '#d8742a'), c(-4, 1, -3, 8, 6, 6, '#d8742a'), c(-3, 0, -3, 6, 8, 6, '#d8742a'), c(-4, 3, -4, 8, 1, 8, '#3a2014')]),
 };
-const CAPACITE = { baril: 32, propane: 16, caisse: 8, grenade: 8 };
+const CAPACITE = { baril: 32, propane: 16, caisse: 8, grenade: 8, molotov: 2, fumigene: 2, fusee: 2, filet: 2, ballon: 2 };
 
 export function createProps(scene) {
   const lots = {}, _m = new THREE.Matrix4(), _blanc = new THREE.Color(1, 1, 1), _chaud = new THREE.Color(4, 4, 4);
@@ -77,7 +83,7 @@ export function createProps(scene) {
       // en vol, elle tourne ; au sol, elle clignote de plus en plus vite
       for (const g of state.grenades || []) {
         const reste = MECHE_S - g.t, chaud = g.posee && reste < .9 && bat(reste < .4 ? 50 : 24);
-        poser('grenade', g.x, (g.posee ? groundAt(state, g.x, g.y) : 0) + g.z, g.y, g.posee ? 0 : g.t * 14, chaud ? _chaud : _blanc);
+        poser(g.special || 'grenade', g.x, (g.posee ? groundAt(state, g.x, g.y) : 0) + g.z, g.y, g.posee ? 0 : g.t * 14, chaud ? _chaud : _blanc);
       }
       for (const nom in lots) {
         const L = lots[nom]; L.m.count = L.n;

@@ -24,6 +24,9 @@ import { computeField } from './field.js';
 import { CARRELAGE, RIDEAU } from './chantier.js';
 import { carteDe, missionDe } from './missions.js';
 import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
+import { auSeuil, casserAvec, initCasse, ouvrirPorte, SEUIL } from './casse.js';
+import { updateFlammes } from './flammes.js';
+import { DEFS, allureElement, donnerElement, entendreElements, initElements, masque, refusElement, updateElements, utiliserElement } from './elements.js';
 import { reglee, usureMax } from './ameliorations.js';
 import { memeZone, franchir, zoneEn } from './zones.js';
 import { coucher, endormir, planter, SOMMEIL } from './dormeurs.js';
@@ -67,8 +70,9 @@ export function initRogue(state) {
     siege: null, barricades: [], pousse: null, appuiT: 0, chien: false, base: null, grace: 0, rapporte: null,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
+  initCasse(state); state.flammes = []; state.flaques = [];
   state.rogue.glaciere = state.conteneurs.find(c => c.sorte === 'glaciere') || null;
-  if (map.rideau) for (const k of map.rideau) map.grid[k] = RIDEAU;   // seule chose de la carte qu'une partie modifie
+  if (map.rideau) for (const k of map.rideau) map.grid[k] = RIDEAU;
   state.chien = null;                                // roguelite : il se trouve au port, puis nous suit (restart.js)
   state.inBreak = true; state.breakT = Infinity;
   state.events.length = 0;
@@ -84,8 +88,8 @@ export function initRogue(state) {
   if (map.ferry) initSiege(state);
   if (map.camp) initPillards(state);
   const morts = [];
-  for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; if (z.type === 'pillard') armer(state, e, z); else if (z.dort || z.gisant || z.mort) { endormir(state, e, !!z.gisant); if (z.mort) morts.push(e); } }
-  coucher(state); planter(state, morts);
+  for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; if (z.fige) e.fige = true; if (z.type === 'pillard') armer(state, e, z); else if (z.dort || z.gisant || z.mort) { endormir(state, e, !!z.gisant); if (z.mort) morts.push(e); } }
+  coucher(state); planter(state, morts); initElements(state);
   decouvrir(state);
 }
 
@@ -113,8 +117,10 @@ export function entendre(state) {
   const r = state.rogue, ev = state.events;
   if (ev.length < r.evN) r.evN = 0;                  // vidés par le rendu
   for (let i = r.evN; i < ev.length; i++) {
-    const e = ev[i];
+    const e = ev[i]; casserAvec(state, e); entendreElements(state, e);
     if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
+    else if (e.type === 'bris') bruit(state, e.x, e.y, e.metres);
+    else if (e.type === 'porteCoup') bruit(state, e.x, e.y, 9, null, false);
     else if (e.type === 'coupPied') bruit(state, e.x, e.y, e.hits ? 5 : 2);
     else if (e.type === 'tirPillard') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon], null, false);   // leurs tirs attirent aussi, sans compter dans le tapage
     else if (e.type === 'explosion') {
@@ -143,6 +149,7 @@ function renfort(state, etat) {
 }
 
 export function updateRogue(state, dt) {
+  updateFlammes(state, dt);
   const r = state.rogue, p = state.player;
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
   const avantNuit = state.map.avantNuit || AVANT_NUIT_S; r.heure = heureDe(r.t, avantNuit);
@@ -194,6 +201,7 @@ export function updateRogue(state, dt) {
     r.dedans = c > c0 && c < c1 && l > r0 && l < r1; r.noir = r.dedans && !r.courant;
   }
   if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (state.map.zones[r.zone].noir) r.noir = true; if (r.traque && (r.traque.t -= dt) <= 0) r.traque = null; }   // étage, morgue, métro : jamais de jour
+  if (r.talkieT > 0) r.talkieT -= dt; updateElements(state, dt);
   r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
 }
 
@@ -208,8 +216,9 @@ export function allureRogue(state, input, dt) {
   let k = p.accroupi ? VITESSE.accroupi : p.marche ? VITESSE.marche : 1;
   if (p.soin) k = Math.min(k, VITESSE.soin);
   if (p.porte) k *= LENTEUR;
+  if (auSeuil(state, p)) k *= SEUIL;
   if (r.fouille) k = 0;
-  return k;
+  return k * allureElement(state, dt);
 }
 
 // Après le déplacement : bruit de pas, conteneur à portée, fouille, soins.
@@ -219,13 +228,13 @@ export function actionsRogue(state, input, dt) {
   if (r.siege) { pousser(state, input, dt); if (r.pousse) { r.proche = null; return; } }
   // pas : un petit bruit régulier selon l'allure
   r.bruitT -= dt;
-  if (p.moving && r.bruitT <= 0) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course'] - (talent(state, 'pas') && !p.accroupi && !p.marche ? 3 : 0)); }
+  if (p.moving && r.bruitT <= 0 && !masque(state, p.x, p.y)) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course'] - (talent(state, 'pas') && !p.accroupi && !p.marche ? 3 : 0)); }
   // conteneur le plus proche, pas encore fouillé
   if (r.glaciere) r.cles = !!p.porte || (r.trouvee && Math.hypot(r.glaciere.x - state.map.sortie.x, r.glaciere.y - state.map.sortie.y) < GLACIERE_PRES);
   let proche = null, dmin = Infinity;
   for (const c of state.conteneurs) {
-    if (c.fouille || !memeNiveau(c, p) || (p.porte && c.sorte !== 'escalier' && c.sorte !== 'pickup')) continue;
-    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' || c.k >= 0 ? PORTEE_VOITURE : PORTEE_FOUILLE;
+    if (c.fouille || !memeNiveau(c, p) || (p.porte && c.sorte !== 'escalier' && c.sorte !== 'pickup' && !c.mains) || p.belier || p.saut) continue;
+    const d = Math.hypot(c.x - p.x, c.y - p.y), max = c.portee ? c.portee : r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' || c.k >= 0 ? PORTEE_VOITURE : PORTEE_FOUILLE;
     if (d < max && d < dmin) { dmin = d; proche = c; }
   }
   r.proche = proche;
@@ -244,6 +253,7 @@ function commencerFouille(state, c) {
   if (r.abri && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
   if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   { const i = inviteSiege(state, c); if (i && !i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
+  if (c.sorte === 'element') { const q = refusElement(state, c); if (q) { state.events.push({ type: 'message', texte: q }); return; } }
   if (c.sorte === 'pickup' && !r.cles) { state.events.push({ type: 'message', texte: missionDe(state).refus }); return; }
   state.events.push({ type: 'fouille', x: c.x, y: c.y, duree: c.duree, sorte: c.sorte });
   bruit(state, c.x, c.y, c.bruit);
@@ -256,11 +266,13 @@ function commencerFouille(state, c) {
 function finirFouille(state, c) {
   const r = state.rogue, p = state.player;
   if (r.abri && c.sorte !== 'pickup') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); servir(state, c); return; }
+  if (c.sorte === 'element') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); utiliserElement(state, c); return; }
   if (c.sorte === 'echelle') { [p.x, p.y] = c.vers; p.toit = c.versToit; state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); decouvrir(state); return; }   // sur le toit, ou en bas
   if (c.sorte === 'escalier') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); franchir(state, c); r.zone = c.versZone; state.fieldT = 0; decouvrir(state); return; }
   if (c.sorte === 'ferry' && r.siege.etat === 'calme') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); demarrer(state, c); return; }
   if (c.sorte === 'chien') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); soignerChien(state, c); return; }
   if (CADENAS[c.sorte]) { ouvrir(state, c); return; }   // l'écran du cadenas (butinEcran.js) finit le geste
+  if (c.sorte === 'porte') { ouvrirPorte(state, c); state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); return; }
   if (c.sorte === 'arme') { c.fouille = true; state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: [prendreArme(state, c.arme, c.x, c.y)] }); return; }
   if (PORTES[c.sorte]) { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); prendre(state, c); return; }
   c.fouille = true; if (c.sorte === 'voiture' && state.cars[c.voiture]) state.cars[c.voiture].ouvert = true;   // le coffre reste béant
@@ -275,6 +287,7 @@ function finirFouille(state, c) {
   for (const o of c.butin) textes.push(donner(state, o));
   for (const o of materiaux(state.map, c)) textes.push(donner(state, o));
   state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: textes.length ? textes : ['Rien'] });
+  if (c.mot !== undefined && state.elements) { const e = state.elements.liste[c.mot]; DEFS[e.sorte].mot(state, e); }
 }
 
 // Le groupe électrogène démarre : la lumière revient, le rideau de fer de la réserve s'ouvre, et tout le quartier l'entend.
@@ -299,7 +312,7 @@ export function donner(state, o) {
     case 'materiau': { const avant = { ...p.sac }, n = ranger(p, o.id, o.n), l = Object.keys(avant).find(k => p.sac[k] < avant[k]); return n ? `+${n} ${nomMateriau(o.id, n)}${l ? ` · −${avant[l] - p.sac[l]} ${nomMateriau(l, avant[l] - p.sac[l])}` : ''}` : 'Sac à dos plein'; }
     case 'montre': r.montre = true; return 'Une montre';
     case 'cles': case 'essence': r.cles = true; state.events.push({ type: 'objectif' }); return missionDe(state).trouve;
-    default: return '';
+    default: return donnerElement(state, o) || '';
   }
 }
 

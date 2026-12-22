@@ -18,6 +18,7 @@ import { etape, missionDe } from '../sim/missions.js';
 import { reglee } from '../sim/ameliorations.js';
 import { aCouvert } from '../sim/couvert.js';
 import { CHAUFFE_S, inviteSiege } from '../sim/siege.js';
+import { refusElement } from '../sim/elements.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -107,6 +108,10 @@ export function createOverlay(canvas, opts = {}) {
 
   // Repères attachés au monde.
   function monde(state, view) {
+    if (state.rogue && state.rogue.talkieT > 0) for (const e of state.enemies) {   // au talkie-walkie, ils disent où ils sont
+      if (e.type !== 'pillard' || e.dead) continue; const [x, y] = view.groundToScreen(e.x, e.y, 74 + (e.z0 || 0)); if (x < 0 || y < 0 || x > W || y > H) continue;
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.fill(); ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.fill();
+    }
     for (const e of state.enemies) {
       if (e.type !== 'brute' || !(e.hp < e.max) || (state.rogue && e.vu === false)) continue;
       const [x, y] = view.groundToScreen(e.x, e.y, 108 + (e.z0 || 0));
@@ -164,7 +169,7 @@ export function createOverlay(canvas, opts = {}) {
       case 'assaut': if (e.i > 1) banniere('ILS REVIENNENT', `${e.n} de plus, du côté des conteneurs`, ROUGE, 2.6); return true;
       case 'barricadeCasse': texteFlottant(e.x, e.y, 'Barricade détruite', ROUGE, 15, 0); return true;
       case 'chien': banniere('LE CHIEN VOUS SUIT', 'Un berger allemand · il se bat à vos côtés', VERT, 3.5); return true;
-      case 'courant': banniere('LE COURANT REVIENT', 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
+      case 'courant': banniere('LE COURANT REVIENT', e.secours ? 'Les portes magnétiques s’ouvrent · l’ascenseur répond' : 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
       case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
       case 'alarme': texteFlottant(e.x, e.y, e.cri || 'ALARME !', ROUGE, 18, 0); return true;
       case 'alerte': texteFlottant(e.x, e.y, '!', ROUGE, 24, 1.6); return true;
@@ -178,7 +183,8 @@ export function createOverlay(canvas, opts = {}) {
     ferry: 'Vous êtes aux commandes…', chien: 'Vous soignez le chien…', propane: 'Vous prenez la bouteille…', barriere: 'Vous prenez la barricade…' };
   const POSE = { propane: 'Bouteille posée · un tir la fait sauter', barriere: 'Barricade posée' };
   const VERBES = { leurre: 'Déclencher', generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre', arme: 'Prendre', casierArmes: 'Ouvrir', caisseArmes: 'Ouvrir', voiture: 'Ouvrir' };
-  const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : c.verbe || VERBES[c.sorte] || 'Fouiller';
+  const echelle = c => c.verbe ? `${c.verbe} ${c.nom}` : c.versToit ? `Monter ${c.dans || 'sur le toit'}` : `Descendre ${/cabane/.test(c.nom) ? 'de la cabane' : 'du toit'}`;
+  const verbeDe = c => c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
   // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
   function rogue(state, view) {
@@ -192,16 +198,17 @@ export function createOverlay(canvas, opts = {}) {
       ctx.font = `700 14px ${POLICE}`; const demi = ctx.measureText(texte).width / 2 + 8; x = Math.max(demi, Math.min(W - demi, x));   // jamais hors de l'écran
       ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillText(texte, x + 1.5, y + 1.5); ctx.fillStyle = couleur; ctx.fillText(texte, x, y);
     };
-    if (r.fouille) { anneau(r.fouille.t / r.fouille.c.duree, JAUNE); etiquette(ACTIONS[r.fouille.c.sorte] || `Fouille de ${r.fouille.c.nom}…`, sx, sy + 30); }
+    if (r.fouille) { anneau(r.fouille.t / r.fouille.c.duree, JAUNE); etiquette(ACTIONS[r.fouille.c.sorte] || (r.fouille.c.sorte === 'element' ? `${r.fouille.c.verbe} ${r.fouille.c.nom.split(' · ')[0]}…` : `Fouille de ${r.fouille.c.nom}…`), sx, sy + 30); }
     else if (p.soin) { anneau(p.soin.t / p.soin.duree, VERT); etiquette(`${NOM_SOIN[p.soin.k]}…`, sx, sy + 30); }
     else if (r.proche) {
       const c = r.proche, [x, y] = view.groundToScreen(c.x, c.y, (c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' ? 60 : 40) + (c.z || 0));
       if (r.abri) { const i = invite(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, !i.ok ? '#ccc' : c.sorte === 'pickup' ? VERT : JAUNE); }
+      else if (refusElement(state, c)) etiquette(refusElement(state, c), x, y - 10, '#ccc');
       else if (inviteSiege(state, c)) { const i = inviteSiege(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, i.ok ? JAUNE : '#ccc'); }
       else {
       const m = missionDe(state), sonne = c.antivol && talent(state, 'flair') && !r.sonnees.has(c.voiture),   // il faut avoir appris à la voir (base.js)
         rang = c.sorte === 'arme' ? RARETES[c.arme.rarete || 0] : null, verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : verbeDe(c);
-      etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${rang ? ` · ${rang.nom.toLowerCase()} · ${reglee(WEAPONS[c.arme.id], { plus: c.arme.plus || { rarete: c.arme.rarete || 0 } }).dmg} de dégâts` : ''}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : rang ? rang.couleur : JAUNE);
+      etiquette(`${touche}${c.sorte === 'echelle' ? echelle(c) : `${verbe} ${c.nom}`}${rang ? ` · ${rang.nom.toLowerCase()} · ${reglee(WEAPONS[c.arme.id], { plus: c.arme.plus || { rarete: c.arme.rarete || 0 } }).dmg} de dégâts` : ''}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : rang ? rang.couleur : JAUNE);
       }
     }
     else if (r.pousse) etiquette('Vous poussez la voiture…', sx, sy + 30);

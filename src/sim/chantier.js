@@ -12,7 +12,7 @@ const MODELES = [['berline', 26], ['pickup', 20], ['suv', 16], ['citadine', 13],
 function tirerModele(rng) { let x = rng() * 100; for (const [m, p] of MODELES) if ((x -= p) < 0) return m; return 'berline'; }
 const VOIT_L = 2.2, VOIT_l = .9, VOIT_PV = 260;      // cases (city.js : 4,4 m × 1,8 m)
 // Types de case (arena.js)
-export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18, CLOISON = 19, VIDE = 20, MARITIME = 21, BARRICADE = 22;
+export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18, CLOISON = 19, VIDE = 20, MARITIME = 21, BARRICADE = 22, PORTE = 23, VITRE = 24;
 
 export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', '#1f2a3a', '#7a2f4f', '#c9c3b5', '#e0b13a'];
 export const COULEUR_PICKUP = '#b83a32';
@@ -35,6 +35,7 @@ export const SORTES = {
   sherif: { nom: 'le poste du shérif', bruit: 3 },
   epicerie: { nom: 'l’épicerie', bruit: 3 },
   pickup: { nom: 'le pick-up', duree: 1.5, bruit: 0 },
+  porte: { nom: 'la porte', duree: .35, bruit: 2 },   // porte fermée (casse.js)
   leurre: { nom: 'le klaxon', bruit: 6 },            // appât sonore (chaos.js) : attire tout le quartier, une fois
   // strip mall
   rayon: { nom: 'le rayon', bruit: 2 },
@@ -207,6 +208,7 @@ export function retourner(m) {
     b.rect = boite(b.rect); b.face = TOUR[b.face]; for (const q of [...b.portes, ...b.fenetres]) { [q[0], q[1]] = [q[1], q[0]]; q[2] = TOUR[q[2]]; } b.cloisons.forEach(paire); b.libres.forEach(paire);
     for (const q of b.pieces) q.rect = boite(q.rect); for (const q of b.meubles) { [q.c, q.r, q.l, q.p] = [q.r, q.c, q.p, q.l]; q.dos = TOUR[q.dos]; }
   }
+  for (const q of m.pieces || []) q.rect = boite(q.rect);
   if (m.magasin) m.magasin = boite(m.magasin); for (const k of ['camp', 'ferry', 'assaut']) if (m[k]) m[k] = boite(m[k]); (m.passages || []).forEach(point); for (const p of m.piles || []) p.rect = boite(p.rect); for (const z of m.zones || []) z.rect = boite(z.rect);
   for (const t of m.toits || []) { t.rect = boite(t.rect); t.blocs.forEach(paire); for (const e of t.echelles) { paire(e.pied); paire(e.haut); } }
   return m;

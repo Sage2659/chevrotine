@@ -424,6 +424,8 @@ export function createCityProps(parent, map, pret = () => true) {
 
   return {
     lots,
+    // Un objet fixe (haie) n'est plus là (render/casse.js).
+    oter(x, y, sorte = 'haie') { for (const nom in lots) if (nom.startsWith(sorte)) { const { mat } = lots[nom]; for (let i = 0; i < mat.length; i += 16) if (Math.abs(mat[i + 12] - x) < 2 && Math.abs(mat[i + 14] - y) < 2) { mat[i] = mat[i + 5] = mat[i + 10] = 0; } } px = NaN; },
     update(x, y, w, h, voitures = map.cars, version = 0) {
       const roule = suivre(voitures);
       const bouge = !(Math.abs(x - px) < PAS && Math.abs(y - py) < PAS) || w !== pw || h !== ph || version !== pv;

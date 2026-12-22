@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TILE_VILLE as T } from '../sim/city.js';
 import { chezQui } from '../sim/interieurs.js';
-import { alea, detruire, ecrire, semer } from './decor.js';
+import { alea, detruire, ecrire, effacerBoites, semer } from './decor.js';
 import { BOIS, BOIS_2, BOUGIES, DRAPS, LUEUR, METAL, METAL_2, NOIR, SANG, poserMeuble, teinte } from './meubles.js';
 
 const H = 100, PIED = 12, EP = 26, PORTE = 80, APPUI = 34, LINTEAU = 78;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur (sa case en fait 48)
@@ -45,7 +45,7 @@ export function createInterieurs(scene) {
     const [c0, r0, c1, r1] = b.rect, F = [], I = [], D = [], x0 = c0 * T, z0 = r0 * T, x1 = c1 * T, z1 = r1 * T, large = x1 - x0, prof = z1 - z0, q = i => alea(n * 7 + c0, r0, i);
     const HH = b.type === 'mobilhome' ? 88 : H, etages = b.haut || 1, HT = HH * etages, boutique = b.type === 'boutique', joint = teinte(b.couleur, .72), clair = boutique ? '#4a4238' : BLANC;
     const cle = (c, r) => c + ',' + r, portes = new Map(b.portes.map(p => [cle(p[0], p[1]), p[2]])), fen = new Map(b.fenetres.map(p => [cle(p[0], p[1]), p[2]]));
-    sols(b, I);
+    sols(b, I); const plages = new Map(), noter = (cle, f) => { const a = [F.length, I.length, D.length]; f(); plages.set(cle, [a, [F.length, I.length, D.length]]); };
 
     // Fenêtre vue de dehors : châssis, vitre, volets, planches clouées ; sud : face sud, sinon face est.
     const fenetre = (X, Z, sud, y, i) => {
@@ -91,17 +91,17 @@ export function createInterieurs(scene) {
       if (!devant) { for (const [a, d, l, p] of morceaux) F.push([a, HH, d, l, .6, p, COUPE]); if (!po) { dedans(c, r, true, fe); dedans(c, r, false, fe); } }
       else { if (r === r1 - 1) dehors(c, r, true, po, fe); if (c === c1 - 1) dehors(c, r, false, po, fe); }
     };
-    for (let c = c0; c < c1; c++) { mur(c, r0); mur(c, r1 - 1); } for (let r = r0 + 1; r < r1 - 1; r++) { mur(c0, r); mur(c1 - 1, r); }
+    for (let c = c0; c < c1; c++) for (const r of [r0, r1 - 1]) noter(cle(c, r), () => mur(c, r)); for (let r = r0 + 1; r < r1 - 1; r++) for (const c of [c0, c1 - 1]) noter(cle(c, r), () => mur(c, r));
     D.push([x0, PIED, z1, 6, HT - PIED, 2.6, clair], [x1 - 6, PIED, z1, 8.6, HT - PIED, 2.6, clair], [x1, PIED, z1 - 6, 2.6, HT - PIED, 6, clair], [x1, PIED, z0, 2.6, HT - PIED, 6, clair]);
     // cloisons, coupées à mi-hauteur pour voir derrière
-    const plein = (c, r) => { const k = map.grid[r * map.cols + c]; return k === 19 || k === 17; };
-    for (const [c, r] of b.cloisons) {
+    const plein = (c, r) => { const k = map.grid[r * map.cols + c]; return k === 19 || k === 17 || k === 24; };
+    for (const [c, r] of b.cloisons) noter(cle(c, r), () => {
       const X = c * T, Z = r * T, o = plein(c - 1, r) ? 0 : 15, e = plein(c + 1, r) ? T : 33, no = plein(c, r - 1) ? 0 : 15, s = plein(c, r + 1) ? T : 33;
       I.push([X + o, 0, Z + 15, e - o, 36, 18, '#8a8373'], [X + 15, 0, Z + no, 18, 36, s - no, '#867f70'], [X + o, 36, Z + 15, e - o, .8, 18, COUPE], [X + 15, 36, Z + no, 18, .8, s - no, COUPE], [X, .3, Z, T, 1.2, T, '#4a4338']);
-    }
+    });
     entrees(b, F, I, D, clair, boutique);
     toit(b, D, HT, q, joint);
-    for (const m of b.meubles) { poserMeuble(I, m); if (m.sorte === 'bougies') for (const [a, z, h] of BOUGIES) bougies.push([m.c * T + a, 16 + h, m.r * T + z, 3, 5, 3, LUEUR]); }
+    for (const m of b.meubles) { noter(m, () => poserMeuble(I, m)); if (m.sorte === 'bougies') for (const [a, z, h] of BOUGIES) bougies.push([m.c * T + a, 16 + h, m.r * T + z, 3, 5, 3, LUEUR]); }
 
     const dessusG = new THREE.Group(); g.add(dessusG);
     if (b.enseigne) {
@@ -112,17 +112,17 @@ export function createInterieurs(scene) {
     } else if ((etages > 1 && q(95) < .5) || q(96) < .12) {   // un drap pendu à la façade, un dernier message
       const [texte, encre] = MESSAGES[Math.floor(q(97) * 5)]; ecrire(dessusG, [[texte, 1]], '#b5ad98', encre, x0 + large * .5, HT - 24, z1 + 5.6, Math.min(120, large * .5), 34, { efface: true });
     }
-    semer(g, F, { horsChamp: true }); const interieur = semer(g, I, { horsChamp: true }), dessus = semer(dessusG, D, { efface: true, horsChamp: true });
+    const coque = semer(g, F, { horsChamp: true }), interieur = semer(g, I, { horsChamp: true }), dessus = semer(dessusG, D, { efface: true, horsChamp: true });
     interieur.visible = false;
-    liste.push({ b, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus });
+    liste.push({ b, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus, coque, plages, HH });
   }
 
   // Battants (ouverts ou enfoncés), encadrements, perrons, auvents.
   function entrees(b, F, I, D, clair, boutique) {
     const [, , c1, r1] = b.rect, x1 = c1 * T, z1 = r1 * T, PERRON = '#7f796b', MARCHE = '#6f695c';
     for (const [c, r, k] of b.portes) {
-      const X = c * T, Z = r * T, a = alea(c, r, 9), bois = ['#7a2f2a', '#3f5566', '#5b422b', '#4c5a4a'][Math.floor(a * 4)], S = k === 'S' || k === 'N';
-      if (a < .3) I.push(S ? [X + 4, 1.6, Z + (k === 'S' ? -60 : 40), 40, 4, 64, bois] : [X + (k === 'E' ? -60 : 40), 1.6, Z + 4, 64, 4, 40, bois]);   // enfoncée, à plat
+      const X = c * T, Z = r * T, ferme = map.grid[r * map.cols + c] === 23, a = ferme ? 2 : alea(c, r, 9), bois = ['#7a2f2a', '#3f5566', '#5b422b', '#4c5a4a'][Math.floor(a * 4)], S = k === 'S' || k === 'N';
+      if (ferme) ; else if (a < .3) I.push(S ? [X + 4, 1.6, Z + (k === 'S' ? -60 : 40), 40, 4, 64, bois] : [X + (k === 'E' ? -60 : 40), 1.6, Z + 4, 64, 4, 40, bois]);   // enfoncée, à plat
       else I.push(S ? [X + 1, 1, Z + (k === 'S' ? -34 : 40), 4, PORTE - 2, 42, bois] : [X + (k === 'E' ? -34 : 40), 1, Z + 1, 42, PORTE - 2, 4, bois]);
       if (k === 'S') {
         D.push([X - 4, 0, z1, 5, PORTE + 5, 3, clair], [X + T - 1, 0, z1, 5, PORTE + 5, 3, clair], [X - 4, PORTE, z1, T + 8, 5, 3, clair]); F.push([X - 6, 0, z1, T + 12, 5, 26, PERRON], [X, 0, z1 + 26, T, 2.5, 9, MARCHE], [X + 6, 5, z1 + 5, 34, .8, 15, '#5a4a38']);
@@ -161,6 +161,10 @@ export function createInterieurs(scene) {
     if (q(92) < .3) { const a = long * .62, s = court - pas * 3.4; P(a, HT + dh * 4, s, 46, 1, 26, '#2f5a7a'); for (const o of [0, 40]) P(a + o, HT + dh * 4 + 1, s, 6, 4, 8, '#8a4a3a'); }   // bâche bleue tenue par des briques
   }
 
+  // Vitre brisée : l'appui et le linteau restent, tout ce qui est entre les deux part (vitre, montants, planches clouées, rideaux).
+  function vitrer(o, c, r, p) {
+    [o.coque, o.interieur, o.lot].forEach((m, j) => { const M = m.instanceMatrix.array; for (let i = p[0][j]; i < p[1][j]; i++) { const y = M[i * 16 + 13], h = M[i * 16 + 5]; if (y > APPUI + 1 && y < LINTEAU && h < 60) effacerBoites(m, i, i + 1); } });
+  }
   // La maison a cache-t-elle celle où il est ? (la caméra regarde depuis +x, +z : ce qui est haut de h couvre le sol jusqu'à h / ,82 derrière lui)
   function devant(a, ici) {
     const [c0, r0, c1, r1] = a.rect, [e0, f0, e1, f1] = ici.rect, n = Math.ceil(((a.haut || 1) * 100 + 60) / .82 / T);
@@ -171,18 +175,24 @@ export function createInterieurs(scene) {
   return {
     get sombre() { return sombre; },
     preparer(m) {
-      retirer(); if (!m.interieurs || !m.interieurs.length) return;
+      retirer(); for (const b of m.interieurs || []) b.ferme = 1; if (!m.interieurs || !m.interieurs.length) return;
       map = m; g = new THREE.Group(); g.name = 'interieurs'; scene.add(g); m.interieurs.forEach(construire);
       if (bougies.length) flammes = semer(g, bougies, { ombre: false, lumineux: true });
     },
+    // Un mur, une cloison, une vitre ou un meuble a cédé (render/casse.js) : ses boîtes, retirées. Le toit et les étages tiennent toujours.
+    oter({ quoi, k, ref, b }) {
+      const o = liste.find(q => q.b === b); if (!o) return []; const c = k % map.cols, r = Math.floor(k / map.cols), p = o.plages.get(ref || c + ',' + r); if (!p) return [];
+      if (quoi === 'vitre') { vitrer(o, c, r, p); return []; }
+      return [o.coque, o.interieur, o.lot].flatMap((m, i) => effacerBoites(m, p[0][i], p[1][i], o.HH));
+    },
     sync(state, dt) {
       if (!g || state.map !== map) { sombre = 0; return; }
-      const p = state.player, ici = chezQui(map, p.x, p.y); t += dt;
+      const p = state.player, ici = p.toit ? null : chezQui(map, p.x, p.y); t += dt;   // sur le toit d'une boutique, il n'est pas dedans
       sombre += ((ici ? 1 : 0) - sombre) * (dt ? Math.min(1, dt * 6) : 1);
       for (const o of liste) {
         const but = o.b === ici || (ici && devant(o.b, ici)) ? 0 : 1; o.interieur.visible = Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES;
         if (o.k === but) continue;
-        o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
+        o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.b.ferme = o.k; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
       }
       if (flammes) flammes.material.color.setScalar(.8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7));
     },

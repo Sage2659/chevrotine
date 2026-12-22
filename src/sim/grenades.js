@@ -5,6 +5,7 @@
 // MECHE_S après le lancer (explode de game.js : ennemis, barils, voitures, et le joueur s'il est trop près).
 // Événements : grenadeThrow { x, y, tx, ty }, grenadeVide { x, y } (plus rien en poche).
 import { hauteurToit, murPour } from './couvert.js';
+import { atterrir } from './elements.js';
 
 export const RAMPANTS_GRENADE = .7;                // part des zombies touchés qui survivent en rampant
 export const GRENADES_DEPART = 3, GRENADES_MAX = 5;
@@ -18,15 +19,17 @@ const PAS = 6;
 export function lancerGrenade(state, ax, ay) {
   const p = state.player;
   if ((p.grenadeCd || 0) > 0) return false;
-  if (!(p.grenades > 0)) { state.events.push({ type: 'grenadeVide', x: p.x, y: p.y }); p.grenadeCd = CADENCE_GRENADE; return false; }
+  const S = p.specials && p.specials[0];             // roguelite : cocktail, fumigène, fusée, filet, ballon partent avant les grenades
+  if (!S && !(p.grenades > 0)) { state.events.push({ type: 'grenadeVide', x: p.x, y: p.y }); p.grenadeCd = CADENCE_GRENADE; return false; }
   let dx = ax - p.x, dy = ay - p.y, d = Math.hypot(dx, dy);
   if (d < 1) { dx = Math.cos(p.angle); dy = Math.sin(p.angle); d = 1; }
   const ux = dx / d, uy = dy / d, loin = Math.min(PORTEE_GRENADE, Math.max(PORTEE_MIN, d));
   let l = 0;
   while (l + PAS <= loin && !murPour(state.map, p, p.x + ux * (l + PAS), p.y + uy * (l + PAS))) l += PAS;
   const tx = p.x + ux * Math.max(0, l - 4), ty = p.y + uy * Math.max(0, l - 4);
-  p.grenades--; p.grenadeCd = CADENCE_GRENADE;
-  state.grenades.push({ x: p.x, y: p.y, z: 20, x0: p.x, y0: p.y, z0: p.toit ? p.z0 : 0, z1: hauteurToit(state.map, tx, ty), tx, ty, t: 0, posee: false });
+  if (S) { if (--S.n <= 0) p.specials.shift(); } else p.grenades--;
+  p.grenadeCd = CADENCE_GRENADE;
+  state.grenades.push({ x: p.x, y: p.y, z: 20, x0: p.x, y0: p.y, z0: p.toit ? p.z0 : 0, z1: hauteurToit(state.map, tx, ty), tx, ty, t: 0, posee: false, special: S ? S.id : null });
   state.events.push({ type: 'grenadeThrow', x: p.x, y: p.y, tx, ty });
   return true;
 }
@@ -43,7 +46,8 @@ export function updateGrenades(state, dt, explode) {
     g.z = g.z1 + (k < 1 ? (g.z0 - g.z1 + 20) * (1 - k) + HAUT_VOL * 4 * k * (1 - k) : 0);
     if (k >= 1 && !g.posee) state.events.push({ type: 'grenadeSol', x: g.x, y: g.y });
     g.posee = k >= 1;
-    if (g.t >= MECHE_S) explode(state, g.x, g.y, RAYON_GRENADE, DEGATS_GRENADE, 1, RAMPANTS_GRENADE);
+    if (g.special && g.posee) atterrir(state, g);
+    else if (g.t >= MECHE_S) explode(state, g.x, g.y, RAYON_GRENADE, DEGATS_GRENADE, 1, RAMPANTS_GRENADE);
     else restent.push(g);
   }
   state.grenades = restent;

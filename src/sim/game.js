@@ -14,6 +14,7 @@ import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGr
 import { createChien, updateChien } from './chien.js';
 import { geantLance, updateLancers } from './lancer.js';
 import { sursis } from './base.js';
+import { defibriller } from './elements.js';
 import { incarner, plusProche, tomber, reanimer, retenir } from './coop.js';
 import { initRogue, updateRogue, allureRogue, actionsRogue, entendre } from './rogue.js';
 import { percevoir, alerter } from './furtif.js';
@@ -23,7 +24,8 @@ import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 import { dormir } from './dormeurs.js';
 import { EMPLACEMENTS, portee } from './inventaire.js';
 import { avancerPied, coupDePied, porter } from './porter.js';
-import { defoncer, pointAssaut } from './siege.js';
+import { pointAssaut } from './siege.js';
+import { balleArretee, balleTraverse, forcer } from './casse.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
 export const DT_MAX = 0.05;
@@ -138,6 +140,7 @@ export function solidCell(map, c, r) {
 // Pousse un cercle {x,y,r} hors des tuiles-murs (hors carte = mur).
 // Sur un toit (o.toit, couvert.js), c'est l'inverse : il ne quitte pas ce toit.
 export function collideWalls(map, o) {
+  if (o.saut) return;                                // en l'air (trampoline, elements.js)
   const T = map.tile;
   const plein = o.toit ? (_, c, r) => c < 0 || r < 0 || c >= map.cols || r >= map.rows || map.toitDe[r * map.cols + c] !== o.toit : casePleine;
   for (let pass = 0; pass < 2; pass++) {
@@ -284,7 +287,7 @@ function updateWaves(state, dt) {
 export function hurtPlayer(state, dmg, p = state.player) {
   if (state.over || p.aTerre || state.rogue && state.rogue.grace > state.time) return;
   p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
-  const fin = p.hp <= 0 && !sursis(state, p) && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
+  const fin = p.hp <= 0 && !(state.rogue && defibriller(state, p)) && !sursis(state, p) && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
   state.events.push({ type: 'playerHurt', x: p.x, y: p.y, z0: p.z0 || 0, dmg, mort: fin, n: p.n || 0 });
   if (fin) state.over = true;
 }
@@ -517,6 +520,7 @@ function updatePlayer(state, input, dt) {
   if (p.leveT > 0) p.leveT -= dt;                    // accroupi, il se relève le temps de tirer (couvert.js)
   const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
+  if (p.impose) [mx, my] = p.impose;                 // roguelite : il pousse un chariot (elements.js)
   const ml = Math.hypot(mx, my);
   p.moving = ml > .01 && vitesse > 0;
   if (p.moving) {
@@ -585,7 +589,8 @@ function updateBullets(state, dt) {
     b.life -= dt;
     for (let s = 0; s < steps && b.life > -1; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
-      if (arrete(state, b)) { arreterAuMur(state, b, b.vx * dt / steps, b.vy * dt / steps); break; }
+      if (state.casse) balleTraverse(state, b);
+      if (arrete(state, b)) { if (state.casse) balleArretee(state, b); arreterAuMur(state, b, b.vx * dt / steps, b.vy * dt / steps); break; }
       let hit = false;
       for (const br of state.barrels) {
         if (!br.exploded && br.fuse < 0 && Math.hypot(br.x - b.x, br.y - b.y) < BARREL_R) { igniteBarrel(state, br); hit = true; break; }
@@ -637,7 +642,7 @@ function updateEshots(state, dt) {
 // ---------- ennemis ----------
 function moveEnemy(state, e, dt, dirx, diry) {
   const { map } = state, kv = Math.hypot(e.kvx, e.kvy);
-  const spd = e.auSol > 0 ? 0 : e.speed * (e.burn > 0 ? 1.25 : 1) * (e.stagger > 0 ? e.lent ?? .25 : 1);
+  const spd = e.auSol > 0 ? 0 : e.speed * (e.burn > 0 ? 1.25 : 1) * (e.stagger > 0 ? e.lent ?? .25 : 1) * (e.freine ?? 1);
   const n = Math.max(1, Math.ceil((kv + spd) * dt / 8)), h = dt / n, damp = Math.exp(-9 * h);
   for (let i = 0; i < n; i++) {
     if (e.kvx || e.kvy) {
@@ -684,6 +689,7 @@ function zombieEnVille(state, e, p, d, dt) {
   const libre = !G || state.time >= G.montee;
   if (e.toit && e.toit !== p.toit) { const l = map.toits[e.toit - 1].echelles[0]; if (avancer(l.haut[0], l.haut[1], 10) < PIED_ECHELLE && libre) changer(l.pied, 0); return true; }
   if (!e.toit && p.toit && !e.crawl) for (const l of map.toits[p.toit - 1].echelles) {
+    if (l.bloquee || map.toits[p.toit - 1].interdit) { if (Math.hypot(l.pied[0] - e.x, l.pied[1] - e.y) < 90) { avancer(l.pied[0], l.pied[1], 42); return true; } continue; }   // cabane, escalier bouché : ils attendent en bas
     if (Math.hypot(l.pied[0] - e.x, l.pied[1] - e.y) < PIED_ECHELLE + 14) { if (libre) changer(l.haut, p.toit); else avancer(l.pied[0], l.pied[1], 20); return true; }
   }
   if (!G) return false;
@@ -747,7 +753,7 @@ function updateEnemies(state, dt) {
     } else if (vu) { ux = dx / (d || 1); uy = dy / (d || 1); }
     else {
       const s = fieldStep(map, state.field, e.x, e.y);
-      if (s && state.rogue && state.rogue.barricades.length && defoncer(state, e, s.c, s.r, e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY)) {   // port : une barricade en travers (siege.js)
+      if (s && state.rogue && forcer(state, e, s.c, s.r, e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY)) {   // une barricade, une porte ou une fenêtre en travers (casse.js)
         moveEnemy(state, e, dt, 0, 0); e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.atkAnim > 0 ? 'attack' : 'idle'; continue;
       }
       if (s) { const m = Math.hypot(s.dc, s.dr); ux = s.dc / m; uy = s.dr / m; }
@@ -796,8 +802,9 @@ function updateEnemies(state, dt) {
 // collisions restent à plat.
 function monterSurLesTas(state, dt) {
   const k = Math.min(1, dt * 10);
-  for (const e of state.enemies) e.z0 = (e.z0 || 0) + (groundAt(state, e.x, e.y) - (e.z0 || 0)) * k;
-  for (const p of state.joueurs) p.z0 += (groundAt(state, p.x, p.y) - p.z0) * k;
+  const sol = o => (state.map.perche && o.toit ? state.map.toits[o.toit - 1].z : groundAt(state, o.x, o.y));
+  for (const e of state.enemies) e.z0 = (e.z0 || 0) + (sol(e) - (e.z0 || 0)) * k;
+  for (const p of state.joueurs) p.z0 += (sol(p) + (p.sautZ || 0) - p.z0) * (p.saut ? Math.min(1, k * 3) : k);
 }
 
 // ---------- fin de partie ----------

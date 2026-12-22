@@ -86,7 +86,8 @@ export function createPort(scene) {
     for (let i = 0; i < 6; i++) { const d = D - 40 - i * i * 7; B.push([E - 16 + i * 17, 0, Z + D / 2 - d / 2, 18, 27 + i * 2.5, d, MARINE], [E - 16 + i * 17, 27 + i * 2.5, Z + D / 2 - d / 2 - 1, 18, 4, d + 2, CREME]); }
     B.push([X - 8, 0, Z + 14, C + 8, 16, D - 28, MARINE], [X - 9, 12, Z + 13, C + 10, 5, D - 26, ROUGE]);
     // rampe d'accès, sur l'eau
-    B.push([rx + 3, .5, S - 52, rl - 6, 3, 64, '#7a6a50']); for (let i = 0; i < 7; i++) B.push([rx + 5, 3.5, S - 48 + i * 9, rl - 10, 1.4, 3, BOIS_2]); for (const x of [rx - 3, rx + rl - 3]) B.push([x, 0, S - 30, 6, 40, 6, JAUNE]);
+    if (!(map.elements || []).some(e => e.sorte === 'passerelleFerry')) { B.push([rx + 3, .5, S - 52, rl - 6, 3, 64, '#7a6a50']); for (let i = 0; i < 7; i++) B.push([rx + 5, 3.5, S - 48 + i * 9, rl - 10, 1.4, 3, BOIS_2]); }   // sinon elle se lève (elements/port.js)
+    for (const x of [rx - 3, rx + rl - 3]) B.push([x, 0, S - 30, 6, 40, 6, JAUNE]);
     // cabines : deux ponts, la passerelle, la cheminée
     const cz = Z + 20, cd = D - 40; B.push([X + 4, 16, cz, C - 6, 50, cd, CREME], [X, 66, cz - 5, C + 4, 5, cd + 10, '#c9c0ac'], [X + 26, 71, cz + 22, C - 66, 44, cd - 44, CREME], [X + 20, 115, cz + 16, C - 54, 5, cd - 32, '#c9c0ac'], [X + C - 150, 120, cz + 46, 92, 36, cd - 92, CREME], [X + C - 156, 156, cz + 40, 104, 5, cd - 80, MARINE]);
     B.push([X + 60, 120, cz + cd / 2 - 24, 48, 62, 48, ROUGE], [X + 58, 164, cz + cd / 2 - 26, 52, 9, 52, NOIR], [X + 62, 182, cz + cd / 2 - 22, 44, 2, 44, '#141518']);
@@ -101,13 +102,13 @@ export function createPort(scene) {
     return { x: X + 84, y: 186, z: cz + cd / 2, voyant: [X + C + 14.6, 25, Z + D / 2 - 4, 1.6, 5, 8, '#ffffff'] };
   }
 
-  function grue(B, { c, r, l, p, charge, teinte }) {
+  function grue(B, { c, r, l, p, charge, teinte, mobile }) {   // mobile : la charge peut tomber (elements/port.js)
     const X = c * T, Z = r * T, W = l * T, D = p * T, H = 236;
     for (const x of [X + 14, X + W - 34]) for (const z of [Z + 14, Z + D - 34]) B.push([x - 8, 0, z - 8, 36, 16, 36, NOIR_2], [x, 16, z, 20, H - 16, 20, GRUE], [x - 2, 84, z - 2, 24, 6, 24, GRUE_2]);
     for (const x of [X + 14, X + W - 34]) B.push([x + 2, 100, Z + 24, 16, 14, D - 48, GRUE_2], [x, H, Z - 190, 20, 20, D + 220, GRUE], [x + 4, H + 20, Z - 190, 3, 14, D + 220, GRUE_2]);
     for (const z of [Z + 14, Z + D - 34]) B.push([X + 24, H - 4, z + 2, W - 48, 16, 16, GRUE_2]); B.push([X + 14, H, Z - 190, W - 28, 20, 18, GRUE_2]);
     const tz = Z - 110; B.push([X + 20, H + 20, tz, W - 40, 14, 50, NOIR_2], [X + W / 2 - 17, H - 42, tz - 2, 34, 40, 34, CREME]);
-    if (charge) { for (const x of [X + W / 2 - 66, X + W / 2 + 62]) B.push([x, 150, tz + 22, 2, H - 130, 2, NOIR]); B.push([X + W / 2 - 76, 142, tz + 4, 152, 7, 40, JAUNE], [X + W / 2 - 72, 82, tz + 2, 144, 60, 45, teinte]); for (let i = 0; i < 12; i++) B.push([X + W / 2 - 70 + i * 12, 86, tz + 47, 4, 52, 1.5, teinte]); }
+    if (charge && !mobile) { for (const x of [X + W / 2 - 66, X + W / 2 + 62]) B.push([x, 150, tz + 22, 2, H - 130, 2, NOIR]); B.push([X + W / 2 - 76, 142, tz + 4, 152, 7, 40, JAUNE], [X + W / 2 - 72, 82, tz + 2, 144, 60, 45, teinte]); for (let i = 0; i < 12; i++) B.push([X + W / 2 - 70 + i * 12, 86, tz + 47, 4, 52, 1.5, teinte]); }
   }
 
   function construire(m) {

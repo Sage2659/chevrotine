@@ -5,7 +5,7 @@
 //   debout, on tire par-dessus et on est touché. Le grillage n'arrête ni la vue ni les balles.
 //   D'un toit, on tire par-dessus son propre toit et tout ce qui est bas. Du sol, on touche qui se tient près du bord (BORD_TOIT).
 import { isSolid, isWall } from './arena.js';
-import { VOITURE, MOBILIER, SAC, GRILLAGE, BATI, HAIE, ARBRE, EAU, PALISSADE } from './chantier.js';
+import { VOITURE, MOBILIER, SAC, GRILLAGE, BATI, HAIE, ARBRE, EAU, PALISSADE, VITRE } from './chantier.js';
 
 export const ABRI_U = 58;                            // unités : au plus loin de l'obstacle bas qui protège
 export const BORD_TOIT = 110;                        // unités depuis le bord du toit : au-delà, le sol ne voit ni ne touche
@@ -19,7 +19,8 @@ export function caseDe(map, x, y) {
 }
 // Id du toit praticable sous ce point, 0 sinon ; climatiseurs compris.
 export const toitEn = (map, x, y) => { if (!map.toitDe) return 0; const k = caseDe(map, x, y); return k < 0 ? 0 : map.toitDe[k] & 127; };
-export const hauteurToit = (map, x, y) => { const t = toitEn(map, x, y); return t ? map.toits[t - 1].z : 0; };
+export const hauteurToit = (map, x, y) => { if (map.perche) return 0;   // perche : on marche aussi dessous ; seul qui est monté est en haut (solDe, game.js)
+  const t = toitEn(map, x, y); return t ? map.toits[t - 1].z : 0; };
 export const memeNiveau = (a, b) => (a.toit || 0) === (b.toit || 0);
 // Mur pour ce que fait o (tir, coup, lancer) : son propre toit n'en est pas un.
 export const murPour = (map, o, x, y) => isWall(map, x, y) && !(o.toit && toitEn(map, x, y) === o.toit);
@@ -38,7 +39,7 @@ export function vue(map, a, b, tir = false) {
   let sous = 0;
   for (let i = 1; i < n; i++) {
     const k = caseDe(map, a.x + dx * i / n, a.y + dy * i / n); if (k < 0) return false;
-    const t = map.grid[k]; if (!isSolid(map, k)) continue;
+    const t = map.grid[k]; if (!isSolid(map, k) || (map.perche && (map.toitDe[k] & 127) && (map.toitDe[k] & 127) === (ta || tb))) continue;
     if (t === BATI) {
       const q = map.toitDe ? map.toitDe[k] & 127 : 0;
       if (!q || (q !== ta && q !== tb)) return false;
@@ -47,7 +48,7 @@ export function vue(map, a, b, tir = false) {
       const p = d * i / n; if (!ta && !tb && p > ABRI_U + 16 && d - p > ABRI_U + 16) return false;
     } else if (t === HAIE) { if (!tir && !ta && !tb) return false; }
     else if (t === PALISSADE) { if (!(ta && d * i / n < d * .6) && !(tb && d * i / n > d * .4)) return false; }
-    else if (t !== SAC && t !== MOBILIER && t !== GRILLAGE && t !== ARBRE && t !== EAU) return false;
+    else if (t !== SAC && t !== MOBILIER && t !== GRILLAGE && t !== VITRE && t !== ARBRE && t !== EAU) return false;
   }
   return protege(map, b, a.x, a.y) < 0;
 }
@@ -67,8 +68,9 @@ const pres = (l, id, x, y) => l.some(o => !o.dead && o.toit === id && Math.abs(o
 // La balle b (ox, oy : son départ ; toit : celui du tireur ; pillard : tirée par l'un d'eux) s'arrête-t-elle là où elle est ?
 export function arrete(state, b) {
   const { map } = state;
-  if (!map.toits) return isWall(map, b.x, b.y);
+  if (!map.toits || (map.perche && !b.toit)) return isWall(map, b.x, b.y);   // perche : un seul poste haut (cabane, toit de boutique)
   const k = caseDe(map, b.x, b.y); if (k < 0) return true;
+  if (map.perche && (map.toitDe[k] & 127) === b.toit) return false;
   const t = map.grid[k];
   if (t === BATI) {
     const q = map.toitDe[k] & 127;

@@ -50,7 +50,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     const vu = (x, y) => { const c = Math.floor(x / T), l = Math.floor(y / T); return c >= c0 && l >= r0 && c < c1 && l < r1 && r.vus[l * cols + c] === 1; };
     // conteneurs vus
     for (const c of state.conteneurs) {
-      if (!vu(c.x, c.y) || c.sorte === 'pickup') continue;
+      if (!vu(c.x, c.y) || c.sorte === 'pickup' || c.discret) continue;
       const [x, y] = versEcran(c.x, c.y);
       ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : c.sorte === 'escalier' ? '#5fd0ff' : c.sorte === 'propane' || c.sorte === 'barriere' ? '#ff8a3a' : '#ffd24a';
       ctx.beginPath(); ctx.arc(x, y, c.fouille ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();

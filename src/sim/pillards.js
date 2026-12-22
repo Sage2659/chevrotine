@@ -15,6 +15,7 @@ import { isSolid } from './arena.js';
 import { SORTES, SAC, VOITURE, MOBILIER } from './chantier.js';
 import { decrocher } from './ragdoll.js';
 import { bas, protege, toitEn, vue } from './couvert.js';
+import { voile } from './elements.js';
 
 const U = 24, TAU = Math.PI * 2;                     // unités par mètre
 export const VUE_P = { cone: 115, jour: 13, nuit: 8, toit: 1.35, accroupi: .55, bulle: 1.8, lampe: 1.7, vuS: .75 };   // m, s
@@ -44,6 +45,7 @@ function butinDe(state, e) {
   else { b.push({ k: 'balles', n: n(5, 11) }); if (si(.4)) b.push({ k: 'arme', id: 'pistol', n: 6 }); if (si(.35)) b.push({ k: 'cartouches', n: 1 }); }
   if (si(.3)) b.push({ k: 'pansement', n: 1 }); else if (si(.12)) b.push({ k: 'bandage', n: 1 });
   if (si(.08)) b.push({ k: 'grenade', n: 1 });
+  const G = state.rogue.pillards; if (!G.talkie && si(.4)) { G.talkie = true; b.push({ k: 'talkie', n: 1 }); }   // leur fréquence (elements.js) ; un par partie
   return b;
 }
 // Appelée par killEnemy : son corps se fouille ; mordu, il se relèvera peut-être.
@@ -54,13 +56,16 @@ export function mortPillard(state, e, eclate) {
 }
 
 // ---------- perception ----------
+const DEGUISE = 78;                                  // unités : à cette distance, sa tenue ne trompe plus personne
 export function voitHeros(state, e, p) {
-  if (p.aTerre) return false;
+  if (p.aTerre || voile(state, e.x, e.y, p.x, p.y)) return false;
   const r = state.rogue, d = dist(e, p), dessus = !!e.toit !== !!p.toit;
   if (d < VUE_P.bulle * U + e.r && !p.accroupi && !dessus) return vue(state.map, e, p);
   let m = (r.nuit ? VUE_P.nuit : VUE_P.jour) * U * (e.toit ? VUE_P.toit : 1);
   if (r.nuit && p.lampe) m *= VUE_P.lampe;
   if (e.etat === 'alerte') m = Math.max(m, 420); else if (bas(p)) m *= VUE_P.accroupi;
+  if (p.eclaire) m *= 1.7;                           // dans le faisceau d'un projecteur du camp
+  if (p.deguise && e.etat !== 'alerte') m = Math.min(m, DEGUISE);
   if (d > m) return false;
   if (Math.abs(ecart(Math.atan2(p.y - e.y, p.x - e.x), e.ang)) > VUE_P.cone * Math.PI / 360 * (e.etat === 'alerte' ? 1.5 : 1)) return false;
   return vue(state.map, e, p);
