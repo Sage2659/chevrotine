@@ -114,6 +114,7 @@ function orientations(object3D, clip, os) {
   return out;
 }
 
+const COURBE = .5, _vx = new THREE.Vector3();        // rad : buste penché de l'accroupi
 export function createAimPose(object3D, clip) {
   const os = {};
   for (const n of [...CORRIGES, 'spine_03']) if (!(os[n] = object3D.getObjectByName(n))) return null;
@@ -161,6 +162,7 @@ export function createAimPose(object3D, clip) {
       const buste = pose.buste * Math.PI / 180;
       q.copy(ref.spine_01).slerp(qBuste, SUIVI).premultiply(qBuste.setFromAxisAngle(Y, buste + (cap * .55 - buste) * coup));
       orienter(os.spine_01, q.premultiply(qPerso));
+      if (geste.courbe && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(1, 0, 0).applyQuaternion(qPerso), COURBE * geste.courbe))); }   // accroupi : le buste penché, la tête droite
       if (xw) {
         _q2.copy(qPerso).multiply(q.setFromAxisAngle(X, ex.penche)).multiply(q.setFromAxisAngle(Y, ex.buste * Math.PI / 180)).multiply(ref.spine_01);
         os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.slerp(_q2, xw));

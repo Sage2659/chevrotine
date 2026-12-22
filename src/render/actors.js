@@ -59,7 +59,7 @@ export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
-const ACCROUPI = 13;                       // unités : le bassin descend quand il est accroupi (roguelite)
+const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -170,7 +170,7 @@ export function createActors(scene, packId, opts = {}) {
     }
     if (a.chute) {
       a.chute = false; a.sol = false; a.character.setPosture(0, 0, 0);
-      a.fondu = figerPose(a.character); a.fonduT = 0; a.fonduRot = o.rotation.y;
+      a.fondu = figerPose(a.character); a.fonduT = 0; a.fonduRot = o.rotation.y; a.fonduP = o.position.clone();
     }
     // marche en arrière : le cracheur qui garde ses distances ; le héros qui recule face à sa visée (petits pas rapides)
     const dx = x - a.x, dy = y - a.y, avance = dx * Math.cos(ang) + dy * Math.sin(ang);
@@ -181,6 +181,7 @@ export function createActors(scene, packId, opts = {}) {
     }
     a.x = x; a.y = y;
     o.position.set(x, z0 || 0, y);                // z0 : monté sur un tas de corps
+    if (a.fonduP) { a.fonduDec = a.fonduP.sub(o.position); a.fonduP = null; }   // où était le corps tombé, par rapport à ses pieds
     o.rotation.y = Math.PI / 2 - ang;
     if (e && e.crawl) ramper(a, e, dt);
     else {
@@ -207,10 +208,11 @@ export function createActors(scene, packId, opts = {}) {
     a.character.update(dt);
     if (a.fondu) {                                   // sort du ragdoll en douceur
       a.fonduT += dt;
-      if (a.fonduT >= FONDU_S) a.fondu = null;
+      if (a.fonduT >= FONDU_S) a.fondu = a.fonduDec = null;
       else {
         const k = a.fonduT / FONDU_S, w = 1 - k * k * (3 - 2 * k), r = o.rotation.y, d = Math.atan2(Math.sin(a.fonduRot - r), Math.cos(a.fonduRot - r));
         fondrePose(a.fondu, w); o.rotation.y = r + d * w;   // le corps tourne vers où il regarde en même temps
+        if (a.fonduDec) o.position.addScaledVector(a.fonduDec, w);   // et glisse de là où gisait son corps : pas de saut
       }
     }
   }
@@ -247,7 +249,7 @@ export function createActors(scene, packId, opts = {}) {
     c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);
     c.setRepos(!!p.repos && !p.porte);
-    c.setPied(p.porte && p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1);
+    c.setPied(p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1);
     if (mort) c.setUpperClip(null);
     else {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
@@ -265,6 +267,10 @@ export function createActors(scene, packId, opts = {}) {
     } else if (anim !== 'run') hero.chasse = false;
     hero.poidsChasse = (hero.poidsChasse || 0) + ((hero.chasse ? 1 : 0) - (hero.poidsChasse || 0)) * Math.min(1, dt * CHASSE_FONDU);
     if (hero.poidsChasse < .02 && !hero.chasse) hero.poidsChasse = 0;
+    // accroupi : ses jambes ont leur propre pas (characters.js), par-dessus un clip immobile
+    const bas = !mort && !p.exec && p.accroupi && !(p.leveT > 0), devant = dist > 1e-6 && mx * Math.cos(hero.cap || 0) + my * Math.sin(hero.cap || 0) < -.2 * dist ? -1 : 1;
+    c.setAccroupi(bas, bas && anim === 'run' ? dist * devant : 0, dt); if (bas) { hero.poidsChasse = 0; hero.chasse = false; if (anim === 'run') anim = 'idle'; }
+    c.setFrontale(state.rogue ? !!p.lampe : null);
     c.setChasse(hero.cote || 1, hero.poidsChasse, dist);
     if (hero.chasse && anim === 'run') anim = 'idle';   // les jambes : celles du pas chassé, sur un clip immobile
     for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'elan' && mien(state.events[i])) hero.saut = 0;
@@ -306,6 +312,7 @@ export function createActors(scene, packId, opts = {}) {
     isReady() { return !!pack; },
     packId() { return idCourant; },
     count() { return vivants.size; },
+    vivant(id) { return vivants.get(id); },   // acteur d'un ennemi vivant (outils, tests)
     gibs() { return gibs; },
     hero(j = 0) { const a = j ? hero2 : hero; return a && a.character; },
     // Acteur du héros j, créé au besoin (le héros 2 : sa propre tenue, lookJoueur2).
@@ -336,6 +343,7 @@ export function createActors(scene, packId, opts = {}) {
         if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;
         else { const d = Math.atan2(Math.sin(e.ang - a.cap), Math.cos(e.ang - a.cap)); a.cap += d * (1 - Math.exp(-TOURNE_ZOMBIE * dt)); }
         if (e.arme) tenirPillard(a.character, e, state.events.some(v => v.type === 'tirPillard' && v.id === e.id));
+        a.character.object3D.visible = e.vu !== false;   // hors du champ de vision du héros (vue.js)
         animate(a, e.x, e.y, e.z0, a.cap, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
       }
       for (const [id, a] of vivants) {
@@ -344,6 +352,7 @@ export function createActors(scene, packId, opts = {}) {
         const c = findCorpse(state, id);
         if (c && !corpses.has(c)) { applyMissing(a.character, lossesOf(c)); corpses.add(c, a.character, a.chute ? 0 : undefined); }   // déjà à terre : il est déjà dans la pose de son corps, sans fondu
         else a.character.dispose();
+        a.character.object3D.visible = true;
       }
       adopterCadavres(state);
       corpses.sync(state, dt);

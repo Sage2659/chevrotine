@@ -116,7 +116,7 @@ export function createPort(scene) {
     piles(P); const f = ferry(B, L, P.ferry); for (const q of P.grues) grue(C, q);
 
     // ---------- entrepôts : portes roulantes, quai de chargement, enseigne ----------
-    for (const e of P.entrepots) {
+    for (const e of P.entrepots) { if (e.ouvert) continue;   // rendu par interieurs.js
       const X = e.c * T, S = (e.r + e.p) * T, W = e.l * T, H = hauteurMur(7);
       B.push([X - 2, H - 5, S - 6, W + 4, 11, 10, '#b5a88e']);
       for (const c of e.portes) { const x = c * T, w = 4 * T; B.push([x - 6, 0, S, w + 12, 74, 3, NOIR_2], [x, 0, S + 3, w, 68, 1, '#7c8489']); for (let y = 6; y < 66; y += 8) B.push([x, y, S + 4, w, 2, 1, '#666e74']); B.push([x - 8, 0, S + 3, 6, 26, 6, JAUNE], [x + w + 2, 0, S + 3, 6, 26, 6, JAUNE], [x - 10, 74, S, w + 20, 5, 22, '#5f6468']); }

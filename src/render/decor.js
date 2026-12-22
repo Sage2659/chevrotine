@@ -22,7 +22,7 @@ function panneauTexte(lignes, fond, encre, l, h) {
 
 const cube = () => new THREE.BoxGeometry(1, 1, 1);
 export function semer(parent, boites, { ombre = true, efface = false, lumineux = false, tr = false, horsChamp = false } = {}) {
-  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); percer(mat); if (efface) mat.transparent = true;
+  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); mat.userData.grain = !lumineux; percer(mat); if (efface) mat.transparent = true;
   const m = new THREE.InstancedMesh(cube(), mat, boites.length), _m = new THREE.Matrix4(), _c = new THREE.Color();
   boites.forEach(([x, y, z, w, h, d, couleur], i) => {
     if (tr) [x, z, w, d] = [z, x, d, w];

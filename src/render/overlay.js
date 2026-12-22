@@ -8,6 +8,8 @@
 //   resize(w, h), reset(), stats().
 // La carte passe par map.id ('city' : palette et cadrage de la ville ; sinon ceux de l'arène).
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
+import { RARETES } from '../sim/inventaire.js';
+import { talent } from '../sim/base.js';
 import { toucheArme, THEME } from './hud.js';
 import { VERTICAL } from '../sim/weapons.js';
 import { REANIME_S } from '../sim/coop.js';
@@ -106,7 +108,7 @@ export function createOverlay(canvas, opts = {}) {
   // Repères attachés au monde.
   function monde(state, view) {
     for (const e of state.enemies) {
-      if (e.type !== 'brute' || !(e.hp < e.max)) continue;
+      if (e.type !== 'brute' || !(e.hp < e.max) || (state.rogue && e.vu === false)) continue;
       const [x, y] = view.groundToScreen(e.x, e.y, 108 + (e.z0 || 0));
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 22, y, 44, 6);
       ctx.fillStyle = '#e04a3a'; ctx.fillRect(x - 21, y + 1, 42 * Math.max(0, e.hp / e.max), 4);
@@ -156,7 +158,7 @@ export function createOverlay(canvas, opts = {}) {
       case 'objectif': aideT = temps + AIDE_S; banniere(...missionDe(state).annonce, VERT, 3.5); return true;
       case 'renforts': banniere('DES RENFORTS', 'Tout ce bruit a rameuté d’autres pillards', ROUGE, 3); return true;
       case 'releveZombie': texteFlottant(e.x, e.y, 'Il se relève…', ROUGE, 15, 1.6); return true;
-      case 'reveil': texteFlottant(e.x, e.y, 'Il se réveille…', ROUGE, 15, 1); return true;
+      case 'reveil': texteFlottant(e.x, e.y, e.gisant ? 'Il n’était pas mort !' : 'Il se réveille…', ROUGE, 15, 1); return true;
       case 'pose': texteFlottant(e.x, e.y, POSE[e.sorte] || 'Glacière posée', '#fff', 14, 0); return true;
       case 'siege': banniere('LES MOTEURS CHAUFFENT', `Restez près du ferry · tenez ${CHAUFFE_S} secondes`, ROUGE, 3.5); return true;
       case 'assaut': if (e.i > 1) banniere('ILS REVIENNENT', `${e.n} de plus, du côté des conteneurs`, ROUGE, 2.6); return true;
@@ -164,7 +166,7 @@ export function createOverlay(canvas, opts = {}) {
       case 'chien': banniere('LE CHIEN VOUS SUIT', 'Un berger allemand · il se bat à vos côtés', VERT, 3.5); return true;
       case 'courant': banniere('LE COURANT REVIENT', 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
       case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
-      case 'alarme': texteFlottant(e.x, e.y, 'ALARME !', ROUGE, 18, 0); return true;
+      case 'alarme': texteFlottant(e.x, e.y, e.cri || 'ALARME !', ROUGE, 18, 0); return true;
       case 'alerte': texteFlottant(e.x, e.y, '!', ROUGE, 24, 1.6); return true;
       case 'intrigue': texteFlottant(e.x, e.y, '?', JAUNE, 22, 1.6); return true;
       case 'casse': texteFlottant(e.x, e.y, 'Arme cassée · réparable à l’abri', ROUGE, 15, 1); return true;
@@ -175,7 +177,7 @@ export function createOverlay(canvas, opts = {}) {
   const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…', escalier: 'Vous y allez…', glaciere: 'Vous prenez la glacière…',
     ferry: 'Vous êtes aux commandes…', chien: 'Vous soignez le chien…', propane: 'Vous prenez la bouteille…', barriere: 'Vous prenez la barricade…' };
   const POSE = { propane: 'Bouteille posée · un tir la fait sauter', barriere: 'Barricade posée' };
-  const VERBES = { generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre' };
+  const VERBES = { leurre: 'Déclencher', generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre', arme: 'Prendre', casierArmes: 'Ouvrir', caisseArmes: 'Ouvrir', voiture: 'Ouvrir' };
   const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
   // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
@@ -197,8 +199,9 @@ export function createOverlay(canvas, opts = {}) {
       if (r.abri) { const i = invite(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, !i.ok ? '#ccc' : c.sorte === 'pickup' ? VERT : JAUNE); }
       else if (inviteSiege(state, c)) { const i = inviteSiege(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, i.ok ? JAUNE : '#ccc'); }
       else {
-      const m = missionDe(state), sonne = c.antivol && !r.sonnees.has(c.voiture), verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : verbeDe(c);
-      etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : JAUNE);
+      const m = missionDe(state), sonne = c.antivol && talent(state, 'flair') && !r.sonnees.has(c.voiture),   // il faut avoir appris à la voir (base.js)
+        rang = c.sorte === 'arme' ? RARETES[c.arme.rarete || 0] : null, verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : verbeDe(c);
+      etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${rang ? ` · ${rang.nom.toLowerCase()} · ${reglee(WEAPONS[c.arme.id], { plus: c.arme.plus || { rarete: c.arme.rarete || 0 } }).dmg} de dégâts` : ''}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : rang ? rang.couleur : JAUNE);
       }
     }
     else if (r.pousse) etiquette('Vous poussez la voiture…', sx, sy + 30);

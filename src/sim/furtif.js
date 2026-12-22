@@ -53,7 +53,7 @@ export function alerter(state, e, crier = true) {
   state.events.push({ type: 'alerte', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id });
   if (state.rogue) state.rogue.tapage += 2;
   if (!crier) return;
-  for (const o of state.enemies) if (o !== e && o.type !== 'pillard' && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < (o.etat === 'dort' ? SOMMEIL.cri : CRI_M) * PAR_METRE) alerter(state, o, false);
+  for (const o of state.enemies) if (o !== e && !(o.gisant && o.etat === 'dort') && o.type !== 'pillard' && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < (o.etat === 'dort' ? SOMMEIL.cri : CRI_M) * PAR_METRE) alerter(state, o, false);
 }
 
 // Bruit entendu : les zombies calmes ou intrigués vont voir (x, y) ; champ (field.js) : le chemin jusque-là, si le bruit ne vient pas du héros.

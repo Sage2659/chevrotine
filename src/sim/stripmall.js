@@ -14,6 +14,8 @@
 //   objectif    le groupe électrogène ; essence : les jerricans ; { x, y [u] }
 //   avantNuit   s avant la nuit ; marques : lignes de parking (groundPainter.js) ; cars[n].antivol : voiture à alarme
 import { T, ROUTE, HERBE, MUR, TROTTOIR, BOIS, HAIE, RAYON, CARRELAGE, RIDEAU, MOBILIER, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
+import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
+import { createEspeces } from './especes.js';
 
 export const COLS = 112, ROWS = 86, AVANT_NUIT_MALL = 480;   // 8 min : la carte est plus grande
 export const PART_ALARMES = .32;                     // part des voitures garées qui ont une alarme
@@ -113,21 +115,23 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
   const recul = unDe([HAUT, HAUT + 6, HAUT + 12]), PROF = 9, front = recul + PROF;   // rangée du fond, première rangée devant
   remplir(X(51, 57), front, 57, 2, TROTTOIR); remplir(x0, y1, COUR_L, 3, TROTTOIR);
   const ordre = Object.keys(COMMERCES); for (let i = ordre.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [ordre[i], ordre[j]] = [ordre[j], ordre[i]]; }
+  plan.panneau = { boutique: unDe(['quincaillerie', 'drugstore', 'diner']), texte: unDe(PUBLICITES) };   // celle qui porte le panneau reste fermée ; on entre dans les autres
+  const B = createBatisseur(L, rng, quartier);
   const passage = alea(1, 3); let s = 51;
   ordre.forEach((sorte, i) => {
     if (i === passage) s += 3;
     const { l } = COMMERCES[sorte], c = X(s, l); s += l;
+    const ouvert = sorte !== plan.panneau.boutique; plan.commerces.push({ c, r: recul, l, p: PROF, sorte, ouvert });
+    if (ouvert) { const q = COMMERCES[sorte]; B.batir({ type: 'boutique', c0: c, r0: recul, w: l, h: PROF, face: 'S', genres: COMMERCE_PIECES[sorte], enseigne: [q.nom, q.bandeau], couleur: q.mur, vitres: 'NS' }).lieu = sorte; return; }
     bati(c, recul, l, PROF, 4.5, { mur: COMMERCES[sorte].mur, toit: '#77736b', face: 'S' });
-    plan.commerces.push({ c, r: recul, l, p: PROF, sorte });
     conteneur(sorte, c + l / 2, front + .45, { lieu: sorte });
   });
   const de = q => plan.commerces.find(b => b.sorte === q), quinc = de('quincaillerie'), arm = de('armurerie');
   for (const d of [1.2, 1.9, 2.6]) barrels.push([(quinc.c + d) * T, (front + .5) * T]);   // bouteilles de propane
-  plan.panneau = { boutique: unDe(['quincaillerie', 'drugstore', 'diner']), texte: unDe(PUBLICITES) };
   // l'arrière-cour : bennes et caisses
   for (let i = 0; i < 4; i++) {
     const b = plan.commerces[i], c = b.c + 1 + alea(0, b.l - 4), r = recul - 1;
-    if (r < HAUT - 1 || lire(c, r) !== ROUTE || lire(c + 1, r) !== ROUTE) continue;
+    if (B.liste.some(m => m.portes.some(p => p[2] === 'N' && Math.abs(p[0] - c - .5) < 2)) || r < HAUT - 1 || lire(c, r) !== ROUTE || lire(c + 1, r) !== ROUTE) continue;
     if (r - 1 < 5 && i % 2) continue;                // allée étroite : laisser passer
     poser(c, r, MOBILIER); poser(c + 1, r, MOBILIER); plan.bennes.push([c, r]); conteneur('benne', c + 1, r - .3);
   }
@@ -146,7 +150,7 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
   barrels.push([(gx + 1.6) * T, 58.5 * T], [(gx + 2.3) * T, 58.5 * T]);
 
   // ---------- le parking ----------
-  const garer = (cx, cy, h, sens) => { const n = voiture(cx, cy, h, sens); if (n < 0) return; const a = rng() < PART_ALARMES, k = conteneurs[conteneurs.length - 1]; k.alarme = 0; if (a) cars[n].antivol = k.antivol = true; };
+  const garer = (cx, cy, h, sens) => { const n = voiture(cx, cy, h, sens); if (n < 0) return; const a = rng() < PART_ALARMES, k = conteneurs[cars[n].coffre]; if (k) k.alarme = 0; if (a) { cars[n].antivol = true; if (k) k.antivol = true; } };
   const ligne = (x, y, vertical, l) => marques.push({ x, y, ux: vertical ? 0 : 1, uy: vertical ? 1 : 0, l, w: .05, raies: false });
   const ilot = (c, r) => {
     remplir(c, r, 2, 4, HERBE);
@@ -188,7 +192,7 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
   if (rng() < .8) unDe(conteneurs.filter(o => o.sorte === 'voiture' || o.sorte === 'rayon')).butin.push({ k: 'montre', n: 1 });
 
   // ---------- peuplement ----------
-  const coureurs = .1 + .04 * quartier;
+  const espece = createEspeces(rng, 'stripmall', quartier); habiter(rng, B.liste, zombies, espece, depart);
   // un groupe de n zombies dans la boîte (cases, bornes exclues), jamais à moins de 16 cases du départ
   function bande([c0, r0, c1, r1], n, coureur = false) {
     for (let t = 0; t < 40; t++) {
@@ -197,7 +201,7 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
       for (let i = 0; i < n; i++) {
         const a = c + (i ? (rng() - .5) * 2.4 : 0), b = r + (i ? (rng() - .5) * 2.4 : 0), k = lire(Math.floor(a), Math.floor(b));
         if (![ROUTE, HERBE, TROTTOIR, CARRELAGE].includes(k)) continue;
-        zombies.push({ x: a * T, y: b * T, type: (coureur && !mis) || rng() < coureurs ? 'runner' : 'zombie', ang: rng() * Math.PI * 2 }); mis++;
+        zombies.push({ x: a * T, y: b * T, type: coureur && !mis ? 'runner' : espece(), ang: rng() * Math.PI * 2 }); mis++;
       }
       if (mis) return;
     }
@@ -217,7 +221,7 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
     id: 'stripmall', name: 'Strip mall', nom: 'LE STRIP MALL', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 75, avantNuit: AVANT_NUIT_MALL,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps: L.lamps, cars, carAt: L.carAt, labels: L.labels,
     streetSegs: [], centerLines: [route.map(p => p.slice())], roads: [{ cls: 3, pts: route, demi: 2, demiT: 3, nom: nomRue }], marques, dalles: true,
-    blocs: [], zombies, conteneurs, objectif: { x: groupe.x, y: groupe.y }, essence: { x: essence.x, y: essence.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage,
+    blocs: [], zombies, conteneurs, interieurs: B.liste, objectif: { x: groupe.x, y: groupe.y }, essence: { x: essence.x, y: essence.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage,
     magasin: [x0, y0, x1, y1], rideau: rideau.map(([c, r]) => L.idx(c, r)), plan,
   };
   return retourne ? retourner(map) : map;

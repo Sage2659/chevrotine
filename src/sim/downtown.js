@@ -12,6 +12,8 @@
 //               bref (bouton du téléphone) ; 'glaciere' : l'objectif
 //   zombies     dort : dormeur, effondré contre un mur (dormeurs.js)
 import { T, BATI, ROUTE, PAVE, HERBE, MUR, TROTTOIR, RAYON, CARRELAGE, MOBILIER, SAC, GRILLAGE, CLOISON, VIDE, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
+import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
+import { createEspeces } from './especes.js';
 
 export const COLS = 96, ROWS_VILLE = 75, ROWS = 170, AVANT_NUIT_DOWNTOWN = 540;   // 9 min
 const HOP_L = 40, HOP_P = 20, HOP_R = 3;             // l'hôpital : 80 × 40 m, murs compris
@@ -185,6 +187,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
 
   // ---------- les blocs : brique, brownstones, commerces ; ruelles derrière ----------
   const colDep = miroir ? 0 : 2, commerces = melanger(Object.keys(ENSEIGNES_VILLE)), square = unDe([[1, 0], [1, 1], [colDep, 0]]);
+  const B = createBatisseur(L, rng, quartier);
   function bloc(ci, k) {
     const [bx, bl] = COLONNES[ci], y = BLOCS[k], r = y + COUR, fin = bx + bl;
     if (square[0] === ci && square[1] === k) {       // un square : des arbres, des bancs, un mémorial
@@ -202,6 +205,11 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
       }
       const reste = fin - c, commerce = n === place && commerces.length && reste >= 9 ? commerces.pop() : null;
       const l = commerce ? 9 : reste < 9 ? 5 : unDe([5, 5, 8, 9]), brown = l === 5, m = unDe(brown ? BROWNSTONES : BRIQUES);
+      if (commerce || (brown && rng() < .35)) {      // on y entre, et l'on ressort par la ruelle
+        const e = commerce && ENSEIGNES_VILLE[commerce];
+        B.batir({ type: commerce ? 'boutique' : 'bourgeois', c0: c, r0: r, w: l, h: PROF, face: 'S', genres: commerce ? COMMERCE_PIECES[commerce] : [unDe(['salon', 'refuge', 'chambre', 'cuisine'])], enseigne: e ? [e.nom, e.bandeau] : null, couleur: m, vitres: 'NS' }).lieu = commerce || null;
+        c += l; n++; if (fin - c >= 7 && rng() < .55) { remplir(c, r, 2, PROF, PAVE); c += 2; } continue;
+      }
       const b = buildings[batiment(c, r, l, PROF, brown ? 9 : 10 + alea(0, 2), 6) - 1];
       Object.assign(b, { mur: m, toit: '#57534e', face: 'S', vitrine: !!commerce }); plan.immeubles.push({ c, r, l, p: PROF, h: b.h, sorte: commerce, mur: m });
       if (commerce) conteneur(commerce, c + l / 2, r + PROF + .45, { lieu: commerce, ...(commerce === 'banque' ? { alarme: .6 } : {}) });
@@ -243,7 +251,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   if (rng() < .8) unDe(conteneurs.filter(o => o.sorte === 'voiture' || o.sorte === 'bureau')).butin.push({ k: 'montre', n: 1 });
 
   // ---------- peuplement ----------
-  const coureurs = .1 + .04 * quartier, pieds = conteneurs.filter(c => c.sorte === 'escalier').map(c => [c.pied[0] / T, c.pied[1] / T]);
+  const coureurs = .1 + .04 * quartier, espece = createEspeces(rng, 'downtown', quartier), pieds = conteneurs.filter(c => c.sorte === 'escalier').map(c => [c.pied[0] / T, c.pied[1] / T]);
   const loinDesPassages = (c, r, d) => pieds.every(([a, b]) => Math.hypot(a - c, b - r) > d);
   // un groupe de n zombies debout dans la boîte (cases, bornes exclues), jamais à moins de 16 cases du départ
   function bande([c0, r0, c1, r1], n, plus = {}) {
@@ -252,7 +260,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
       if (Math.hypot(c * T - depart[0], r * T - depart[1]) < 16 * T || !loinDesPassages(c, r, 5)) continue;
       for (let i = 0; i < n; i++) {
         const a = c + (i ? (rng() - .5) * 2.4 : 0), b = r + (i ? (rng() - .5) * 2.4 : 0); if (!SOLS.includes(lire(Math.floor(a), Math.floor(b)))) continue;
-        zombies.push({ x: a * T, y: b * T, type: rng() < coureurs ? 'runner' : 'zombie', ang: rng() * Math.PI * 2, ...plus }); mis++;
+        zombies.push({ x: a * T, y: b * T, type: espece(), ang: rng() * Math.PI * 2, ...plus }); mis++;
       }
       if (mis) return;
     }
@@ -273,6 +281,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   for (let i = 0; i < 7 + quartier; i++) bande([5, RUES[0], cols - 5, ROWS_VILLE - 4], taille());
   for (let i = 0; i < 3; i++) bande([pv, PARVIS + 1, pv + 44, PARVIS + 9], 2 + alea(0, 1));
   for (let i = 0; i < 2; i++) bande([5, RUES[0], cols - 5, RUES[2] - 8], 1, { type: 'spitter' });
+  habiter(rng, B.liste, zombies, espece, depart);
   bande(dansH, 2); bande(dansH, 1); dormeurs(dansH, 6);
   bande(dans3, 1); bande(dans3, 2); dormeurs([dans3[0], ey + 8, dans3[2], ey + 11], 4); dormeurs(dans3, 5);
   dormeurs([mx + 1, my + 1, mx + ml - 1, my + mp - 1], 5);
@@ -287,7 +296,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   const map = {
     id: 'downtown', name: 'Downtown', nom: 'DOWNTOWN', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 80, avantNuit: AVANT_NUIT_DOWNTOWN,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps, cars: L.cars, carAt: L.carAt, labels: L.labels,
-    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, zones, sansCourant: true,
+    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste, zones, sansCourant: true,
     objectif: { x: glaciere.x, y: glaciere.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, magasin: [hx, hy, hx + HOP_L, hy + HOP_P], hautMagasin: 380, plan,
   };
   return retourne ? retourner(map) : map;

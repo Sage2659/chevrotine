@@ -21,7 +21,8 @@ import { avancerExecution } from './executions.js';
 import { arrete, memeNiveau } from './couvert.js';
 import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 import { dormir } from './dormeurs.js';
-import { porter } from './porter.js';
+import { EMPLACEMENTS, portee } from './inventaire.js';
+import { avancerPied, coupDePied, porter } from './porter.js';
 import { defoncer, pointAssaut } from './siege.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
@@ -535,13 +536,15 @@ function updatePlayer(state, input, dt) {
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
   if (p.porte) { tickWeapons(state, dt); porter(state, state.rogue.passage || state.rogue.boutique ? {} : input, dt); actionsRogue(state, input, dt); return; }   // downtown : les deux mains prises
-  if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
+  if (input.weaponIndex >= 100 && input.weaponIndex < 104) { const id = portee(state, Object.keys(EMPLACEMENTS)[input.weaponIndex - 100]); if (id) selectWeapon(state, id); }   // roguelite : par emplacement
+  else if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
   if (input.weaponStep) cycleWeapon(state, input.weaponStep);
   if (input.reload && !(state.rogue && input.interagir && state.rogue.proche)) recharger(state);   // roguelite : X fouille s'il y a de quoi
   reglerLaser(state, input.laser);
   tickWeapons(state, dt);
   const range = state.rogue && (state.rogue.abri || state.rogue.passage);   // à l'abri, on ne tire pas
-  if (input.fire && !range && !(p.execT > 0)) fire(state, !!input.vertical);
+  if (input.pied && !range && !(p.execT > 0)) coupDePied(state);
+  if (!avancerPied(state, dt) && input.fire && !range && !(p.execT > 0)) fire(state, !!input.vertical);
   if (input.grenade && !range) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
   if (state.rogue) actionsRogue(state, input, dt);
 }
@@ -693,6 +696,7 @@ function zombieEnVille(state, e, p, d, dt) {
   return false;
 }
 
+export const MARCHE_S = .12;
 function updateEnemies(state, dt) {
   const { map } = state;
   for (const e of state.enemies.slice()) {   // copie : une mort par le feu retire l'ennemi de la liste
@@ -758,9 +762,11 @@ function updateEnemies(state, dt) {
       hurtPlayer(state, ETYPES[e.type].dmg * (manchot ? .7 : 1) * (e.crawl ? .6 : 1));
       e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35;
     }
-    const moved = Math.hypot(e.x - px, e.y - py) / dt;
+    // marche ou arrêt : il faut MARCHE_S d'affilée pour changer (une poussée d'un voisin ne fait pas un pas)
+    const bouge = Math.hypot(e.x - px, e.y - py) / dt >= 5;
+    if (bouge === !!e.marche) e.marcheT = 0; else if ((e.marcheT = (e.marcheT || 0) + dt) >= MARCHE_S) { e.marche = bouge; e.marcheT = 0; }
     // recul : l'ennemi glisse en arrière dans sa pose de marche (plus de geste « touché »)
-    e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.atkAnim > 0 && !(e.stagger > 0) ? 'attack' : moved < 5 ? 'idle' : e.type === 'runner' ? 'run' : 'walk';
+    e.anim = e.crawl ? (e.atkAnim > 0 ? 'attack' : 'crawl') : e.atkAnim > 0 && !(e.stagger > 0) ? 'attack' : !e.marche ? 'idle' : e.type === 'runner' ? 'run' : 'walk';
   }
   // séparation ennemis / ennemis et ennemis / joueur
   const list = state.enemies;
@@ -824,6 +830,7 @@ function finirLesTirs(state, dt) {
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
+  if (state.rogue && state.rogue.ouverture && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), tout attend
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)

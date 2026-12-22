@@ -17,7 +17,7 @@ export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de cour
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
-const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER', glaciere: 'PRENDRE' };
+const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER', glaciere: 'PRENDRE', arme: 'PRENDRE', casierArmes: 'OUVRIR', caisseArmes: 'OUVRIR', voiture: 'COFFRE' };
 const INTERAGIR = 16;                              // bouton propre au tactile (input.js) : fouiller sans recharger
 
 export function estTactile(params, media = q => !!globalThis.matchMedia && matchMedia(q).matches) {
@@ -61,15 +61,16 @@ const CSS = `
   .t-pause { right: 8px; top: 8px; width: 44px; height: 44px; font-size: 15px !important; border-radius: 10px !important; border-color: transparent !important; }
   .t-recharge, .t-laser { right: 14px; width: 54px; height: 54px; } .t-recharge { bottom: 186px; font-size: 24px !important; } .t-laser { bottom: 316px; }
   .t-grenade { right: 11px; bottom: 246px; width: 60px; height: 60px; line-height: 1.15 !important; } .t-grenade b { display: block; font-size: 17px; }
+  .t-pied { right: 80px; bottom: 264px; width: 50px; height: 50px; }
   .t-grenade.vide { opacity: .4; }
   #tactile .t-laser.allume { color: #ff8d84; border-color: #ff4a3d; }
   #tactile .t-r { display: none; } #tactile.rogue .t-r:not([hidden]) { display: block; }
   .t-r { width: 52px; height: 52px; font-size: 9px !important; line-height: 1.15 !important; } .t-r b { display: block; font-size: 16px; }
-  .t-baisser { left: 12px; bottom: 186px; } .t-soin { left: 70px; bottom: 186px; } .t-lampe { left: 12px; bottom: 244px; } .t-carte { left: 70px; bottom: 244px; }
+  .t-baisser { left: 12px; bottom: 186px; } .t-soin { left: 70px; bottom: 186px; } .t-lampe { left: 12px; bottom: 244px; } .t-carte { left: 70px; bottom: 244px; } .t-sac { left: 128px; bottom: 244px; }
   .t-r.vide { opacity: .4; } #tactile .t-r.allume { color: #ffd24a; border-color: #ffd24a; background: rgba(120,88,16,.75); }
   .t-agir { right: 80px; bottom: 186px; width: 70px; height: 70px; font-size: 10px !important; background: rgba(190,138,20,.85) !important; border-color: #ffd24a !important; } .t-agir.vide { background: rgba(12,13,16,.7) !important; }
   body.tactile .hud-soins { display: none; }   /* le nombre est sur le bouton SOIN */
-  @media (max-height: 480px) { .t-lampe { left: 128px; bottom: 186px; } .t-carte { left: 186px; bottom: 186px; } }
+  @media (max-height: 480px) { .t-lampe { left: 128px; bottom: 186px; } .t-carte { left: 186px; bottom: 186px; } .t-sac { left: 244px; bottom: 186px; } }
   body.tactile .hud-sante { left: max(44px, env(safe-area-inset-left)); top: 12px; width: 150px; } body.tactile .hud-ligne { font-size: 13px; gap: 6px; }
   body.tactile .hud-rue { font-size: 11px; margin-top: 4px; }
   body.tactile .hud-vague { top: 8px; } body.tactile .hud-vague .hud-titre, body.tactile .hud-score .hud-titre { font-size: 26px; line-height: 26px; } body.tactile .hud-vague span { font-size: 11px; }
@@ -98,11 +99,11 @@ export function createTactile(racine, opts = {}) {
   const stick = (axe, classe) => { const n = noeud('div', 't-stick ' + classe); n.append(document.createElement('i')); return { n, bouton: n.firstChild, axe, doigt: null, x0: 0, y0: 0, dx: 0, dy: 0 }; };
   const gauche = stick(0, 'marche'), droite = stick(2, 'tir');
   const pause = noeud('button', 't-pause', '❚❚'), recharge = noeud('button', 't-recharge', '↻'), laser = noeud('button', 't-laser', 'LASER');
-  const grenade = noeud('button', 't-grenade', 'GREN.'), nbGrenades = document.createElement('b'); grenade.append(nbGrenades);
+  const grenade = noeud('button', 't-grenade', 'GREN.'), nbGrenades = document.createElement('b'), pied = noeud('button', 't-pied', 'PIED'); grenade.append(nbGrenades);
   // mode roguelite (masqués ailleurs) : [élément, bouton de manette, nom]
   const agir = noeud('button', 't-r t-agir'), baisser = noeud('button', 't-r t-baisser', 'SE BAISSER'), soin = noeud('button', 't-r t-soin', 'SOIN'), nbSoins = document.createElement('b'); soin.append(nbSoins);
-  const lampe = noeud('button', 't-r t-lampe', 'LAMPE'), carte = noeud('button', 't-r t-carte', 'CARTE'); agir.hidden = true;
-  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser'], [grenade, 'Lancer une grenade'], [agir, 'Agir'], [baisser, 'Se baisser'], [soin, 'Se soigner'], [lampe, 'Lampe'], [carte, 'Carte']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
+  const lampe = noeud('button', 't-r t-lampe', 'LAMPE'), carte = noeud('button', 't-r t-carte', 'CARTE'), sac = noeud('button', 't-r t-sac', 'SAC'); agir.hidden = true;
+  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser'], [grenade, 'Lancer une grenade'], [pied, 'Coup de pied'], [agir, 'Agir'], [baisser, 'Se baisser'], [soin, 'Se soigner'], [lampe, 'Lampe'], [carte, 'Carte'], [sac, 'Sac à dos']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
 
   function placer(s) {
     s.n.style.left = s.doigt === null ? (s === gauche ? '78px' : 'calc(100% - 78px)') : `${s.x0}px`; s.n.style.top = s.doigt === null ? 'calc(100% - 122px)' : `${s.y0}px`;
@@ -139,7 +140,7 @@ export function createTactile(racine, opts = {}) {
   // boutons : un appui dure jusqu'à la lecture suivante, même si le doigt est déjà levé
   const demandes = new Set();
   pause.addEventListener('pointerdown', () => surPause());
-  const BOUTONS = [[recharge, 2], [laser, 11], [grenade, 4], [agir, INTERAGIR], [baisser, 10], [soin, 13], [lampe, 12], [carte, 8]];
+  const BOUTONS = [[recharge, 2], [laser, 11], [grenade, 4], [pied, 1], [agir, INTERAGIR], [baisser, 10], [soin, 13], [lampe, 12], [carte, 8], [sac, 14]];
   for (const [n, i] of BOUTONS) n.addEventListener('pointerdown', () => demandes.add(i));
   document.addEventListener('pointerdown', e => {
     const c = !racine.hidden && e.target.closest && e.target.closest('.hud-case.vue'); if (!c || c.classList.contains('prochaine')) return;

@@ -73,3 +73,7 @@ Sons tir�s de la banque fournie par le joueur (dossier `Sons`, hors projet), ven
 - **Rubik** (`polices/Rubik.ttf`, copie de `Rubik[wght].ttf`, version 2.300, graisses 300 à 900) : textes du HUD et des bannières.
   © 2015 The Rubik Project Authors (Hubert & Fischer), https://github.com/googlefonts/rubik — SIL Open Font License 1.1
   (https://openfontlicense.org). Source : https://github.com/google/fonts/tree/main/ofl/rubik, copiée le 2026-12-21.
+
+## Écran de butin
+
+- `butin/casier_ferme.png`, `casier_ouvert.png`, `caisse_ferme.png`, `caisse_ouvert.png`, `cadenas.png` : images générées avec OpenAI (gpt-image) pour ce jeu, fond détouré.

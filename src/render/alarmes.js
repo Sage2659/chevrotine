@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MODELES, poseVoitures } from './cityProps.js';
 import { VOXEL_U } from './voxel.js';
+import { talent } from '../sim/base.js';
 
 const SONNENT = 8, ONDES = 2, ONDE_MAX = 330;        // alarmes montrées à la fois, ondes par alarme, rayon d'une onde [unités]
 const VERS_CAMERA = new THREE.Matrix4().lookAt(new THREE.Vector3(1, Math.SQRT2 * Math.tan(Math.PI / 6), 1), new THREE.Vector3(), new THREE.Vector3(0, 1, 0));   // elle ne tourne jamais
@@ -32,7 +33,7 @@ export function createAlarmes(scene) {
       t += dt; halos.count = ondes.count = 0;
       const r = state.rogue; if (r && poses.length) {
         const p = state.player;
-        for (const v of voyants) {
+        if (talent(state, 'flair')) for (const v of voyants) {
           v.x = poses[v.n].x; v.z = poses[v.n].y;      // port : elle a pu être poussée
           if (r.sonnees.has(v.n) || state.cars[v.n].wreck || Math.abs(v.x - p.x) + Math.abs(v.z - p.y) > 1900 || (t + v.n * .37) % 1.3 > .55) continue;
           poser(halos, v.x, v.y, v.z, 13, '#ff2a1a', 1); poser(halos, v.x, v.y, v.z, 4, '#ffb0a0', 1);

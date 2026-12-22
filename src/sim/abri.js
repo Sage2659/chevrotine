@@ -104,7 +104,7 @@ export function reparer(state, id) {
   const r = aReparer(state).find(x => x.id === id); if (!r) return false;
   const { coups, prix } = devis(state, r), a = state.arsenal[id]; if (!coups) return false;
   state.player.dollars -= prix; a.usure = r.usure + coups;
-  if (r.cassee) { a.cassee = a.horsJeu = false; a.unlocked = true; a.ammo = Infinity; a.mag = 0; }
+  if (r.cassee) { a.cassee = a.horsJeu = false; a.unlocked = true; a.ammo = Infinity; a.mag = 0; }   // sa place est restée libre : une autre l'aurait effacée (inventaire.js)
   return true;
 }
 

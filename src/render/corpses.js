@@ -10,7 +10,7 @@
 // ici. La géométrie figée appartient au cadavre seul : libérée quand il disparaît ou se réveille.
 // Changer de pack ne touche pas les cadavres.
 import * as THREE from 'three';
-import { poseFromPoints } from './ragdollPose.js';
+import { poseFromPoints, reprendrePose } from './ragdollPose.js';
 import { RD_PAS } from '../sim/ragdoll.js';
 
 export const MAX_CORPS_VUS = 100;
@@ -187,6 +187,7 @@ export function createCorpses(scene) {
       const old = byState.get(corpseState);
       if (old) remove(entries.indexOf(old));
       if (character.object3D.parent !== scene) scene.add(character.object3D);
+      if (fondu > 0) reprendrePose(character);
       const en = { state: corpseState, character, mesh: null, t: 0, fondu, pret: false, version: corpseState.version, stamp };
       entries.push(en);
       byState.set(corpseState, en);

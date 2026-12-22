@@ -1,4 +1,5 @@
 // Trous de visibilité : ce qui passe devant le joueur, ou devant un ennemi proche et caché, s'efface en trame.
+//   materiau.userData.grain (avant percer) : nuance par cube, pour les boîtes unies de decor.js
 //   percer(materiau) → le même matériau, qui s'efface (à appeler avant le premier rendu ; accepte InstancedMesh ; se combine
 //                      avec un onBeforeCompile déjà posé ; sans effet la deuxième fois). Les ombres portées restent entières.
 //   placerTrou(x, y, z0, zoom)  position du joueur [unités], hauteur sous ses pieds, zoom de la caméra. Une fois par image.
@@ -63,7 +64,7 @@ const perces = new WeakSet();
 export function percer(materiau) {
   if (perces.has(materiau)) return materiau;
   perces.add(materiau);
-  const avant = materiau.onBeforeCompile, cle = materiau.customProgramCacheKey.call(materiau);
+  const grain = !!materiau.userData.grain, avant = materiau.onBeforeCompile, cle = materiau.customProgramCacheKey.call(materiau);
   materiau.onBeforeCompile = (shader, renderer) => {
     avant.call(materiau, shader, renderer);
     shader.uniforms.uTrous = uTrous; shader.uniforms.uNbTrous = uNbTrous;
@@ -88,7 +89,11 @@ export function percer(materiau) {
         }
         if (r < 1. && smoothstep(.6, 1., r) <= trame(gl_FragCoord.xy) + .01) discard;
       }`);
+    // grain : une nuance par cube de 2 voxels, dans la matière, comme les objets en cubes ; de grandes taches sales par-dessus
+    if (grain) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vTrou - vec3(.7, .6, .7), e = floor(q / 3.6), f = floor(q / vec3(14.4, 28.8, 14.4)); e = fract(e * vec3(.1031, .1030, .0973)); e += dot(e, e.yzx + 33.33); f = fract(f * vec3(.1031, .1030, .0973)); f += dot(f, f.yzx + 33.33);
+        diffuseColor.rgb *= (.89 + .2 * fract((e.x + e.y) * e.z)) * (.9 + .14 * fract((f.x + f.y) * f.z)); }`);
   };
-  materiau.customProgramCacheKey = () => cle + '|trou';
+  materiau.customProgramCacheKey = () => cle + '|trou' + (grain ? '|grain' : '');
   return materiau;
 }

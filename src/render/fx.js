@@ -593,6 +593,18 @@ export function createFx(scene, opts = {}) {
     if (alea() < dt * 3) parts.emettre('fumee', f.x, 44, f.y, entre(-6, 6), entre(28, 45), entre(-6, 6), entre(1, 1.6), entre(2, 4), SUIE);
   }
 
+  // Feux du décor (sim/chaos.js) : braseros, citerne, épaves qui fument encore. Rien hors de l'écran, sauf les hautes fumées.
+  function feuxDuDecor(state, dt) {
+    const p = state.player;
+    for (const f of state.map.feux) {
+      const dx = f.x - p.x, dy = f.y - p.y; if (Math.abs(dx - dy) * Math.SQRT1_2 > state.vueL / 2 + 100 || Math.abs(dx + dy) * Math.SQRT1_2 / 2 > state.vueH / 2 + 220) continue;
+      const large = f.f > 1 ? 34 : f.f > .6 ? 15 : 7;
+      for (let n = Math.floor(f.f * 46 * dt + alea()); n > 0; n--) parts.emettre('feu', f.x + entre(-large, large), entre(f.h - 4, f.h + 6), f.y + entre(-large, large) * .6, entre(-6, 6), entre(35, 80), entre(-6, 6), entre(.35, .7), entre(4, 9) * (f.f > 1 ? 1.4 : 1), null);
+      if (f.f && alea() < dt * 3) parts.emettre('feu', f.x, f.h + 10, f.y, entre(-18, 18), entre(70, 130), entre(-18, 18), entre(.7, 1.2), 2, null);
+      if (alea() < dt * (f.f > 1 ? 9 : f.f > .6 || !f.f ? 4 : 1.6)) parts.emettre('fumee', f.x + entre(-6, 6), f.h + 22, f.y, entre(4, 16), entre(46, 78), entre(-4, 8), entre(2, 3.2), entre(6, 11) * (f.f > 1 ? 1.7 : 1), SUIE);
+    }
+  }
+
   // Débits d'après ancien:737-745, plus fournis : les cubes sont plus petits que les anciens ronds. Rien hors de l'écran.
   function brulerVoitures(state, dt) {
     const l = state.cars, p = state.player, poses = poseVoitures(state.map);
@@ -723,6 +735,7 @@ export function createFx(scene, opts = {}) {
         if (es && dt > 0) for (let i = 0; i < es.length; i++) if (es[i].burn > 0) brulerEnnemi(es[i], dt);
         if (state.cars && dt > 0) brulerVoitures(state, dt);
         if (state.rogue && state.rogue.abri && dt > 0) feuDeCamp(state.map.feu, dt);
+        if (state.map && state.map.feux && dt > 0) feuxDuDecor(state, dt);
       }
       trainees.count = n;
       if (n) { trainees.instanceMatrix.needsUpdate = true; trainees.instanceColor.needsUpdate = true; }

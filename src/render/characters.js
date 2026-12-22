@@ -67,6 +67,7 @@ function moitie(lr, clip, haute) {
   return m.clips.get(cle);
 }
 
+const PAS_FURTIF = 62, FRONT = [0, 5.4, 1];           // unités : longueur d'un cycle de marche accroupie ; la frontale, depuis l'os de la tête
 export function createCharacter(loadedPack, role, outfit) {
   const lr = loadedPack.roles[role];
   if (!lr) throw new Error(`Rôle inconnu : ${role}`);
@@ -116,6 +117,17 @@ export function createCharacter(loadedPack, role, outfit) {
   }
   // Genoux pliés (setPlie) : les cuisses avancent, les mollets reviennent, les pieds restent à plat sous lui.
   let plieVoulu = 0, plie = 0, longJambe = 0;
+  // Accroupi (setAccroupi) : un pied devant l'autre, le buste penché ; en marchant, de longs pas souples. w : poids, p : phase du pas, v : il avance.
+  const furtif = { oui: false, w: 0, p: 0, v: 0 };
+  // La frontale suit la tête, d'aplomb avec elle : la tête regarde toujours devant (aimPose.js), sa hauteur est celle de l'os.
+  let frontale = null, verre = null;
+  const _fp = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fs = new THREE.Vector3();
+  function poserFrontale() {
+    const tete = osDe('Head'); tete.updateWorldMatrix(true, false); tete.matrixWorld.decompose(_fp, _fq, _fs); object3D.getWorldQuaternion(_qp);
+    if (geste.vrille) _qp.premultiply(_qd.setFromAxisAngle(_ax.set(0, 1, 0), geste.vrille));
+    frontale.quaternion.copy(_fq.invert().multiply(_qp)); frontale.scale.setScalar(1 / _fs.x);
+    frontale.position.set(...FRONT).applyQuaternion(_qp).add(_fp); tete.worldToLocal(frontale.position);
+  }
   function appliquerPlie() {
     object3D.updateMatrixWorld(true); object3D.getWorldQuaternion(_qPerso);
     if (!longJambe) {
@@ -123,7 +135,12 @@ export function createCharacter(loadedPack, role, outfit) {
       longJambe = h.getWorldPosition(_ep).distanceTo(g.getWorldPosition(_co)) + _co.distanceTo(p.getWorldPosition(_ma));
     }
     const a = Math.acos(Math.max(.2, 1 - plie / longJambe));
-    for (const c of ['l', 'r']) { tournerOs('thigh_' + c, AX, -a); tournerOs('calf_' + c, AX, 2 * a); tournerOs('foot_' + c, AX, -a); }
+    for (const [c, s] of [['l', 1], ['r', -1]]) {
+      const u = furtif.p * Math.PI * 2, leve = Math.max(0, Math.cos(u) * s) * furtif.v * furtif.w, t = a + furtif.w * (Math.sin(u) * s * .46 * furtif.v + s * .3 * (1 - .65 * furtif.v)) + leve * .35;   // t : cuisse vers l'avant ; b : mollet vers l'arrière
+      const b = Math.acos(Math.max(-.2, Math.min(1, 2 * Math.cos(a) - Math.cos(t) - leve * .3)));
+      tournerOs('thigh_' + c, AX, -t); tournerOs('calf_' + c, AX, t + b); tournerOs('foot_' + c, AX, -b + leve * .5 + (s < 0 ? .35 * furtif.w * (1 - furtif.v) : 0));
+    }
+
   }
   // Coup de pied (setPied) : le genou droit monte, la jambe se détend devant lui, revient. pied : avancement de 0 à 1, −1 : aucun.
   let pied = -1;
@@ -179,7 +196,10 @@ export function createCharacter(loadedPack, role, outfit) {
   // Le haut du corps garde sa cadence quelle que soit celle des pas ; à l'arrêt (0), rien à compenser.
   const cadenceHaut = () => speed ? 1 / Math.abs(speed) : 1;
   function lancer(action, precedente, loop, fade) {
+    // un clip en boucle qui s'efface encore (marche → arrêt → marche) repart où il en était : pas de pose qui saute au début du pas
+    const reprise = loop && action.isRunning() && action.getEffectiveWeight() > 0 ? action.time : null;
     action.reset();
+    if (reprise !== null) action.time = reprise;
     action.setEffectiveWeight(1); // reset() ne restaure pas le poids (action déjà fondue à 0)
     action.setEffectiveTimeScale(1);   // reset() non plus ne rétablit pas le sens de lecture
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
@@ -302,6 +322,19 @@ export function createCharacter(loadedPack, role, outfit) {
     // Exécution (execPose.js) : pose imposée au buste, aux bras et à l'arme, avec son poids ; null : aucune.
     setExec(p) { geste.exec = p; },
     // Accroupi, ou un genou plié : le bassin descend de `u` unités de jeu.
+    // Démarche furtive : dist, chemin parcouru à cette image (négatif : à reculons).
+    setAccroupi(oui, dist = 0, dt = 0) { furtif.oui = !!oui; if (dt > 0) furtif.v += ((dist ? 1 : 0) - furtif.v) * Math.min(1, dt * 9); furtif.p = (furtif.p + dist / PAS_FURTIF + 1) % 1; },
+    // Lampe frontale sur la tête : true allumée, false éteinte, null : aucune.
+    setFrontale(etat) {
+      if (etat === null) { if (frontale) frontale.visible = false; return; }
+      if (!frontale) {
+        if (!lr.clips.size || !osDe('Head')) return; frontale = new THREE.Group();
+        const geo = new THREE.BoxGeometry(1, 1, 1), piece = (w, h, d, y, z, m) => { const o = new THREE.Mesh(geo, m); o.scale.set(w, h, d); o.position.set(0, y, z); frontale.add(o); return o; };
+        piece(9.6, 1.5, 10.6, 0, 0, new THREE.MeshLambertMaterial({ color: '#23262b' })); piece(3.6, 3, 2.2, .2, 6, new THREE.MeshLambertMaterial({ color: '#3a3e44' })); verre = piece(2.4, 2, .8, .2, 7.2, new THREE.MeshBasicMaterial({ color: '#40444a' }));
+        osDe('Head').add(frontale);
+      }
+      frontale.visible = true; if (verre.userData.etat !== etat) { verre.userData.etat = etat; verre.material.color.set(etat ? '#fff3cf' : '#40444a'); }
+    },
     setPlie(u) { plieVoulu = u; },
     // Coup de pied : avancement de 0 à 1 ; −1 : aucun.
     setPied(u) { pied = u; },
@@ -387,15 +420,17 @@ export function createCharacter(loadedPack, role, outfit) {
       for (const c in but) post[c] += (but[c] - post[c]) * k;
       body.rotation.x = post.bascule + elan.bascule;
       if (reac) appliquerReaction();
+      furtif.w += ((furtif.oui ? 1 : 0) - furtif.w) * Math.min(1, dt * PLIE_VITESSE); if (furtif.w < .01 && !furtif.oui) furtif.w = 0; geste.courbe = furtif.w;
       plie += (plieVoulu - plie) * Math.min(1, dt * PLIE_VITESSE); if (plie < .05 && !plieVoulu) plie = 0;
       const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
       // pas chassé : il descend jambes écartées, puis rebondit quand le pied qui suit rejoint l'autre (les deux décollent un instant)
       const u = chasse.p * Math.PI * 2, pas = chasse.w > 0 ? chasse.w * (CHASSE_BAISSE * (.5 - .5 * Math.cos(u)) - CHASSE_SAUT * Math.max(0, -Math.sin(u)) ** 2) : 0;
-      body.position.set(base.x, base.y + (post.haut - baisse - pas - plie) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      body.position.set(base.x, base.y + (post.haut - baisse - pas - plie + furtif.w * furtif.v * 1.6 * Math.abs(Math.cos(furtif.p * Math.PI * 2))) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
       if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
       if (plie > 0) appliquerPlie();
       if (chasse.w > 0) appliquerChasse();
       if (pied >= 0) appliquerPied();
+      if (frontale && frontale.visible) poserFrontale();
       if (perso.apresPose) perso.apresPose();
     },
     // Crawl des bras par-dessus le clip (rampants) ; false : bras laissés au clip.

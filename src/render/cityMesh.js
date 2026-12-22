@@ -12,7 +12,8 @@ import * as THREE from 'three';
 import { createLights } from './lights.js';
 import { placerTrou, fermerTrou, suivreCaches } from './occlusion.js';
 import { CASES, TEXELS, createStreetNames, marquer, peindreCases, tampons } from './groundPainter.js';
-import { BORD_CARTE, HAUT_MAX, SOUS, buildingGeometry, createEcriture, masque, materiauBati, relief } from './buildingMesh.js';
+import { BORD_CARTE, HAUT_MAX, SOUS, buildingGeometry, devantHeros, createEcriture, masque, materiauBati, relief } from './buildingMesh.js';
+import { chezQui } from '../sim/interieurs.js';
 import { createCityProps } from './cityProps.js';
 export { buildingGeometry };
 
@@ -139,12 +140,13 @@ export function createCityMesh(scene, map, view) {
     p.mesh = null;
   }
 
+  let trou = 0, large = 1;                                      // ouverture du trou du héros : seulement quand quelque chose le cache
   const api = {
     lumieres,                                        // ambiance du jour et de la nuit (mode roguelite : lights.js, regler)
     update(x, y, z0 = 0, ennemis = AUCUN, dt = 1 / 60, voitures = map.cars) {
       const [w, h] = view.visibleSize(), pt = Math.ceil(Math.hypot(w / 2, h) / 100) * 100;   // ombres jusqu'aux coins de l'écran
       if (pt !== portee) lumieres.setPortee(portee = pt);
-      lumieres.follow(x, y); placerTrou(x, y, z0, view.camera.zoom); suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
+      lumieres.follow(x, y); trou += ((devantHeros(map, x, y, z0) ? 1 : 0) - trou) * (pos ? Math.min(1, dt * 9) : 1); large += ((chezQui(map, x, y) ? 1.9 : 1) - large) * Math.min(1, dt * 6); placerTrou(x, y, z0, trou < .03 ? Infinity : view.camera.zoom / (trou * large));   // dans une maison, il voit toute sa pièce par-dessus celle d'en face suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
       const debut = !pos, saut = debut || Math.hypot(x - pos[0], y - pos[1]) > SAUT;
       pos = [x, y];
       if (saut) avancer(x, y, Infinity, Infinity, debut ? MARGE : 0); else etat.msMax = Math.max(etat.msMax, avancer(x, y, BUDGET_MS, MAX_PAR_IMAGE));

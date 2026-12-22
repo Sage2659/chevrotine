@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { hrand } from '../sim/city.js';
 import { percer } from './occlusion.js';
+import { chezQui } from '../sim/interieurs.js';
 
 export const PAS = 12, SOUS = 4, BORD_CARTE = 65535, HAUT_MAX = 400;
 const TOIT_MAGASIN = 122;                            // unités (stripmall.js, acrotère) ; ou map.hautMagasin (downtown.js)
@@ -75,6 +76,27 @@ export function masque(map, x, y, z) {
     const c = Math.floor((x + d) / PAS), r = Math.floor((y + d) / PAS);
     if (c < 0 || r < 0 || c >= larg || r >= haut) return false;
     if (h[r * larg + c] * Z > z + d * MONTEE || (z + d * MONTEE < toit && sous(x + d, y + d))) return true;
+  }
+  return false;
+}
+
+// Quelque chose passe-t-il devant le héros ? Bâtiments (masque) et ce qui dépasse des cases (arbres, cloisons, rayons, conteneurs…) ; sondé
+// au milieu du corps et sur ses deux flancs. Un mur qu'il longe, à côté de lui à l'écran, ne le cache pas : il reste entier.
+const HAUTS = { 6: 50, 10: 190, 11: 48, 12: 70, 14: 90, 15: 44, 16: 32, 17: 86, 18: 60, 19: 110, 21: 260 };
+const hautMaison = v => (v.type === 'mobilhome' ? 88 : 100) * (v.haut || 1) + (v.type === 'boutique' ? 16 : 50);
+export function devantHeros(map, x, y, z0 = 0) {
+  const T = map.tile, lire = (a, b) => { const c = Math.floor(a / T), r = Math.floor(b / T); return c < 0 || r < 0 || c >= map.cols || r >= map.rows ? 0 : map.grid[r * map.cols + c]; };
+  const chez = chezQui(map, x, y), lui = (a, b) => chez && a > chez.rect[0] * T && a < chez.rect[2] * T && b > chez.rect[1] * T && b < chez.rect[3] * T;   // chez lui, les murs de devant sont déjà coupés (interieurs.js)
+  for (const f of [0, -12, 12]) {
+    const X = x + f, Y = y - f; if (f && HAUTS[lire(X, Y)] || hauteurBati(map, X, Y) > z0 + 1) continue;   // ce flanc est dans le mur
+    for (const z of [10, 40]) {
+      if (masque(map, X, Y, z0 + z)) return true;
+      for (let d = 8; d < 250; d += 12) {
+        const h = z0 + z + d * MONTEE, t = lire(X + d, Y + d); if ((t === 15 ? 74 : HAUTS[t]) > h && (t === 15 || t === 19 || !lui(X + d, Y + d))) return true;
+        const v = map.interieurs && chezQui(map, X + d, Y + d); if (v && v !== chez && hautMaison(v) > h) return true;   // la maison d'à côté, avec son toit
+        if (h > 60 && h < 190 && (lire(X + d + 40, Y + d) === 10 || lire(X + d, Y + d + 40) === 10 || lire(X + d - 40, Y + d) === 10 || lire(X + d, Y + d - 40) === 10)) return true;   // la ramure déborde de sa case
+      }
+    }
   }
   return false;
 }

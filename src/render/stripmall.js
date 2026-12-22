@@ -48,7 +48,7 @@ export function createStripmall(scene) {
     const B = [];
 
     // ---------- boutiques, station, panneau publicitaire ----------
-    for (const b of P.commerces) facade(B, b, COMMERCES[b.sorte], b.sorte === 'diner' || b.sorte === 'laverie' || b.sorte === 'drugstore');
+    for (const b of P.commerces) if (!b.ouvert) facade(B, b, COMMERCES[b.sorte], b.sorte === 'diner' || b.sorte === 'laverie' || b.sorte === 'drugstore');
     facade(B, P.station, STATION, false);
     { const b = P.commerces.find(q => q.sorte === P.panneau.boutique), X = (b.c + b.l / 2) * T, Z = (b.r + b.p) * T - 34;
       for (const x of [-70, 62]) B.push([X + x, HAUT_BOUTIQUE - 8, Z, 8, 40, 8, SOMBRE], [X + x, HAUT_BOUTIQUE - 8, Z - 40, 8, 8, 40, SOMBRE]);

@@ -13,6 +13,7 @@ import { buildTripledeckers } from './sim/tripledeckers.js';
 import { buildDowntown } from './sim/downtown.js';
 import { buildPort } from './sim/port.js';
 import { buildAbri } from './sim/abri.js';
+import { semerChaos } from './sim/chaos.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
 import { eclairerArene } from './render/lights.js';
@@ -29,7 +30,7 @@ function graineVoulue() {
 }
 const GENERATEURS = { suburbs: buildSuburbs, stripmall: buildStripmall, tripledeckers: buildTripledeckers, downtown: buildDowntown, port: buildPort };
 async function lireCarte(id, quartier) {
-  if (GENERATEURS[id]) return GENERATEURS[id](graineVoulue() + quartier - 1, mesureur(), quartier);
+  if (GENERATEURS[id]) { const g = graineVoulue() + quartier - 1; return semerChaos(GENERATEURS[id](g, mesureur(), quartier), g, quartier); }
   if (id === 'abri') return buildAbri();
   if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : buildArena();
   return cartes[id];

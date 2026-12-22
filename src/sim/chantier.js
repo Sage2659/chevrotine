@@ -6,6 +6,10 @@ import { TILE_VILLE } from './city.js';
 
 export const T = TILE_VILLE;
 export const COTES = ['N', 'E', 'S', 'W'], DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+export const PART_COFFRES = .38;
+// [modèle, poids] : l'Amérique roule en pick-up et en gros break.
+const MODELES = [['berline', 26], ['pickup', 20], ['suv', 16], ['citadine', 13], ['fourgon', 9], ['camionnette', 7], ['sportive', 7], ['mini', 2]];
+function tirerModele(rng) { let x = rng() * 100; for (const [m, p] of MODELES) if ((x -= p) < 0) return m; return 'berline'; }
 const VOIT_L = 2.2, VOIT_l = .9, VOIT_PV = 260;      // cases (city.js : 4,4 m × 1,8 m)
 // Types de case (arena.js)
 export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18, CLOISON = 19, VIDE = 20, MARITIME = 21, BARRICADE = 22;
@@ -13,56 +17,62 @@ export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6
 export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', '#1f2a3a', '#7a2f4f', '#c9c3b5', '#e0b13a'];
 export const COULEUR_PICKUP = '#b83a32';
 
-// Conteneurs : nom affiché, durée de la fouille [s], bruit [m], chance d'alarme.
+// Conteneurs : nom affiché, bruit [m], chance d'alarme ; duree [s] : seulement les gestes qui prennent du temps (le butin, lui, est immédiat).
 export const SORTES = {
-  voiture: { nom: 'la voiture', duree: 2.5, bruit: 8, alarme: .12 },
-  maison: { nom: 'la maison', duree: 3, bruit: 2 },
-  caisse: { nom: 'la caisse', duree: 1.2, bruit: 1 },
-  garage: { nom: 'l’établi du garage', duree: 1.5, bruit: 2 },
-  cadavre: { nom: 'le corps', duree: 2, bruit: 0 },
-  voisin: { nom: 'le corps du voisin', duree: 2, bruit: 0 },
-  gunshop: { nom: 'le gun shop', duree: 4, bruit: 4 },
-  drugstore: { nom: 'le drugstore', duree: 4, bruit: 3 },
-  sherif: { nom: 'le poste du shérif', duree: 4, bruit: 3 },
-  epicerie: { nom: 'l’épicerie', duree: 4, bruit: 3 },
+  voiture: { nom: 'le coffre', bruit: 8, alarme: .12 },
+  placard: { nom: 'le placard', bruit: 2 },
+  frigo: { nom: 'le réfrigérateur', bruit: 2 },
+  armoireLinge: { nom: 'l’armoire', bruit: 2 },
+  pharmacieMurale: { nom: 'l’armoire à pharmacie', bruit: 1 },
+  casierArmes: { nom: 'le casier d’armes', bruit: 6 },
+  caisseArmes: { nom: 'la caisse cadenassée', bruit: 6 },
+  caisse: { nom: 'la caisse', bruit: 1 },
+  garage: { nom: 'l’établi du garage', bruit: 2 },
+  cadavre: { nom: 'le corps', bruit: 0 },
+  voisin: { nom: 'le corps du voisin', bruit: 0 },
+  gunshop: { nom: 'le gun shop', bruit: 4 },
+  drugstore: { nom: 'le drugstore', bruit: 3 },
+  sherif: { nom: 'le poste du shérif', bruit: 3 },
+  epicerie: { nom: 'l’épicerie', bruit: 3 },
   pickup: { nom: 'le pick-up', duree: 1.5, bruit: 0 },
+  leurre: { nom: 'le klaxon', bruit: 6 },            // appât sonore (chaos.js) : attire tout le quartier, une fois
   // strip mall
-  rayon: { nom: 'le rayon', duree: 2, bruit: 2 },
-  tiroir: { nom: 'la caisse enregistreuse', duree: 1.5, bruit: 4 },
-  palette: { nom: 'la palette', duree: 2.5, bruit: 2 },
-  benne: { nom: 'la benne', duree: 2, bruit: 5 },
-  diner: { nom: 'le diner', duree: 4, bruit: 3 },
-  laverie: { nom: 'le monnayeur de la laverie', duree: 3, bruit: 8 },
-  quincaillerie: { nom: 'la quincaillerie', duree: 4, bruit: 4 },
-  armurerie: { nom: 'le gun shop', duree: 5, bruit: 6 },
-  station: { nom: 'la station-service', duree: 4, bruit: 3 },
+  rayon: { nom: 'le rayon', bruit: 2 },
+  tiroir: { nom: 'la caisse enregistreuse', bruit: 4 },
+  palette: { nom: 'la palette', bruit: 2 },
+  benne: { nom: 'la benne', bruit: 5 },
+  diner: { nom: 'le diner', bruit: 3 },
+  laverie: { nom: 'le monnayeur de la laverie', bruit: 8 },
+  quincaillerie: { nom: 'la quincaillerie', bruit: 4 },
+  armurerie: { nom: 'le gun shop', bruit: 6 },
+  station: { nom: 'la station-service', bruit: 3 },
   generateur: { nom: 'le groupe électrogène', duree: 3, bruit: 6 },
-  jerrican: { nom: 'le jerrican', duree: 1, bruit: 1 },
+  jerrican: { nom: 'le jerrican', bruit: 1 },
   // triple-deckers (echelle : on monte sur un toit ou on en descend, rogue.js ; pillard : son corps, pillards.js)
-  appart: { nom: 'l’appartement', duree: 3, bruit: 2 },
-  superette: { nom: 'la supérette', duree: 4, bruit: 3 },
-  alcool: { nom: 'le marchand d’alcool', duree: 3, bruit: 3 },
-  centre: { nom: 'le centre social', duree: 4, bruit: 2 },
-  police: { nom: 'la voiture de police', duree: 3, bruit: 4 },
-  munitions: { nom: 'la caisse de munitions', duree: 2, bruit: 1 },
-  pillard: { nom: 'le corps du pillard', duree: 1.3, bruit: 0 },
+  appart: { nom: 'l’appartement', bruit: 2 },
+  superette: { nom: 'la supérette', bruit: 3 },
+  alcool: { nom: 'le marchand d’alcool', bruit: 3 },
+  centre: { nom: 'le centre social', bruit: 2 },
+  police: { nom: 'la voiture de police', bruit: 4 },
+  munitions: { nom: 'la caisse de munitions', bruit: 1 },
+  pillard: { nom: 'le corps du pillard', bruit: 0 },
   echelle: { nom: 'l’escalier de secours', duree: .9, bruit: 3 },
   // downtown (escalier : on change de zone, zones.js ; glaciere : on la porte, porter.js)
-  banque: { nom: 'la banque', duree: 5, bruit: 5 },
-  cafe: { nom: 'le café', duree: 3, bruit: 3 },
-  bureau: { nom: 'le bureau', duree: 2, bruit: 1 },
-  pharmacie: { nom: 'la pharmacie', duree: 4, bruit: 3 },
-  armoire: { nom: 'l’armoire à pharmacie', duree: 2, bruit: 2 },
-  chariot: { nom: 'le chariot de soins', duree: 1.5, bruit: 1 },
-  casier: { nom: 'le casier', duree: 1.5, bruit: 3 },
-  distributeur: { nom: 'le distributeur', duree: 2.5, bruit: 7 },
-  glaciere: { nom: 'la glacière', duree: .5, bruit: 0 },
+  banque: { nom: 'la banque', bruit: 5 },
+  cafe: { nom: 'le café', bruit: 3 },
+  bureau: { nom: 'le bureau', bruit: 1 },
+  pharmacie: { nom: 'la pharmacie', bruit: 3 },
+  armoire: { nom: 'l’armoire à pharmacie', bruit: 2 },
+  chariot: { nom: 'le chariot de soins', bruit: 1 },
+  casier: { nom: 'le casier', bruit: 3 },
+  distributeur: { nom: 'le distributeur', bruit: 7 },
+  glaciere: { nom: 'la glacière', bruit: 0 },
   escalier: { nom: 'l’escalier', duree: .7, bruit: 1 },
   // port (propane, barriere : on les porte, porter.js ; ferry, chien : siege.js)
-  maritime: { nom: 'le conteneur', duree: 3, bruit: 9 },
-  entrepot: { nom: 'l’entrepôt', duree: 4, bruit: 5 },
-  propane: { nom: 'la bouteille de propane', duree: .5, bruit: 1 },
-  barriere: { nom: 'la barricade', duree: .6, bruit: 2 },
+  maritime: { nom: 'le conteneur', bruit: 9 },
+  entrepot: { nom: 'l’entrepôt', bruit: 5 },
+  propane: { nom: 'la bouteille de propane', bruit: 1 },
+  barriere: { nom: 'la barricade', bruit: 2 },
   ferry: { nom: 'le ferry', duree: 4, bruit: 0 },
   chien: { nom: 'le chien blessé', duree: 3, bruit: 0 },
 };
@@ -100,19 +110,20 @@ export function chantier(rng, cols, rows, measureText) {
     for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) { poser(c, r, BATI); bid[idx(c, r)] = id; }
     return id;
   }
+  // Un tiers des voitures ont un coffre à ouvrir (cars[n].coffre : rang du conteneur) ; modele : leur carrosserie (render/cityProps.js).
   // Voiture garée : centre (cx, cy) [cases], horizontale ou verticale ; ses deux cases doivent être libres de passage.
-  function voiture(cx, cy, horizontale, sens, couleur = unDe(COULEURS), fouillable = true) {
+  function voiture(cx, cy, horizontale, sens, couleur = unDe(COULEURS), fouillable = rng() < PART_COFFRES, modele = null) {
     const cells = horizontale ? [[Math.floor(cx - .5), Math.floor(cy)], [Math.floor(cx + .5), Math.floor(cy)]] : [[Math.floor(cx), Math.floor(cy - .5)], [Math.floor(cx), Math.floor(cy + .5)]];
     if (cells.some(([c, r]) => ![ROUTE, PAVE, TROTTOIR, HERBE, SOL].includes(lire(c, r)))) return -1;
     const n = cars.length;
     for (const [c, r] of cells) { poser(c, r, VOITURE); carAt[idx(c, r)] = n + 1; }
-    cars.push({ x: cx * T, y: cy * T, ang: (horizontale ? 0 : Math.PI / 2) + (sens < 0 ? Math.PI : 0), L: VOIT_L * T, Wd: VOIT_l * T, color: couleur, hp: VOIT_PV, cells: cells.map(([c, r]) => idx(c, r)) });
-    if (fouillable) conteneur('voiture', cx, cy, { voiture: n });
+    cars.push({ x: cx * T, y: cy * T, ang: (horizontale ? 0 : Math.PI / 2) + (sens < 0 ? Math.PI : 0), L: VOIT_L * T, Wd: VOIT_l * T, color: couleur, hp: VOIT_PV, cells: cells.map(([c, r]) => idx(c, r)), modele: modele || (couleur === COULEUR_PICKUP ? 'pickup' : tirerModele(rng)) });
+    if (fouillable) cars[n].coffre = conteneur('voiture', cx - (horizontale ? sens < 0 ? -.8 : .8 : 0), cy - (horizontale ? 0 : sens < 0 ? -.8 : .8), { voiture: n }).id;
     return n;
   }
   function conteneur(sorte, c, r, plus = {}) {
     const s = SORTES[sorte];
-    const o = { id: conteneurs.length, x: c * T, y: r * T, sorte, nom: s.nom, duree: s.duree, bruit: s.bruit, alarme: s.alarme || 0, butin: butin(sorte), ...plus };
+    const o = { id: conteneurs.length, x: c * T, y: r * T, sorte, nom: s.nom, duree: s.duree || 0, bruit: s.bruit, alarme: s.alarme || 0, butin: butin(sorte), ...plus };
     conteneurs.push(o);
     return o;
   }
@@ -120,13 +131,14 @@ export function chantier(rng, cols, rows, measureText) {
     const b = [], si = p => rng() < p;
     const dollars = (a, z) => b.push({ k: 'dollars', n: alea(a, z) });
     switch (sorte) {
-      case 'voiture': if (si(.45)) b.push({ k: 'cartouches', n: alea(1, 2) }); if (si(.3)) dollars(5, 25); if (si(.25)) b.push({ k: 'pansement', n: 1 }); if (si(.05)) b.push({ k: 'grenade', n: 1 }); break;
-      case 'maison': if (si(.6)) b.push({ k: 'nourriture', n: 1 }); if (si(.35)) b.push({ k: 'pansement', n: 1 }); if (si(.5)) dollars(5, 30); if (si(.12)) b.push({ k: 'bandage', n: 1 }); if (si(.15)) b.push({ k: 'cartouches', n: alea(1, 2) }); break;
+      case 'voiture': if (si(.6)) b.push({ k: 'cartouches', n: alea(1, 2) }); if (si(.45)) dollars(5, 30); if (si(.35)) b.push({ k: 'pansement', n: 1 }); if (si(.25)) b.push({ k: 'nourriture', n: 1 }); if (si(.1)) b.push({ k: 'grenade', n: 1 }); if (si(.12)) b.push({ k: 'arme', id: unDe(['bat', 'pied', 'barre']), n: 1 }); break;
+      case 'placard': if (si(.35)) b.push({ k: 'nourriture', n: 1 }); if (si(.22)) b.push({ k: 'pansement', n: 1 }); if (si(.3)) dollars(3, 18); if (si(.18)) b.push({ k: 'cartouches', n: alea(1, 2) }); break;
+      case 'frigo': if (si(.75)) b.push({ k: 'nourriture', n: alea(1, 2) }); break;
+      case 'armoireLinge': if (si(.35)) dollars(5, 30); if (si(.2)) b.push({ k: 'bandage', n: 1 }); if (si(.12)) b.push({ k: 'balles', n: 6 }); break;
+      case 'pharmacieMurale': b.push({ k: 'pansement', n: 1 }); if (si(.35)) b.push({ k: 'bandage', n: 1 }); if (si(.08)) b.push({ k: 'trousse', n: 1 }); break;
       case 'caisse': if (si(.35)) b.push({ k: 'cartouches', n: alea(1, 3) }); if (si(.3)) b.push({ k: 'pansement', n: 1 }); if (si(.3)) b.push({ k: 'nourriture', n: 1 }); if (si(.3)) dollars(3, 15); break;
-      case 'cadavre': dollars(10, 40); b.push({ k: 'cartouches', n: alea(2, 3) }); if (si(.5)) b.push({ k: 'bandage', n: 1 }); if (si(.3)) b.push({ k: 'arme', id: 'pistol', n: 6 }); break;
-      case 'gunshop': b.push({ k: 'arme', id: 'pistol', n: 18 }, { k: 'cartouches', n: alea(4, 6) }, { k: 'grenade', n: 1 }); break;
+      case 'cadavre': if (si(.7)) dollars(4, 26); if (si(.35)) b.push({ k: 'cartouches', n: alea(1, 3) }); if (si(.25)) b.push({ k: 'balles', n: 6 }); if (si(.25)) b.push({ k: 'bandage', n: 1 }); if (si(.1)) b.push({ k: 'arme', id: 'pistol', n: 6 }); break;
       case 'drugstore': b.push({ k: 'trousse', n: 1 }, { k: 'bandage', n: 2 }, { k: 'pansement', n: 2 }); break;
-      case 'sherif': b.push({ k: 'arme', id: 'pistol', n: 12 }, { k: 'bandage', n: 1 }); dollars(20, 50); break;
       case 'epicerie': b.push({ k: 'nourriture', n: 3 }); dollars(20, 60); break;
       case 'garage': b.push({ k: 'arme', id: unDe(['bat', 'pied', 'barre']), n: 1 }); if (si(.5)) b.push({ k: 'cartouches', n: 1 }); break;
       case 'voisin': b.push({ k: 'cles', n: 1 }); dollars(5, 20); break;
@@ -189,6 +201,12 @@ export function retourner(m) {
   for (const b of m.buildings) { const [[c0, r0], , [c1, r1]] = b.pts; b.pts = [[r0, c0], [r1, c0], [r1, c1], [r0, c1]]; if (b.face) b.face = 'E'; }
   m.barrels.forEach(paire); m.start = [m.start[1], m.start[0]]; if (m.rideau) m.rideau = m.rideau.map(k);
   for (const l of m.centerLines) l.forEach(paire); for (const r of m.roads) r.pts.forEach(paire);
+  const TOUR = { N: 'W', W: 'N', S: 'E', E: 'S' };
+  for (const o of m.conteneurs) if (o.dos) o.dos = TOUR[o.dos];
+  for (const b of m.interieurs || []) {
+    b.rect = boite(b.rect); b.face = TOUR[b.face]; for (const q of [...b.portes, ...b.fenetres]) { [q[0], q[1]] = [q[1], q[0]]; q[2] = TOUR[q[2]]; } b.cloisons.forEach(paire); b.libres.forEach(paire);
+    for (const q of b.pieces) q.rect = boite(q.rect); for (const q of b.meubles) { [q.c, q.r, q.l, q.p] = [q.r, q.c, q.p, q.l]; q.dos = TOUR[q.dos]; }
+  }
   if (m.magasin) m.magasin = boite(m.magasin); for (const k of ['camp', 'ferry', 'assaut']) if (m[k]) m[k] = boite(m[k]); (m.passages || []).forEach(point); for (const p of m.piles || []) p.rect = boite(p.rect); for (const z of m.zones || []) z.rect = boite(z.rect);
   for (const t of m.toits || []) { t.rect = boite(t.rect); t.blocs.forEach(paire); for (const e of t.echelles) { paire(e.pied); paire(e.haut); } }
   return m;

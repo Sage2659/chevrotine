@@ -15,6 +15,7 @@ import { BARRICADE, ROUTE, VOITURE } from './chantier.js';
 import { carAtXY } from './cars.js';
 import { createChien } from './chien.js';
 import { bruit, SOINS, sonner } from './rogue.js';
+import { renfortType } from './especes.js';
 
 export const CHAUFFE_S = 90, RAYON_FERRY = 13;       // s ; cases autour du ferry où il faut rester
 export const VAGUES = [[1, 10], [21, 13], [42, 16], [63, 19]], ENTRE_VAGUES = 22, VAGUE_SUIVANTE = 10;   // [s, zombies] ; ensuite, une petite toutes les ENTRE_VAGUES s
@@ -146,7 +147,7 @@ export function updateSiege(state, dt) {
   if (s.reste > 0 && (s.pasT -= dt) <= 0) {
     s.pasT = PAS_VAGUE * (.6 + state.rng() * .8);
     const pt = state.enemies.length < MAX_VIVANTS && spawnPoint(state); if (!pt) return;
-    const f = Math.min(1, s.t / VAGUES[der][0]), e = creerEnnemi(state, state.rng() < COUREURS[0] + (COUREURS[1] - COUREURS[0]) * f ? 'runner' : 'zombie', pt[0], pt[1]);
+    const f = Math.min(1, s.t / VAGUES[der][0]), e = creerEnnemi(state, state.rng() < (COUREURS[0] + (COUREURS[1] - COUREURS[0]) * f) * .7 ? 'runner' : renfortType(state.rng, 'port', state.rng() < f), pt[0], pt[1]);
     e.etat = 'alerte'; e.horde = true; if (r.nuit) e.speed *= 1.1; s.reste--;
   }
 }

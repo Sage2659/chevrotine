@@ -170,6 +170,15 @@ export function poseFromPoints(ch, pts, { alpha = 1, poids = 1 } = {}) {
 
 // Fin d'un ragdoll de vivant (relevé, chute d'un rampant) : figerPose garde la pose de chaque os ; fondrePose(f, w), après
 // l'animation de l'image, en remet la part w (1 : la pose gardée, 0 : l'animation seule).
+// Le personnage repart de sa pose actuelle : poseFromPoints (poids < 1) fond depuis elle, plus depuis celle de sa première chute.
+// Un zombie renversé, relevé puis tué : sans cela, son cadavre surgissait debout là où il était tombé la première fois.
+export function reprendrePose(ch) {
+  const e = etats.get(ch);
+  if (!e) return;
+  ch.object3D.updateMatrixWorld(true);
+  e.lieu.setFromMatrixPosition(e.os.pelvis.matrixWorld); e.os.pelvis.getWorldQuaternion(e.sens);
+  for (const t of e.tous) t.q.copy(t.o.quaternion);
+}
 export function figerPose(ch) {
   const f = [];
   ch.object3D.traverse(o => { if (o.isBone) f.push({ o, q: o.quaternion.clone(), p: o.position.clone() }); });

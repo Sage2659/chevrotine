@@ -14,6 +14,8 @@
 //   toitDe      par case : id du toit praticable, + 128 sur un climatiseur ; 0 ailleurs (couvert.js)
 //   zombies     les pillards : { type 'pillard', arme, ronde [[x, y], [x, y]] ou null, toit (id, 0 au sol) }
 import { T, SOL, ROUTE, PAVE, HERBE, MUR, TROTTOIR, BOIS, HAIE, MOBILIER, SAC, GRILLAGE, PALISSADE, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
+import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
+import { createEspeces } from './especes.js';
 
 const MARGE = 3, BLOC_L = 26, BANDE = 19, COLONNES = [3, 35, 67], AVENUES = [29, 61], RANGS = 4;
 export const COLS = 96, ROWS = 82, AVANT_NUIT_TRIPLE = 480;   // 8 min
@@ -87,6 +89,16 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   const [cBasket, kBasket] = libres.find(([c]) => c === 1) || libres[0];
   const commerces = melanger(Object.keys(ENSEIGNES)), lieux = libres.filter(([c, k]) => !(c === cBasket && k === kBasket)).slice(0, commerces.length);
 
+  // On entre dans les commerces et dans une partie des maisons, celles dont les porches sont tombés.
+  const B = createBatisseur(L, rng, quartier);
+  function boutique(c, r, w, sorte) {
+    const e = ENSEIGNES[sorte]; remplir(c, r + PROF, w, 2, TROTTOIR);
+    B.batir({ type: 'boutique', c0: c, r0: r, w, h: PROF, face: 'S', genres: COMMERCE_PIECES[sorte], enseigne: [e.nom, e.bandeau], couleur: unDe(BRIQUES) }).lieu = sorte;
+  }
+  function logis(c, r, w) {
+    remplir(c, r + PROF, w, 1, HERBE); const m = B.batir({ type: 'pavillon', c0: c, r0: r, w, h: PROF, face: 'S', genres: rng() < .5 ? ['salon', 'cuisine'] : rng() < .5 ? ['refuge', 'cuisine'] : ['chambre', 'bains'], couleur: unDe(BARDAGES) });
+    remplir(m.portes[0][0], r + PROF, 1, 2, TROTTOIR); plan.pelouses.push([c, r + PROF + 1, w]);
+  }
   // Immeuble de brique : toit plat praticable si l'escalier de secours est posé.
   function immeuble(c, r, w, sorte, monte) {
     const id = batiment(c, r, w, PROF, H_BRIQUE, 6), mur = unDe(BRIQUES);
@@ -122,9 +134,9 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     const bx = COLONNES[ci], r = Y(k) + BATI, fin = bx + BLOC_L; let c = bx, portes = 2, place = sorte ? alea(0, 1) : -1, n = 0;
     const brique = sorte ? 1 : rng() < .45 ? alea(1, 2) : -1;
     while (fin - c >= 5) {
-      if (n === place || n === brique && fin - c >= 8) { const w = sorte ? 10 : 8; if (fin - c < w) break; immeuble(c, r, w, n === place ? sorte : null, n === place ? rng() < .5 : true); c += w + 1; if (n === place) place = -1; n++; continue; }
+      if (n === place || n === brique && fin - c >= 8) { const w = sorte ? 10 : 8; if (fin - c < w) break; if (n === place && sorte) boutique(c, r, w, sorte); else immeuble(c, r, w, n === place ? sorte : null, n === place ? rng() < .5 : true); c += w + 1; if (n === place) place = -1; n++; continue; }
       if (sorte && place >= 0 && fin - c < 5 + 11) { place = n; continue; }
-      maison(c, r, 5, portes-- > 0 || rng() < .3); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
+      if (rng() < .32) logis(c, r, 5); else maison(c, r, 5, portes-- > 0 || rng() < .3); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
     }
     if (fin - c >= 3 && rng() < .8) arbre(fin - 1 - alea(0, 1), r + alea(1, 6));
     for (let i = 0; i < 2; i++) { const a = bx + 1 + i * 12 + alea(0, 9), b = Y(k) + (i ? 1 : 0); if (rng() < .5 && lire(a, b) === PAVE && lire(a + 1, b) === PAVE) { poser(a, b, MOBILIER); poser(a + 1, b, MOBILIER); plan.poubelles.push([a, b, true]); conteneur('benne', a + 1, b + (i ? -.3 : 1.3)); } }
@@ -213,6 +225,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   pillard(cx + 13.5, cy + 9.6, -S, 'pistol'); pillard(cx + 14.5, cy + 6.8, S, 'shotgun');
   pillard(cx + 3, cy + QUAI + .5, 0, 'pistol', ronde(cx + 3, cy + QUAI + .5, cx + 22, cy + QUAI + .5));
   pillard(cx + 4, cy + 1, 0, 'pistol', ronde(cx + 2, cy + 1, cx + 24, cy + 1));
+  habiter(rng, B.liste, zombies, createEspeces(rng, 'tripledeckers', quartier), depart);   // les pillards tiennent les rues, pas les maisons
   const versDep = depGauche ? ouest : 0, xp = xPoste + (depGauche ? 1.6 : -.6);
   pillard(xp, yPoste + RUE + .4, versDep, 'pistol'); pillard(xp, yPoste + QUAI2 + .4, versDep, 'shotgun'); pillard(xp + (depGauche ? 3 : -3), yPoste + RUE + 2, versDep, 'pistol');
   { const [a, b, c, d] = plan.terrain, m = (a + c) / 2, n = (b + d) / 2; pillard(m - 1, n, 0, 'pistol'); pillard(m + 1, n + .5, ouest, 'pistol'); }
@@ -234,7 +247,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   const map = {
     id: 'tripledeckers', name: 'Triple-deckers', nom: 'LES TRIPLE-DECKERS', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 90, avantNuit: AVANT_NUIT_TRIPLE,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps, cars, carAt: L.carAt, labels: L.labels,
-    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs,
+    streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste,
     objectif: { x: bidon.x, y: bidon.y }, essence: { x: bidon.x, y: bidon.y }, sortie: { x: sortie.x, y: sortie.y }, ralliement: { x: (cx + 13.5) * T, y: (cy + RUE + 1.5) * T }, pickup, barrage, camp, toits, plan,
   };
   return poserToits(retourne ? retourner(map) : map);

@@ -3,30 +3,44 @@
 // redonne la même carte.
 //
 // Une grille de NX × NY blocs de BLOC × BLOC cases (2 m la case), entourée d'une marge de MARGE cases (rivière, bois et
-// grillage). Chaque bloc a des ouvertures au milieu de ses bords : rue (chaussée de 4 cases entre deux trottoirs, cases 7
-// à 12 du bord) ou sentier (cases 9 et 10, un trou dans le grillage). Deux blocs voisins sont reliés si leurs ouvertures
+// grillage). Chaque bloc a des ouvertures au milieu de ses bords : rue (chaussée de 4 cases entre deux trottoirs, cases 9
+// à 14 du bord) ou sentier (cases 11 et 12, un trou dans le grillage). Deux blocs voisins sont reliés si leurs ouvertures
 // se répondent ; sinon une haie les sépare.
 //
 // La carte a le format de Bressuire (city.js) : le rendu de la ville l'affiche tel quel. En plus :
 //   mode 'roguelite', seed, nom
-//   blocs      [{ k, bx, by, ox, oy (case du coin haut gauche), ouv { N, E, S, W : 'rue' | 'sentier' | null }, role, lieu }]
+// Trois districts se partagent la carte (DISTRICTS) : pavillons, beau quartier, mobil-homes ; un bloc est la petite rue commerçante. Une maison sur
+// deux ou trois est ouverte : on y entre (interieurs.js) ; les autres sont barricadées.
+//   blocs      [{ k, bx, by, ox, oy (case du coin haut gauche), ouv { N, E, S, W : 'rue' | 'sentier' | null }, role, lieu, district }]
 //              role : 'depart' | 'objectif' | 'sortie' | 'rare' | '' ; lieu : clé de LIEUX (bloc rare)
-//   zombies    [{ x, y [u], type, ang }] : placés au départ, calmes
+//   zombies    [{ x, y [u], type, ang, gisant (fait le mort), mort (vrai cadavre) }] : placés au départ, calmes
+//   interieurs les bâtiments où l'on entre (interieurs.js)
 //   conteneurs [{ id, x, y [u], sorte, nom, duree [s], bruit [m], alarme (chance 0…1), butin [{ k, n, id }], voiture (rang) }]
 //   objectif   { x, y [u] } (le corps du voisin, qui a les clés) ; sortie { x, y [u] } (le pick-up, devant le barrage)
 //   pickup     rang du pick-up dans cars ; barrage : rangs des voitures du barrage
-import { T, COTES, DIR, SOL, BATI, ROUTE, PAVE, HERBE, EAU, MUR, TROTTOIR, BOIS, HAIE, COULEURS, COULEUR_PICKUP, graine, chantier } from './chantier.js';
+import { T, COTES, DIR, SOL, BATI, ROUTE, PAVE, HERBE, EAU, MUR, TROTTOIR, BOIS, HAIE, CARRELAGE, COULEURS, COULEUR_PICKUP, graine, chantier } from './chantier.js';
+import { createBatisseur } from './interieurs.js';
+import { createEspeces } from './especes.js';
+import { tirer } from './inventaire.js';
 export { graine, COULEUR_PICKUP };
 
-export const BLOC = 20, NX = 5, NY = 4, MARGE = 3;
-const R0 = 7, R1 = 12;                               // bande de la rue (trottoirs compris), cases du bloc
-const C0 = 8, C1 = 11;                               // chaussée
-const S0 = 9, S1 = 10;                               // sentier
+export const BLOC = 24, NX = 5, NY = 4, MARGE = 3;
+const MI = BLOC / 2, F = BLOC - 1;                    // milieu, dernière case
+const R0 = 9, R1 = 14;                               // bande de la rue (trottoirs compris), cases du bloc
+const C0 = 10, C1 = 13;                               // chaussée
+const S0 = 11, S1 = 12;                               // sentier
 
 export const RUES_H = ['Maple Street', 'Elm Street', 'Linden Street', 'Chestnut Street'];
 export const RUES_V = ['Oak Avenue', 'Birch Avenue', 'Willow Avenue', 'Cedar Avenue', 'Hawthorn Avenue'];
 const IMPASSES = ['Juniper Court', 'Laurel Court', 'Aspen Court', 'Holly Court', 'Spruce Court', 'Sumac Court'];
-export const LIEUX = { gunshop: 'GUN SHOP', drugstore: 'DRUGSTORE', sherif: 'SHERIFF', epicerie: 'GROCERY' };
+export const LIEUX = { commerces: 'MAIN STREET', gunshop: 'GUN SHOP', sherif: 'SHERIFF' };
+export const DISTRICTS = {
+  pavillons: { nom: 'les pavillons', ouvertes: .42, haies: .25 },
+  bourgeois: { nom: 'le beau quartier', ouvertes: .5, haies: .7 },
+  mobilhomes: { nom: 'le parc de mobil-homes', ouvertes: .55, haies: 0 },
+};
+// Les boutiques de la rue commerçante : [pièces, enseigne, couleur de l'enseigne].
+const BOUTIQUES = [['epicerie', 'BAYVIEW DELI', '#2f5a45'], ['pharmacie', 'COLE DRUGS', '#8a2f2a'], ['laverie', 'WASH-N-DRY', '#2f5877'], ['diner', 'ROSIE’S DINER', '#a8522a'], ['epicerie', 'LIQUORS', '#6d2430']];
 
 // ---------- squelette ----------
 // Arbre couvrant tiré au hasard depuis le départ (de longs couloirs), deux boucles en plus. Départ et sortie sur deux
@@ -74,7 +88,7 @@ export function squelette(rng) {
   const autres = [];
   for (let k = 0; k < n; k++) if (k !== depart && k !== sortie && k !== objectif) autres.push([degre(k) + rng() * .9, k]);
   autres.sort((a, b) => a[0] - b[0]);
-  const lieux = ['gunshop', 'drugstore', rng() < .5 ? 'sherif' : 'epicerie'];
+  const lieux = ['commerces', 'gunshop', 'sherif'];
   const rares = new Map(lieux.map((l, i) => [autres[i][1], l]));
   const ouvertures = k => {
     const o = { N: null, E: null, S: null, W: null };
@@ -90,7 +104,10 @@ export function squelette(rng) {
 export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * .62, quartier = 1) {
   const rng = graine(seed), sq = squelette(rng);
   const cols = NX * BLOC + 2 * MARGE, rows = NY * BLOC + 2 * MARGE;
-  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, etiquette } = chantier(rng, cols, rows, measureText);
+  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, ch } = (ch => ({ ...ch, ch }))(chantier(rng, cols, rows, measureText));
+  const B = createBatisseur(ch, rng, quartier), interieurs = B.liste, decors = [];
+  // les districts : deux colonnes chacun aux bouts, une au milieu
+  const partage = [['pavillons', 'bourgeois', 'mobilhomes'], ['mobilhomes', 'pavillons', 'bourgeois'], ['bourgeois', 'pavillons', 'mobilhomes'], ['pavillons', 'mobilhomes', 'bourgeois']][Math.floor(rng() * 4)];
   const streetSegs = [], roads = [], zombies = [], blocs = [];
 
   // ---------- bords de la carte ----------
@@ -111,7 +128,7 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     const bx = k % NX, by = Math.floor(k / NX), ox = MARGE + bx * BLOC, oy = MARGE + by * BLOC, ouv = sq.ouvertures(k);
     if (k === sq.sortie) ouv[sq.coteSortie] = 'rue';   // la bretelle, vers le barrage
     const role = k === sq.depart ? 'depart' : k === sq.sortie ? 'sortie' : k === sq.objectif ? 'objectif' : sq.rares.has(k) ? 'rare' : '';
-    blocs.push({ k, bx, by, ox, oy, ouv, role, lieu: sq.rares.get(k) || null });
+    blocs.push({ k, bx, by, ox, oy, ouv, role, lieu: sq.rares.get(k) || null, district: partage[bx < 2 ? 0 : bx < 3 ? 1 : 2] });
   }
   const L = (b, c, r) => [b.ox + c, b.oy + r];        // case du bloc → case de la carte
   const enL = (b, c, r, t) => poser(b.ox + c, b.oy + r, t);
@@ -146,14 +163,14 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
       remplir(b.ox + C0, b.oy + C0, C1 - C0 + 1, C1 - C0 + 1, ROUTE);
       for (const c of rues) bande(b, c, C0, C1, ROUTE);
       if (rues.length === 1) {                       // cul-de-sac : la place pour faire demi-tour
-        for (let r = 4; r < 16; r++) for (let c = 4; c < 16; c++) {
-          const d = Math.hypot(c + .5 - 10, r + .5 - 10);
+        for (let r = 6; r < 18; r++) for (let c = 6; c < 18; c++) {
+          const d = Math.hypot(c + .5 - MI, r + .5 - MI);
           if (d <= 4) enL(b, c, r, ROUTE); else if (d <= 5 && lireL(b, c, r) !== ROUTE) enL(b, c, r, TROTTOIR);
         }
       }
     }
     for (const c of sentiers) {
-      for (let i = S0; i <= S1; i++) for (let j = 0; j <= 10; j++) {
+      for (let i = S0; i <= S1; i++) for (let j = 0; j <= MI; j++) {
         const [x, y] = c === 'N' ? [i, j] : c === 'S' ? [i, BLOC - 1 - j] : c === 'W' ? [j, i] : [BLOC - 1 - j, i];
         const t = lireL(b, x, y);
         if (t === TROTTOIR || t === ROUTE) break;
@@ -162,15 +179,15 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     }
     // rues : tronçons, noms, lampadaires, voitures garées
     for (const c of rues) {
-      const [dx, dy] = DIR[c], cx = b.ox + 10, cy = b.oy + 10, ex = cx + dx * 10, ey = cy + dy * 10;
+      const [dx, dy] = DIR[c], cx = b.ox + MI, cy = b.oy + MI, ex = cx + dx * MI, ey = cy + dy * MI;
       const nom = rues.length === 1 ? IMPASSES[b.k % IMPASSES.length] : c === 'N' || c === 'S' ? RUES_V[b.bx] : RUES_H[b.by];
       streetSegs.push([cx, cy, ex, ey, nom]);
       roads.push({ cls: 3, pts: [[cx, cy], [ex, ey]], demi: 2, demiT: 3, nom });
       const cote = (b.k + COTES.indexOf(c)) % 2 ? R0 : R1;   // trottoir du lampadaire
-      const [lc, lr] = c === 'N' ? [cote, 3] : c === 'S' ? [cote, 16] : c === 'W' ? [3, cote] : [16, cote];
+      const [lc, lr] = c === 'N' ? [cote, 4] : c === 'S' ? [cote, F - 4] : c === 'W' ? [4, cote] : [F - 4, cote];
       lamps.push({ x: (b.ox + lc + .5) * T, y: (b.oy + lr + .5) * T });
-      if (rng() < .45 && !(b.role === 'sortie' && c === sq.coteSortie)) {
-        const voie = rng() < .5 ? C0 : C1, pos = 2 + rng() * 2.5, v = c === 'N' || c === 'S';
+      if (rng() < .7 && !(b.role === 'sortie' && c === sq.coteSortie)) {
+        const voie = rng() < .5 ? C0 : C1, pos = 2 + rng() * 4.5, v = c === 'N' || c === 'S';
         const along = c === 'N' || c === 'W' ? pos + 1 : BLOC - 1 - pos;
         if (v) voiture(b.ox + voie + .5, b.oy + along, false, rng() < .5 ? 1 : -1);
         else voiture(b.ox + along, b.oy + voie + .5, true, rng() < .5 ? 1 : -1);
@@ -185,17 +202,17 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
   const colBarrage = est ? cols - 2 : 1;
   poser(colBarrage, ligne + R0, MUR); poser(colBarrage, ligne + R1, MUR);
   const barrage = [voiture(colBarrage + .5, ligne + C0 + 1, false, 1, '#1f2a3a', false), voiture(colBarrage + .5, ligne + C1, false, -1, '#d9d9d9', false)];
-  const xPick = est ? bs.ox + 15 : bs.ox + 5, yPick = ligne + 9.5;
+  const xPick = est ? bs.ox + BLOC - 5 : bs.ox + 5, yPick = ligne + MI - .5;
   const pickup = voiture(xPick, yPick, true, est ? 1 : -1, COULEUR_PICKUP, false);
   const sortie = conteneur('pickup', xPick, yPick);
   sortie.butin = [];
-  { const seg = [est ? bs.ox + 20 : bs.ox, ligne + 10, est ? cols - 1 : 1, ligne + 10, RUES_H[bs.by]];
+  { const seg = [est ? bs.ox + BLOC : bs.ox, ligne + MI, est ? cols - 1 : 1, ligne + MI, RUES_H[bs.by]];
     streetSegs.push(seg); roads.push({ cls: 3, pts: [[seg[0], seg[1]], [seg[2], seg[3]]], demi: 2, demiT: 3, nom: seg[4] }); }
 
   // ---------- parcelles ----------
-  // Sous-zones du bloc : 3 × 3 (coins 7 × 7, bords 6 × 7, centre 6 × 6). Les bords ouverts d'une rue et le centre
+  // Sous-zones du bloc : 3 × 3 (coins 9 × 9, bords 6 × 9, centre 6 × 6). Les bords ouverts d'une rue et le centre
   // (s'il y a une rue) sont la chaussée ; les autres reçoivent une maison, un jardin ou un lieu rare.
-  const SPANS = [[0, 7], [7, 6], [13, 7]];
+  const SPANS = [[0, 9], [9, 6], [15, 9]];
   const COTE_ZONE = { '1,0': 'N', '2,1': 'E', '1,2': 'S', '0,1': 'W' };
   const maisons = [];
   for (const b of blocs) {
@@ -212,34 +229,78 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
       for (const d of COTES) { const I = i + DIR[d][0], J = j + DIR[d][1]; if (I >= 0 && J >= 0 && I < 3 && J < 3 && routeZone(I, J)) faces.push(d); }
       zones.push({ i, j, x: SPANS[i][0], y: SPANS[j][0], w: SPANS[i][1], h: SPANS[j][1], jardin, face: faces.length ? unDe(faces) : null });
     }
-    // lieu rare : la bande d'un bord fermé, face au centre, si elle existe ; sinon un coin
+    // toute la bande d'un bord fermé, face au centre : les commerces, un lieu rare, une grande maison ou trois mobil-homes
+    const fermes = melanger(COTES.filter(c => !b.ouv[c])), prendreBande = c => { for (let z = zones.length - 1; z >= 0; z--) { const q = zones[z]; if ((c === 'N' && q.j === 0) || (c === 'S' && q.j === 2) || (c === 'W' && q.i === 0) || (c === 'E' && q.i === 2)) zones.splice(z, 1); } };
     if (b.lieu) {
-      const bandeLibre = b.rues.length ? COTES.filter(c => !b.ouv[c]) : [];
-      if (bandeLibre.length) {
-        const c = unDe(bandeLibre);
-        for (let z = zones.length - 1; z >= 0; z--) { const q = zones[z]; if ((c === 'N' && q.j === 0) || (c === 'S' && q.j === 2) || (c === 'W' && q.i === 0) || (c === 'E' && q.i === 2)) zones.splice(z, 1); }
-        lieuRare(b, c);
-      } else {
-        const q = zones.find(z => z.face && z.i !== 1 && z.j !== 1) || zones.find(z => z.face);
-        if (q) { zones.splice(zones.indexOf(q), 1); boutique(b, q); }
+      const c = fermes.shift();
+      if (c) { prendreBande(c); if (b.lieu === 'commerces') commerces(b, c); else lieuRare(b, c); }
+      else {
+        const l = zones.filter(z => z.face).sort((p, q) => (p.i === 1 || p.j === 1 ? 1 : 0) - (q.i === 1 || q.j === 1 ? 1 : 0));
+        for (const q of l.slice(0, b.lieu === 'commerces' ? 3 : 1)) { zones.splice(zones.indexOf(q), 1); boutique(b, q); }
       }
-    }
+    } else for (const c of fermes.splice(0, 2)) if (rng() < (b.district === 'pavillons' ? .5 : .85) && b.role !== 'sortie' && occupable(b, c)) { prendreBande(c); if (b.district === 'mobilhomes') mobilhomes(b, c); else manoir(b, c); }
     for (const q of zones) {
       if (q.jardin || !q.face) jardin(b, q);
       else { const m = maison(b, q); if (m) maisons.push(m); else jardin(b, q); }
     }
   }
 
+  function melanger(l) { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
+  // Bande de bord 24 × 9 du bloc, vue depuis la rue : (u le long de la bande, v depuis le fond) → case du bloc ; rect(u, v, long, prof) → [c, r, l, p].
+  function repere(cote) {
+    const long = cote === 'N' || cote === 'S', auFond = cote === 'N' || cote === 'W';
+    return { long, face: { N: 'S', S: 'N', W: 'E', E: 'W' }[cote], rect: (u, v, l, p) => { const w = auFond ? v : F - v - p; return long ? [u, w, l, p] : [w, u, p, l]; } };
+  }
+  function occupable(b, cote) { const { rect } = repere(cote), [c, r, l, p] = rect(1, 1, 21, 7); return libre(b, c, r, l, p); }
+  function allee(b, [c, r, l, p], t = PAVE) { for (let y = r; y < r + p; y++) for (let x = c; x < c + l; x++) if (lireL(b, x, y) === HERBE) enL(b, x, y, t); }
+  function commerces(b, cote) {
+    const { rect, face, long } = repere(cote), l = melanger(BOUTIQUES.slice()).slice(0, 3);
+    let u = 1; for (const [genre, enseigne, teinte] of l) {
+      const w = 7, [c, r, L, P] = rect(u, 1, w, 7);
+      const m = B.batir({ type: 'boutique', c0: b.ox + c, r0: b.oy + r, w: L, h: P, face, genres: [genre], enseigne: [enseigne, teinte], arriere: rng() < .6 }); m.bloc = b.k; u += w;
+    }
+    allee(b, rect(0, 8, F, 1), TROTTOIR);
+  }
+  function lieuRare(b, cote) {
+    const { rect, face, long } = repere(cote), sherif = b.lieu === 'sherif', large = sherif ? 13 : 10, [c, r, l, p] = rect(3, 1, large, 7);
+    const m = B.batir({ type: 'boutique', c0: b.ox + c, r0: b.oy + r, w: l, h: p, face, genres: sherif ? ['sherif', 'refuge', 'bains'] : ['armurerie', 'refuge'], enseigne: sherif ? ['SHERIFF', '#25405c'] : ['GUNS · AMMO', '#7a2a22'], couleur: sherif ? '#8b8f8c' : null }); m.bloc = b.k; m.lieu = b.lieu;
+    allee(b, rect(0, 8, F, 1)); allee(b, rect(3 + large, 2, 6, 6));
+    const v = rect(3 + large + 2, 4, 1, 2); voiture(b.ox + v[0] + v[2] / 2 , b.oy + v[1] + v[3] / 2, !long, 1, sherif ? '#e8e8e4' : undefined, true, sherif ? 'berline' : null);
+  }
+  // Dans un coin : une seule boutique.
+  function boutique(b, q) {
+    const l = q.face === 'N' || q.face === 'S', w = Math.min(q.w - 1, 8), h = Math.min(q.h - 1, 7), [genre, enseigne, teinte] = b.lieu === 'commerces' ? BOUTIQUES[(b.nb = (b.nb || 0) + 1) % BOUTIQUES.length] : b.lieu === 'sherif' ? ['sherif', 'SHERIFF', '#25405c'] : ['armurerie', 'GUNS · AMMO', '#7a2a22'];
+    const L_ = l ? w : h, P_ = l ? h : w, x = q.face === 'W' ? q.x + q.w - 1 - L_ + (q.i === 2 ? 0 : 1) : q.x + (q.face === 'E' ? 0 : Math.floor((q.w - L_) / 2)), y = q.face === 'N' ? q.y + q.h - 1 - P_ + (q.j === 2 ? 0 : 1) : q.y + (q.face === 'S' ? 0 : Math.floor((q.h - P_) / 2));
+    if (!libre(b, x, y, L_, P_)) { jardin(b, q); return; }
+    const m = B.batir({ type: 'boutique', c0: b.ox + x, r0: b.oy + y, w: L_, h: P_, face: q.face, genres: [genre], enseigne: [enseigne, teinte] }); m.bloc = b.k; if (b.lieu !== 'commerces') m.lieu = b.lieu;
+  }
+  // Le beau quartier : une grande maison à étage, cinq pièces, son jardin et sa piscine.
+  function manoir(b, cote) {
+    const { rect, face } = repere(cote), beau = b.district === 'bourgeois', large = beau ? 14 + alea(0, 1) : 11, u = rng() < .5 ? 1 : F - 1 - large, [c, r, l, p] = rect(u, 1, large, 7);
+    const m = B.batir({ type: beau ? 'bourgeois' : 'pavillon', c0: b.ox + c, r0: b.oy + r, w: l, h: p, face, haut: beau ? 2 : 1, genres: beau ? ['salon', 'cuisine', 'chambre', 'garage', 'enfant', 'bains'] : ['salon', 'cuisine', 'chambre', 'bains'] }); m.bloc = b.k; maisons.push(foyer(b, m));
+    const pr = m.portes[0], [dx, dy] = DIR[pr[2]]; for (let i = 1; i < 6; i++) { const x = pr[0] + dx * i, y = pr[1] + dy * i; if (lire(x, y) !== HERBE) break; poser(x, y, PAVE); }
+    const j = rect(u === 1 ? large + 3 : 2, 2, 5, 4); if (libre(b, ...j)) decors.push({ sorte: beau ? 'piscine' : 'trampoline', c: b.ox + j[0], r: b.oy + j[1], l: j[2], p: j[3] });
+  }
+  function mobilhomes(b, cote) {
+    const { rect, face } = repere(cote), n = 2 + (rng() < .5 ? 1 : 0), pas = n === 3 ? 7 : 11, w = n === 3 ? 6 : 9;
+    allee(b, rect(0, 7, F, 2), SOL);
+    for (let i = 0; i < n; i++) {
+      const [c, r, l, p] = rect(1 + i * pas, 1, w, 5);
+      if (rng() < DISTRICTS.mobilhomes.ouvertes + (i ? 0 : .3)) { const m = B.batir({ type: 'mobilhome', c0: b.ox + c, r0: b.oy + r, w: l, h: p, face, genres: n === 3 ? ['refuge'] : ['salon', 'refuge'], arriere: false }); m.bloc = b.k; maisons.push(foyer(b, m)); }
+      else fermee(b, c, r, l, p, 3.2, face);
+    }
+  }
+  // Une maison où l'on entre, au format des autres (parcelle, porte).
+  function foyer(b, m) { const [c, r, k] = m.portes[0], [dx, dy] = DIR[k]; return { b, m, face: k, porte: { x: (c + .5 + dx * .95) * T, y: (r + .5 + dy * .95) * T } }; }
+  function fermee(b, c, r, w, h, haut, face) {
+    const id = batiment(b.ox + c, b.oy + r, w, h, haut, 0), [dx, dy] = DIR[face]; buildings[id - 1].face = face;
+    return { b, id, face, porte: { x: (b.ox + c + w / 2 + dx * (w / 2 + .45)) * T, y: (b.oy + r + h / 2 + dy * (h / 2 + .45)) * T } };
+  }
+
   function jardin(b, q) {
     for (let t = 0; t < 2; t++) {
       const c = q.x + 1 + Math.floor(rng() * (q.w - 2)), r = q.y + 1 + Math.floor(rng() * (q.h - 2));
       if (lireL(b, c, r) === HERBE && voisinsHerbe(b, c, r)) arbre(...L(b, c, r));
-    }
-    if (rng() < .5) {
-      for (let t = 0; t < 6; t++) {
-        const c = q.x + 1 + Math.floor(rng() * (q.w - 2)), r = q.y + 1 + Math.floor(rng() * (q.h - 2));
-        if (lireL(b, c, r) === HERBE) { conteneur('caisse', b.ox + c + .5, b.oy + r + .5); break; }
-      }
     }
   }
   function voisinsHerbe(b, c, r) {
@@ -249,67 +310,37 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
   // Rectangle entièrement en herbe ?
   function libre(b, c0, r0, w, h) { for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) if (lireL(b, c, r) !== HERBE) return false; return true; }
 
-  // Maison : au fond de la parcelle, face à la rue ; allée sur un côté (parfois une voiture), arbre devant ou derrière.
+  // Maison d'une parcelle : au fond, face à la rue ; allée sur un côté (parfois une voiture), arbre devant ou derrière.
   function maison(b, q) {
-    const vertical = q.face === 'N' || q.face === 'S';   // la rue est au nord ou au sud
-    const ix = q.x + 1, iy = q.y + 1, iw = q.w - 2, ih = q.h - 2;
-    const type = unDe(['colonial', 'cape', 'ranch', 'colonial', 'cape']);
-    const prof = type === 'ranch' ? 3 : 4, haut = type === 'colonial' ? 8.5 : type === 'cape' ? 6.5 : 4.5;
-    const alleeAvant = rng() < .5;                   // allée à gauche (ou en haut) de la maison
-    let hx, hy, hw, hh, ax, ay, aw, ah;
-    if (vertical) {
-      hw = iw - 1; hh = prof; hx = alleeAvant ? ix + 1 : ix; hy = q.face === 'N' ? iy + ih - prof : iy;
-      ax = alleeAvant ? ix : ix + iw - 1; aw = 1; ay = q.face === 'N' ? q.y : hy; ah = q.face === 'N' ? hy + hh - q.y : q.y + q.h - hy;
-    } else {
-      hh = ih - 1; hw = prof; hy = alleeAvant ? iy + 1 : iy; hx = q.face === 'W' ? ix + iw - prof : ix;
-      ay = alleeAvant ? iy : iy + ih - 1; ah = 1; ax = q.face === 'W' ? q.x : hx; aw = q.face === 'W' ? hx + hw - q.x : q.x + q.w - hx;
-    }
-    if (!libre(b, hx, hy, hw, hh)) return null;
-    const id = batiment(b.ox + hx, b.oy + hy, hw, hh, haut, 0);
+    const D = DISTRICTS[b.district], vertical = q.face === 'N' || q.face === 'S', ouverte = rng() < D.ouvertes || (b.role === 'depart' && !maisons.some(m => m.b === b && m.m));
+    const ix = q.x + (q.i === 0 ? 1 : 0), iy = q.y + (q.j === 0 ? 1 : 0), iw = q.w - 1, ih = q.h - 1;   // une case d'herbe contre la haie
+    const type = b.district === 'mobilhomes' ? 'mobilhome' : unDe(b.district === 'bourgeois' ? ['bourgeois', 'colonial'] : ['colonial', 'cape', 'ranch', 'cape']);
+    const [long, prof] = ouverte ? (type === 'mobilhome' ? [7, 5] : [7, type === 'ranch' ? 6 : 7]) : { mobilhome: [6, 3], bourgeois: [7, 6], colonial: [6, 5], cape: [5, 4], ranch: [7, 4] }[type];
+    const haut = { mobilhome: 3.2, bourgeois: 10.5, colonial: 8.5, cape: 6.5, ranch: 4.5 }[type], alleeAvant = rng() < .5, W = vertical ? Math.min(long, iw - 1) : prof, H = vertical ? prof : Math.min(long, ih - 1);
+    let hx, hy, ax, ay, aw, ah;
+    if (vertical) { hx = alleeAvant ? ix + iw - W : ix; hy = q.face === 'N' ? iy + ih - H : iy; ax = alleeAvant ? ix : ix + iw - 1; aw = 1; ay = q.face === 'N' ? q.y : hy; ah = q.face === 'N' ? hy + H - q.y : q.y + q.h - hy; }
+    else { hy = alleeAvant ? iy + ih - H : iy; hx = q.face === 'W' ? ix + iw - W : ix; ay = alleeAvant ? iy : iy + ih - 1; ah = 1; ax = q.face === 'W' ? q.x : hx; aw = q.face === 'W' ? hx + W - q.x : q.x + q.w - hx; }
+    if (!libre(b, hx, hy, W, H)) return null;
+    let m;
+    if (ouverte) {
+      const genres = type === 'mobilhome' ? ['salon', 'refuge'] : b.role === 'depart' ? ['salon', 'garage', 'cuisine'] : unDe([['salon', 'cuisine', 'chambre'], ['salon', 'chambre', 'bains'], ['cuisine', 'salon', 'enfant'], ['refuge', 'cuisine', 'garage']]);
+      const n = Math.min(genres.length, Math.max(1, Math.round((W - 2) * (H - 2) / 9)));
+      const k = B.batir({ type: type === 'mobilhome' ? type : type === 'bourgeois' ? type : 'pavillon', c0: b.ox + hx, r0: b.oy + hy, w: W, h: H, face: q.face, haut: haut > 8 ? 2 : 1, genres: genres.slice(0, n) }); k.bloc = b.k; m = foyer(b, k);
+      const [px, py, cote] = k.portes[0], [dx, dy] = DIR[cote]; for (let i = 1; i < 8; i++) { const x = px + dx * i, y = py + dy * i; if (lire(x, y) !== HERBE) break; poser(x, y, PAVE); }
+    } else m = fermee(b, hx, hy, W, H, haut, q.face);
     for (let r = ay; r < ay + ah; r++) for (let c = ax; c < ax + aw; c++) if (lireL(b, c, r) === HERBE) enL(b, c, r, PAVE);
-    // porte : au milieu de la façade
-    const [dx, dy] = DIR[q.face];
-    const px = b.ox + hx + hw / 2 + dx * (hw / 2 + .45), py = b.oy + hy + hh / 2 + dy * (hh / 2 + .45);
-    const porte = conteneur('maison', px, py);
-    // voiture dans l'allée, côté rue
-    if (rng() < .45) {
+    m.allee = [b.ox + ax + aw / 2, b.oy + ay + ah / 2];
+    if (rng() < .6) {
       if (vertical) { const r = q.face === 'N' ? q.y + 1 : q.y + q.h - 2; voiture(b.ox + ax + .5, b.oy + r, false, q.face === 'N' ? 1 : -1); }
       else { const c = q.face === 'W' ? q.x + 1 : q.x + q.w - 2; voiture(b.ox + c, b.oy + ay + .5, true, q.face === 'W' ? 1 : -1); }
     }
-    // arbre : un coin de la parcelle du côté opposé à l'allée
-    if (rng() < .6) {
-      const c = vertical ? (alleeAvant ? q.x + q.w - 1 : q.x) : (q.face === 'W' ? q.x + q.w - 1 : q.x);
-      const r = vertical ? (q.face === 'N' ? q.y + q.h - 1 : q.y) : (alleeAvant ? q.y + q.h - 1 : q.y);
-      if (lireL(b, c, r) === HERBE) arbre(...L(b, c, r));
-    }
-    return { b, q, id, porte, hx, hy, hw, hh, ax, ay, aw, ah };
+    // la pelouse, devant : un arbre, une haie basse dans le beau quartier
+    const devant = []; for (let r = q.y; r < q.y + q.h; r++) for (let c = q.x; c < q.x + q.w; c++) if (lireL(b, c, r) === HERBE) devant.push([c, r]);
+    if (devant.length && rng() < .6) { const [c, r] = unDe(devant); if (!devantPorte(b, m, c, r)) arbre(...L(b, c, r)); }
+    return m;
   }
+  function devantPorte(b, m, c, r) { return Math.hypot((b.ox + c + .5) * T - m.porte.x, (b.oy + r + .5) * T - m.porte.y) < 2.2 * T; }
 
-  // Lieu rare sur toute une bande de bord (20 × 7) : bâtiment plat, parking devant, une voiture, son nom au sol.
-  function lieuRare(b, cote) {
-    const lieu = b.lieu, horizontale = cote === 'N' || cote === 'S';
-    let x, y, w, h, px, py, pw, ph;
-    if (horizontale) { w = 14; h = 4; x = 3; y = cote === 'N' ? 1 : BLOC - 1 - 4; px = 2; pw = 16; ph = 2; py = cote === 'N' ? 5 : BLOC - 1 - 6; }
-    else { w = 4; h = 14; y = 3; x = cote === 'W' ? 1 : BLOC - 1 - 4; py = 2; ph = 16; pw = 2; px = cote === 'W' ? 5 : BLOC - 1 - 6; }
-    for (let r = py; r < py + ph; r++) for (let c = px; c < px + pw; c++) if (lireL(b, c, r) === HERBE) enL(b, c, r, PAVE);
-    batiment(b.ox + x, b.oy + y, w, h, lieu === 'sherif' ? 6 : 4.5, 3);
-    const face = { N: 'S', S: 'N', W: 'E', E: 'W' }[cote], [dx, dy] = DIR[face];
-    const cx = b.ox + x + w / 2 + dx * (w / 2 + .45), cy = b.oy + y + h / 2 + dy * (h / 2 + .45);
-    conteneur(lieu, cx, cy, { lieu });
-    if (horizontale) voiture(b.ox + 5, b.oy + py + .5, true, 1, lieu === 'sherif' ? '#1f2a3a' : unDe(COULEURS));
-    else voiture(b.ox + px + .5, b.oy + 5, false, 1, lieu === 'sherif' ? '#1f2a3a' : unDe(COULEURS));
-    etiquette(LIEUX[lieu], horizontale ? b.ox + 12 : b.ox + px + 1, horizontale ? b.oy + py + 1 : b.oy + 12, horizontale ? 0 : Math.PI / 2);
-  }
-  // Lieu rare dans un seul coin : petite boutique.
-  function boutique(b, q) {
-    const vertical = q.face === 'N' || q.face === 'S', w = vertical ? 5 : 3, h = vertical ? 3 : 5;
-    const x = vertical ? q.x + 1 : q.face === 'W' ? q.x + q.w - 1 - w : q.x + 1;
-    const y = vertical ? (q.face === 'N' ? q.y + q.h - 1 - h : q.y + 1) : q.y + 1;
-    if (!libre(b, x, y, w, h)) { jardin(b, q); return; }
-    batiment(b.ox + x, b.oy + y, w, h, 4.5, 3);
-    const [dx, dy] = DIR[q.face];
-    conteneur(b.lieu, b.ox + x + w / 2 + dx * (w / 2 + .45), b.oy + y + h / 2 + dy * (h / 2 + .45), { lieu: b.lieu });
-  }
   // noms des rues : au milieu des tronçons
   for (const s of streetSegs) {
     const [x0, y0, x1, y1, nom] = s, len = Math.hypot(x1 - x0, y1 - y0), name = nom.toUpperCase(), fs = Math.round(T * .6);
@@ -322,53 +353,72 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
   }
 
   // ---------- peuplement ----------
-  const bd = blocs[sq.depart], start = [(bd.ox + 10) * T, (bd.oy + 10) * T];
+  const bd = blocs[sq.depart], start = [(bd.ox + MI) * T, (bd.oy + MI) * T];
   // l'arme contondante : l'établi d'un garage, au départ ou à côté
   const proches = maisons.filter(m => m.b.k === sq.depart);
   const garage = (proches.length ? proches : maisons.slice().sort((a, b) => dist(a.porte) - dist(b.porte)))[0];
   function dist(o) { return Math.hypot(o.x - start[0], o.y - start[1]); }
-  if (garage) {
-    const m = garage, cx = m.b.ox + m.ax + m.aw / 2, cy = m.b.oy + m.ay + m.ah / 2;
-    conteneur('garage', cx, cy);
-  } else conteneur('garage', bd.ox + 10.5, bd.oy + 8.5);
-  // les clés : le corps du voisin, devant une maison du bloc de l'objectif
-  const bo = blocs[sq.objectif], chez = maisons.filter(m => m.b.k === sq.objectif);
+  // l'établi est dans un garage où l'on entre ; à défaut, dehors, dans l'allée
+  if (!conteneurs.some(o => o.sorte === 'garage' && dist(o) < BLOC * T)) { if (garage && garage.allee) conteneur('garage', ...garage.allee); else conteneur('garage', bd.ox + MI + .5, bd.oy + MI - 1.5); }
+  // les clés : le corps du voisin, chez lui si l'on peut y entrer, sinon devant sa porte
+  const bo = blocs[sq.objectif], chez = maisons.filter(m => m.b.k === sq.objectif), chezLui = chez.filter(m => m.m);
   let voisin;
-  if (chez.length) { const m = unDe(chez), [dx, dy] = DIR[m.q.face]; voisin = conteneur('voisin', m.porte.x / T + dx * .9 + (rng() - .5) * .6, m.porte.y / T + dy * .9); }
-  else voisin = conteneur('voisin', bo.ox + 10.5, bo.oy + 10.5);
-  // trois survivants morts, ailleurs
+  if (chezLui.length) { const m = unDe(chezLui), [c, r] = unDe(m.m.libres.filter(([c, r]) => Math.hypot(c - m.m.portes[0][0], r - m.m.portes[0][1]) > 2)); voisin = conteneur('voisin', c + .5, r + .5); voisin.dedans = true; }
+  else if (chez.length) { const m = unDe(chez), [dx, dy] = DIR[m.face]; voisin = conteneur('voisin', m.porte.x / T + dx * .9, m.porte.y / T + dy * .9); }
+  else voisin = conteneur('voisin', bo.ox + MI + .5, bo.oy + MI + .5);
+  // des habitants morts : un sur trois chez lui, les autres dans la rue ou leur jardin
   const loin = blocs.filter(b => b.role !== 'depart');
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 12; i++) {
+    const chezSoi = i % 3 === 0 && interieurs.length ? unDe(interieurs) : null;
+    if (chezSoi) { const [c, r] = unDe(chezSoi.libres); if (!conteneurs.some(o => Math.hypot(o.x / T - c - .5, o.y / T - r - .5) < .9)) conteneur('cadavre', c + .5, r + .5).dedans = true; continue; }
     const b = unDe(loin);
     for (let t = 0; t < 30; t++) {
-      const c = 1 + Math.floor(rng() * 18), r = 1 + Math.floor(rng() * 18), ty = lireL(b, c, r);
-      if (ty === HERBE || ty === PAVE || ty === TROTTOIR) { conteneur('cadavre', b.ox + c + .5, b.oy + r + .5); break; }
+      const c = 1 + Math.floor(rng() * (BLOC - 2)), r = 1 + Math.floor(rng() * (BLOC - 2)), ty = lireL(b, c, r);
+      if (ty === HERBE || ty === PAVE || ty === TROTTOIR || ty === ROUTE) { conteneur('cadavre', b.ox + c + .5, b.oy + r + .5); break; }
     }
   }
-  // la montre : rare, dans une voiture ou une maison loin du départ
+  // deux caisses cadenassées, dans un jardin
+  for (let i = 0; i < 2; i++) { const b = unDe(loin); for (let t = 0; t < 40; t++) { const c = 1 + Math.floor(rng() * (BLOC - 3)), r = 1 + Math.floor(rng() * (BLOC - 3)); if (lireL(b, c, r) === HERBE && voisinsHerbe(b, c, r)) { conteneur('caisseArmes', b.ox + c + .5, b.oy + r + .5).arme = tirer(rng, quartier); break; } } }
+  // la montre : rare, dans un coffre ou un placard loin du départ
   if (rng() < .8) {
-    const l = conteneurs.filter(o => (o.sorte === 'voiture' || o.sorte === 'maison') && dist(o) > 20 * T);
+    const l = conteneurs.filter(o => (o.sorte === 'voiture' || o.meuble) && !o.arme && dist(o) > 20 * T);
     if (l.length) unDe(l).butin.push({ k: 'montre', n: 1 });
   }
   // zombies : isolés ou en petits groupes, jamais près du départ ; plus nombreux autour de l'objectif et des lieux rares
   const marchable = t => t === HERBE || t === ROUTE || t === TROTTOIR || t === PAVE || t === SOL;
+  const espece = createEspeces(rng, 'suburbs', quartier);
   for (const b of blocs) {
     if (b.role === 'depart') continue;
-    const groupes = alea(1, 2) + (b.role === 'objectif' || b.role === 'rare' ? 1 : 0) + (quartier > 1 && rng() < (quartier - 1) * .3 ? 1 : 0);
+    const groupes = alea(1, 3) + (b.role === 'objectif' || b.role === 'rare' ? 1 : 0) + (quartier > 1 && rng() < (quartier - 1) * .3 ? 1 : 0);
     for (let g = 0; g < groupes; g++) {
       const taille = rng() < .7 ? 1 : rng() < .83 ? 2 : 3;
       for (let t = 0; t < 30; t++) {
-        const c = 1 + Math.floor(rng() * 18), r = 1 + Math.floor(rng() * 18);
+        const c = 1 + Math.floor(rng() * (BLOC - 2)), r = 1 + Math.floor(rng() * (BLOC - 2));
         if (!marchable(lireL(b, c, r))) continue;
         const x = (b.ox + c + .5) * T, y = (b.oy + r + .5) * T;
         if (Math.hypot(x - start[0], y - start[1]) < 16 * T) continue;
         for (let z = 0; z < taille; z++) {
           const zx = x + (z ? (rng() - .5) * 1.6 * T : 0), zy = y + (z ? (rng() - .5) * 1.6 * T : 0);
           if (!marchable(lire(Math.floor(zx / T), Math.floor(zy / T)))) continue;
-          zombies.push({ x: zx, y: zy, type: rng() < .12 + .04 * (quartier - 1) ? 'runner' : 'zombie', ang: rng() * Math.PI * 2 });
+          zombies.push({ x: zx, y: zy, type: espece(), ang: rng() * Math.PI * 2 });
         }
         break;
       }
+    }
+  }
+
+  // dans les maisons : une sur deux n'est pas vide ; un habitant debout, ou étendu, qui attend
+  for (const m of interieurs) {
+    if (dist({ x: (m.rect[0] + m.rect[2]) / 2 * T, y: (m.rect[1] + m.rect[3]) / 2 * T }) < 12 * T) continue;
+    const n = rng() < .5 ? 0 : 1 + (rng() < .35 ? 1 : 0) + (m.lieu ? 1 : 0), l = m.libres.filter(([c, r]) => !m.portes.some(p => Math.hypot(p[0] - c, p[1] - r) < 2)); if (!l.length) continue;
+    for (let i = 0; i < n; i++) { const [c, r] = unDe(l), t = espece(); zombies.push({ x: (c + .5) * T, y: (r + .5) * T, type: t === 'brute' ? 'zombie' : t, ang: rng() * Math.PI * 2, gisant: rng() < .4 }); }
+  }
+  // des corps de zombies dans les rues ; un sur trois n'est pas mort
+  for (let i = 0; i < 20; i++) {
+    const b = unDe(blocs); for (let t = 0; t < 20; t++) {
+      const c = 1 + Math.floor(rng() * (BLOC - 2)), r = 1 + Math.floor(rng() * (BLOC - 2)); if (!marchable(lireL(b, c, r))) continue;
+      const x = (b.ox + c + .5) * T, y = (b.oy + r + .5) * T, vrai = rng() < .66 || b.role === 'depart'; if (Math.hypot(x - start[0], y - start[1]) < 5 * T) continue;
+      zombies.push({ x, y, type: rng() < .85 ? 'zombie' : 'runner', ang: rng() * Math.PI * 2, [vrai ? 'mort' : 'gisant']: true }); break;
     }
   }
 
@@ -376,6 +426,6 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     id: 'suburbs', name: 'Suburbs', nom: 'LES SUBURBS', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 75,
     start, spawns: [], barrels: [],
     grid, bid, bHgt, bNat, buildings, trees, lamps, cars, carAt, labels, streetSegs, centerLines: [], roads,
-    blocs, zombies, conteneurs, objectif: { x: voisin.x, y: voisin.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, coteRiviere,
+    blocs, zombies, conteneurs, interieurs, decors, objectif: { x: voisin.x, y: voisin.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, coteRiviere,
   };
 }

@@ -136,3 +136,17 @@ export function prechargerArmes() {
 }
 // Nombre d'armes dont la géométrie est déjà construite.
 export function armesPretes() { return Object.keys(MODELES).filter(id => cache.has(id)).length; }
+
+// L'arme de profil, canon ou lame à droite, pour l'inventaire et la roulette des casiers (inventaireEcran.js, butinEcran.js) : un <canvas>, un cube = px pixels.
+// ombre : silhouette unie de cette couleur.
+export function profilArme(id, px = 6, ombre = null) {
+  const m = MODELES[id], l = [...m.boites, ...(m.bascule ? m.bascule.boites : [])].sort((a, b) => (a.x + a.w) - (b.x + b.w));
+  const z0 = Math.min(...l.map(b => b.z)), z1 = Math.max(...l.map(b => b.z + b.d)), y0 = Math.min(...l.map(b => b.y)), y1 = Math.max(...l.map(b => b.y + b.h));
+  const cv = document.createElement('canvas'); cv.width = Math.ceil((z1 - z0) * px); cv.height = Math.ceil((y1 - y0) * px); cv.className = 'profil';
+  const c = cv.getContext('2d'), k = new THREE.Color();
+  for (const b of l) for (let y = b.y; y < b.y + b.h; y++) for (let z = b.z; z < b.z + b.d; z++) {
+    const f = .9 + .1 * (((z * 7 + y * 13) % 5 + 5) % 5) / 4 + (y === b.y + b.h - 1 ? .14 : 0) - (y === b.y ? .12 : 0);   // dessus clair, dessous sombre
+    c.fillStyle = ombre || `#${k.set(b.couleur).multiplyScalar(f).getHexString()}`; c.fillRect((z - z0) * px, (y1 - y - 1) * px, px + .5, px + .5);
+  }
+  return cv;
+}

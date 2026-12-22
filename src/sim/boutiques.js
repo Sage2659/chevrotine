@@ -8,6 +8,7 @@
 import { ETYPES, WEAPONS } from './config.js';
 import { GRENADES_MAX } from './grenades.js';
 import { donner, SOINS } from './rogue.js';
+import { capacite, portee, reserve } from './inventaire.js';
 import { aReparer, devis, MIN_CASSEE, prixCoup, reparer } from './abri.js';
 import { AMELIORATIONS, ameliorations, ameliorer, prixDe, reglee, usureMax } from './ameliorations.js';
 
@@ -54,9 +55,9 @@ export function offres(state, sorte) {
     const { rayon, armeDuJour } = state.rogue;
     for (const k in RAYON) {
       const o = RAYON[k], reste = rayon[k];
-      if (k === 'balles' && !state.arsenal.pistol.unlocked) continue;
-      const plein = k === 'grenade' ? (p.grenades || 0) >= GRENADES_MAX : k === 'cartouches' && state.arsenal.double.ammo >= WEAPONS.double.max;
-      const detail = SOINS[k] ? `+${SOINS[k].gain} santé · vous en avez ${p.soins[k]}` : k === 'grenade' ? `Vous en avez ${p.grenades || 0} sur ${GRENADES_MAX}` : k === 'balles' ? `Pistolet · vous en avez ${state.arsenal.pistol.ammo}` : `Double canon · vous en avez ${state.arsenal.double.ammo}`;
+      if (k === 'balles' && !portee(state, 'poing')) continue;
+      const plein = k === 'grenade' ? (p.grenades || 0) >= GRENADES_MAX : k === 'cartouches' && reserve(state, 'epaule').ammo >= capacite(portee(state, 'epaule') || 'double');
+      const detail = SOINS[k] ? `+${SOINS[k].gain} santé · vous en avez ${p.soins[k]}` : k === 'grenade' ? `Vous en avez ${p.grenades || 0} sur ${GRENADES_MAX}` : k === 'balles' ? `Arme de poing · vous en avez ${reserve(state, 'poing').ammo}` : `Arme d’épaule · vous en avez ${reserve(state, 'epaule').ammo}`;
       offre('rayon:' + k, 'En rayon', o.nom, detail, o.prix, { reste, ...(!reste ? { ok: false, refus: 'Épuisé' } : plein ? { ok: false, refus: 'Sac plein' } : {}) });
     }
     if (armeDuJour) offre('arme:' + armeDuJour, 'Arme du jour', WEAPONS[armeDuJour].name, armeDuJour === 'pistol' ? `Avec ${BALLES_VENDUES} balles · bruyant` : `Neuve · un zombie en ${coups(armeDuJour, state.arsenal[armeDuJour])}`, ARMES[armeDuJour].prix, { reste: 1 });
@@ -86,7 +87,7 @@ export function acheter(state, sorte, cle) {
   else {
     p.dollars -= o.prix;
     if (genre === 'rayon') { state.rogue.rayon[id]--; donner(state, RAYON[id].objet); }
-    else if (genre === 'arme') { state.rogue.armeDuJour = null; donner(state, { k: 'arme', id, n: id === 'pistol' ? BALLES_VENDUES : 1 }); }
+    else if (genre === 'arme') { state.rogue.armeDuJour = null; donner(state, { k: 'arme', id, n: id === 'pistol' ? BALLES_VENDUES : 1, echange: true }); }
     else if (genre === 'plus') ameliorer(state, id, k);
     else { state.laser.niveau++; state.laser.actif = true; }
   }

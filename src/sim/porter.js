@@ -1,6 +1,7 @@
 // Ce qui occupe les deux mains : la glacière de médicaments (downtown.js), une bouteille de propane ou une barricade (port, siege.js). Tant qu'il la porte, le héros va moins vite, ne tire pas, ne
 // se soigne pas, ne fouille rien ; il lui reste le coup de pied, qui renverse. Il la pose quand il veut, et la reprend. Pur.
 // La barricade se pose sur la case devant lui, si elle est libre ; le reste, à ses pieds.
+// Le coup de pied sert aussi arme en main (touche B, coupDePied) : il éloigne et jette à terre.
 //   player.porte : le conteneur porté (state.conteneurs), ou null ; player.piedT : s depuis le début du coup de pied (-1 : aucun).
 // Événements : objectif (prise pour la première fois), prise { sorte }, pose { x, y, sorte }, coupPied { x, y, ang, hits }.
 import { hurtEnemy, lineClear, solidCell } from './game.js';
@@ -8,7 +9,7 @@ import { ENDURANCE } from './weapons.js';
 import { oterBarricade, poserBaril, poserBarricade, prendreBaril } from './siege.js';
 
 export const LENTEUR = .84;                          // part de sa vitesse
-export const PIED = { portee: 50, arc: 100, degats: 9, recul: 330, cd: .7, impact: .14, duree: .42, cout: 14 };   // unités, °, s ; impact : quand il porte
+export const PIED = { portee: 50, arc: 100, degats: 9, recul: 430, cd: .7, impact: .14, duree: .42, cout: 14 };   // unités, °, s ; impact : quand il porte
 
 export const PORTES = { glaciere: 'la glacière', propane: 'la bouteille', barriere: 'la barricade' };   // ce qui se porte
 
@@ -32,6 +33,12 @@ export function poser(state) {
 
 // À chaque pas, à la place des armes. input : fire frappe du pied ; changer d'arme pose la glacière.
 export function porter(state, input, dt) {
+  const p = state.player; avancerPied(state, dt);
+  if (input.weaponStep || (input.weaponIndex !== null && input.weaponIndex !== undefined)) { poser(state); return; }
+  if (input.fire || input.pied) coupDePied(state);
+}
+// Le geste en cours ; vrai tant que la jambe est en l'air (rien d'autre ne part).
+export function avancerPied(state, dt) {
   const p = state.player;
   if (p.piedCd > 0) p.piedCd -= dt;
   if (p.piedT >= 0) {
@@ -39,8 +46,11 @@ export function porter(state, input, dt) {
     if (avant < PIED.impact && p.piedT >= PIED.impact) frapper(state);
     if (p.piedT >= PIED.duree) p.piedT = -1;
   }
-  if (input.weaponStep || (input.weaponIndex !== null && input.weaponIndex !== undefined)) { poser(state); return; }
-  if (input.fire && !(p.piedCd > 0)) {
+  return p.piedT >= 0;
+}
+export function coupDePied(state) {
+  const p = state.player;
+  if (!(p.piedCd > 0)) {
     p.endurance ??= ENDURANCE.max;
     if (p.endurance < PIED.cout) { if (!p.essouffle) state.events.push({ type: 'essouffle' }); p.essouffle = true; return; }
     p.essouffle = false; p.endurance -= PIED.cout; p.reposEndurance = 0; p.piedCd = PIED.cd; p.piedT = 0;

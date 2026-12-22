@@ -41,7 +41,7 @@ export const NOMS = ['Rosa', 'Walt', 'June', 'Marcus', 'Edie', 'Tom', 'Nadia', '
 // niveau : celui de la salle d'entraînement ; prix en points (un par quartier traversé, deux de plus pour une victoire).
 export const TALENTS = {
   pas: { nom: 'Pas feutrés', texte: 'Courir s’entend à 5 m au lieu de 8', niveau: 1, prix: 1 },
-  mains: { nom: 'Mains lestes', texte: 'Fouiller va un tiers plus vite', niveau: 1, prix: 1 },
+  flair: { nom: 'Œil du voleur', texte: 'Montre les voitures dont l’alarme est branchée', niveau: 1, prix: 1 },
   soigneur: { nom: 'Secouriste', texte: 'Chaque soin rend un quart de plus', niveau: 1, prix: 1 },
   poigne: { nom: 'Bonne poigne', texte: 'Les armes de mêlée s’usent un tiers moins vite', niveau: 2, prix: 2 },
   sac: { nom: 'Grand sac', texte: `${GRAND_SAC} places dans le sac à dos au lieu de ${SAC}`, niveau: 2, prix: 2 },
@@ -63,7 +63,7 @@ export function lireBase(o) {
   for (const k in b.stock) b.stock[k] = entier(o.stock && o.stock[k]);
   for (const k in b.reserve) b.reserve[k] = entier(o.reserve && o.reserve[k]);
   for (const id in b.pieces) { const p = o.pieces && o.pieces[id]; if (p) b.pieces[id] = { n: entier(p.n, NIVEAU_MAX), t: entier(p.t, Infinity), pret: Number.isFinite(p.pret) && p.pret > 0 ? p.pret : 0 }; }
-  for (const k in TALENTS) if (o.talents && o.talents[k] === true) b.talents[k] = true;
+  for (const k in TALENTS) if (o.talents && (o.talents[k] === true || k === 'flair' && o.talents.mains === true)) b.talents[k] = true;   // mains : ancien talent, remplacé
   if (Array.isArray(o.survivants)) for (const s of o.survivants.slice(0, b.pieces.dortoir.n)) if (s && NOMS.includes(s.nom)) b.survivants.push({ nom: s.nom, piece: PIECES[s.piece] && PIECES[s.piece].produit && !b.survivants.some(x => x.piece === s.piece) ? s.piece : null });
   return b;
 }
@@ -133,7 +133,7 @@ export function equiper(state, d, donner) {
   const p = state.player;
   if (d.armurerie > 0) donner(state, { k: 'arme', id: 'barre', n: 1 });
   if (d.armurerie > 1) donner(state, { k: 'arme', id: 'pistol', n: 12 });
-  if (d.armurerie > 2) donner(state, { k: 'arme', id: 'shotgun', n: 6 });
+  if (d.armurerie > 2) donner(state, { k: 'arme', id: 'shotgun', n: 6, echange: true, jeter: false });
   if (d.armurerie > 0) p.weapon = 'barre';
   for (const k of ['cartouches', 'bandage', 'nourriture']) if (d[k]) donner(state, { k, n: d[k] });
   if (d.talents.bourse) p.dollars += 60;

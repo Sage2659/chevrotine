@@ -12,6 +12,8 @@
 //   piles       [{ rect, h [u] }] : ce que buildingMesh.js doit savoir de la hauteur des conteneurs pour les ennemis cachés
 //   conteneurs  'propane', 'barriere' : se portent ; 'ferry' : l'objectif et la sortie ; 'maritime' : conteneur qui s'ouvre ; 'chien'
 import { T, ROUTE, HERBE, EAU, MUR, TROTTOIR, HAIE, MOBILIER, SAC, MARITIME, VOITURE, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
+import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
+import { createEspeces } from './especes.js';
 
 export const COLS = 96, ROWS = 88, AVANT_NUIT_PORT = 420;   // 7 min : la nuit tombe plus tôt que sur les trois cartes d'avant
 export const NIVEAU = 62;                            // hauteur d'un conteneur [u] : 2,6 m
@@ -79,8 +81,12 @@ export function buildPort(seed = 1, measureText = (t, px) => t.length * px * .62
   }
 
   // ---------- les entrepôts ----------
-  { const noms = melanger(ENTREPOTS.slice()), larg = melanger([22, 20, 19, 17]), P = FACADE; let c = G;   // 78 cases, et trois passages de 4
+  const B = createBatisseur(L, rng, quartier);
+  { const noms = melanger(ENTREPOTS.slice()), larg = melanger([22, 20, 19, 17]), P = FACADE, ouverts = melanger([0, 1, 2, 3]).slice(0, 2); let c = G;   // 78 cases, et trois passages de 4
     larg.forEach((l, i) => {
+      if (ouverts.includes(i)) {                     // deux entrepôts sur quatre se visitent
+        remplir(c, P + 9, l, 1, TROTTOIR); B.batir({ type: 'boutique', c0: c, r0: P, w: l, h: 9, face: 'S', genres: COMMERCE_PIECES.entrepot, enseigne: [noms[i], '#33291f'], couleur: BRIQUES[i] }).lieu = noms[i]; plan.entrepots.push({ c, r: P, l, p: 9, nom: noms[i], portes: [], ouvert: true }); c += l + 4; return;
+      }
       Object.assign(buildings[batiment(c, P, l, 9, 7, 6) - 1], { mur: BRIQUES[i], toit: '#6b655b', face: 'S' });
       const portes = [c + 3 + alea(0, 2), c + l - 7 - alea(0, 2)]; plan.entrepots.push({ c, r: P, l, p: 9, nom: noms[i], portes });
       remplir(c, P + 9, l, 1, TROTTOIR); conteneur('entrepot', portes[0] + 2, P + 9.4, { lieu: noms[i] });
@@ -140,14 +146,14 @@ export function buildPort(seed = 1, measureText = (t, px) => t.length * px * .62
   if (rng() < .8) unDe(conteneurs.filter(o => o.sorte === 'maritime' || o.sorte === 'voiture')).butin.push({ k: 'montre', n: 1 });
 
   // ---------- peuplement ----------
-  const coureurs = .12 + .04 * quartier;
+  const espece = createEspeces(rng, 'port', quartier); habiter(rng, B.liste, zombies, espece, depart);
   function bande([c0, r0, c1, r1], n) {
     for (let t = 0; t < 40; t++) {
       const c = c0 + rng() * (c1 - c0), r = r0 + rng() * (r1 - r0); let mis = 0;
       if (Math.hypot(c * T - depart[0], r * T - depart[1]) < 16 * T) continue;
       for (let i = 0; i < n; i++) {
         const a = c + (i ? (rng() - .5) * 2.4 : 0), b = r + (i ? (rng() - .5) * 2.4 : 0); if (![ROUTE, TROTTOIR].includes(lire(Math.floor(a), Math.floor(b)))) continue;
-        zombies.push({ x: a * T, y: b * T, type: rng() < coureurs ? 'runner' : 'zombie', ang: rng() * Math.PI * 2 }); mis++;
+        zombies.push({ x: a * T, y: b * T, type: espece(), ang: rng() * Math.PI * 2 }); mis++;
       }
       if (mis) return;
     }
@@ -166,7 +172,7 @@ export function buildPort(seed = 1, measureText = (t, px) => t.length * px * .62
     id: 'port', name: 'Port', nom: 'LE PORT', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 110, avantNuit: AVANT_NUIT_PORT,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps: L.lamps, cars: L.cars, carAt: L.carAt, labels: L.labels,
     streetSegs: [], centerLines: [route.map(p => p.slice())], roads: [{ cls: 3, pts: route, demi: 2, demiT: 3, nom: nomRue }], marques, dalles: true, blocs: [],
-    zombies, conteneurs, objectif: { x: barre.x, y: barre.y }, sortie: { x: barre.x, y: barre.y }, pickup, barrage,
+    zombies, conteneurs, interieurs: B.liste, objectif: { x: barre.x, y: barre.y }, sortie: { x: barre.x, y: barre.y }, pickup, barrage,
     ferry: [fx, fy, fx + FERRY_L, fy + FERRY_P], assaut: [G, REMPART + 9, D, FACADE], passages: passages.map(p => ({ x: xDe(p) * T, y: (REMPART + 1.5) * T, l: p.l })), chien: { x: chien.x, y: chien.y }, piles, plan,
   };
   return retourne ? retourner(map) : map;

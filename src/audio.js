@@ -182,6 +182,7 @@ export function createAudio(opts = {}) {
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'shot' || e.type === 'swing') api.play(e.weapon, echelle);
+        else if (e.type === 'coupPied') { if (!state || !state.rogue) api.play('bat', echelle); }   // roguelite : déjà dans sonsBrefs
         else if (e.type === 'execCoup') { if (e.genre === 'decapite') api.play('katana', echelle); api.play(e.cut ? 'tranche' : 'choc', echelle); }   // roguelite : exécution
         else if (e.type === 'hit' || e.type === 'hitCadavre') api.play(IMPACTS[e.cause] || 'hit', echelle);
         else if (e.type === 'eclatCadavre' || e.type === 'acideEclat') api.play('splat', echelle);

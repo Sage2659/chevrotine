@@ -37,7 +37,8 @@ function ecart(s, x, y) {
 const cache = new WeakMap();
 function preparer(map) {
   let p = cache.get(map); if (p) return p;
-  const { grid, cols, rows } = map, classes = new Uint8Array(grid.length);
+  const { cols, rows } = map, classes = new Uint8Array(map.grid.length), grid = map.dessous ? map.grid.slice() : map.grid;
+  if (map.dessous) for (const [k, t] of map.dessous) grid[k] = t;   // sous les gros débris (sim/chaos.js), le sol d'avant
   for (let k = 0; k < grid.length; k++) {
     let c = DE_GRILLE[grid[k]];
     if (c === -3) c = [k - 1, k + 1, k - cols, k + cols].some(n => grid[n] === 13) ? CARRELAGE : TROTTOIR;
@@ -120,7 +121,7 @@ export const tampons = () => ({ pixels: new Uint32Array(TEXELS * TEXELS), sols: 
 const parts = new Float32Array(10);
 
 export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CASES) {
-  const { classes, troncons } = preparer(map), { cols, rows } = map, dehors = rgba(...DEHORS);
+  const { classes, troncons } = preparer(map), { cols, rows } = map, dehors = rgba(...DEHORS), sale = map.sale || 0;
   for (let dr = r0; dr < r1; dr++) for (let dc = c0; dc < c1; dc++) {
     const c = cx * CASES + dc, r = cy * CASES + dr;
     if (c >= cols || r >= rows) {
@@ -183,6 +184,16 @@ export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CAS
         else if (type === CARRELAGE) { f *= .97 + .04 * grain - .1 * ((X >> 3) + (Y >> 3) & 1); if (rare < 4) f *= .8; if (!(Y & 7)) haut = .88; if (!(X & 7)) gauche = .88; }
         else if (type === EAU) { f *= .96 + .06 * grain; if ((hacher(X >> 2, Y + 4e5) & 255) < 12) f *= 1.28; }
         else f *= .85 + .2 * grain;
+        if (sale && type < EAU) {                      // le monde d'après : herbe morte par plaques, goudron fendu, crasse, mousse dans les joints
+          const v = bilin(vegetal, (c + fx) / 5 - gi, (r + fy) / 5 - gj), fin = bilin(coins, fx, fy), brun = (h >>> 16 & 63) / 63;
+          if (type === HERBE) { const k = Math.min(1, sale * (.2 + 1.1 * Math.max(0, v - .15 + (brun - .5) * .3))); t = [t[0] + (112 - t[0]) * k, t[1] + (99 - t[1]) * k, t[2] + (62 - t[2]) * k]; f *= .92 - .1 * v; if (v > .72 && rare < 60) { t = [92, 76, 54]; } }
+          else {
+            f *= 1 - sale * (.1 + .24 * Math.max(0, v - .3));
+            const fente = Math.abs(fin - .5); if (type === ROUTE && !bord && v > .42 && fente < .016 + .012 * brun) f *= .56; else if (type === ROUTE && !bord && v > .5 && fente < .05 && rare < 40) { t = MOUSSE; f *= .9; }
+            if ((type === TROTTOIR || type === PAVE) && (haut < 1 || gauche < 1) && v > .4 && brun < (v - .3) * 1.5) { t = brun < .2 ? [98, 96, 52] : MOUSSE; haut = gauche = 1; }
+            if (type === TROTTOIR && v > .55 && fente < .014) f *= .6;
+          }
+        }
         const p = (dr * N + j) * 2 * TEXELS + (dc * N + i) * 2, plein = rgba(t[0] * f, t[1] * f, t[2] * f);
         pixels[p] = pixels[p + 1] = pixels[p + TEXELS] = pixels[p + TEXELS + 1] = plein;
         if (haut < 1) pixels[p] = pixels[p + 1] = rgba(t[0] * f * haut, t[1] * f * haut, t[2] * f * haut);
@@ -192,7 +203,25 @@ export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CAS
   }
 }
 
+// Taches de sim/chaos.js, par cubes de sol, bords rongés : [couleur, force].
+const TACHES = { sang: [[74, 15, 13], .8], huile: [[24, 24, 28], .5], brule: [[17, 15, 14], .82], boue: [[70, 57, 39], .55], trou: [[38, 36, 36], .8] };
+function tacher(pixels, sols, map, cx, cy) {
+  const ox = cx * CASES, oy = cy * CASES;
+  for (const q of map.taches) {
+    const R = q.r * 1.35, x0 = Math.max(0, Math.floor((q.x - R - ox) * N)), x1 = Math.min(CUBES - 1, Math.ceil((q.x + R - ox) * N)), y0 = Math.max(0, Math.floor((q.y - R - oy) * N)), y1 = Math.min(CUBES - 1, Math.ceil((q.y + R - oy) * N)); if (x0 > x1 || y0 > y1) continue;
+    const [t, force] = TACHES[q.sorte], n = q.n % 97;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const s = sols[y * CUBES + x]; if (s === EAU || s >= BATI && s !== CARRELAGE) continue;
+      const dx = (x + .5) / N + ox - q.x, dy = (y + .5) / N + oy - q.y, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy) / (q.r * (.72 + .18 * Math.sin(a * 3 + n) + .13 * Math.sin(a * 5 + n * 2.1) + .07 * Math.sin(a * 11 + n))), g = alea(cx * CUBES + x + 3e5, cy * CUBES + y);
+      let k = d < .7 ? force : d < 1 ? (g < 1 - (d - .7) * 2.2 ? force * .8 : 0) : d < 1.45 && g < .07 ? force * .7 : 0; if (!k) continue; let c = t;
+      if (q.sorte === 'trou') { if (d > .82 && d < 1) { c = [112, 110, 106]; k = .5; } else if (d >= 1) k *= .5; } else if (q.sorte === 'huile') k *= .75 + .25 * g; else if (q.sorte === 'brule') k *= d < .5 ? 1 : .8;
+      const p = y * 2 * TEXELS + x * 2; for (const i of [p, p + 1, p + TEXELS, p + TEXELS + 1]) { const v = pixels[i]; pixels[i] = rgba((v & 255) * (1 - k) + c[0] * k, (v >> 8 & 255) * (1 - k) + c[1] * k, (v >> 16 & 255) * (1 - k) + c[2] * k); }
+    }
+  }
+}
+
 export function marquer(pixels, sols, map, cx, cy) {
+  if (map.taches) tacher(pixels, sols, map, cx, cy);
   const T = TEXELS / CASES, ox = cx * CASES, oy = cy * CASES;
   for (const m of preparer(map).marques) {
     const ex = Math.abs(m.ux) * m.l + Math.abs(m.uy) * m.w, ey = Math.abs(m.uy) * m.l + Math.abs(m.ux) * m.w;

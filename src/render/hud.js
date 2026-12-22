@@ -5,6 +5,7 @@
 // rouge, compteur d'images (F3), mention des sources de la carte en ville. Le DOM n'est touché que lorsqu'une valeur change.
 // Viseur, bannières et repères : overlay.js. Le bas de l'écran (18 px) est réservé à la mention de la carte.
 import { WEAPONS, WEAPON_LIST } from '../sim/config.js';
+import { EMPLACEMENTS, RARETES, portee, rareteDe } from '../sim/inventaire.js';
 import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
@@ -69,7 +70,7 @@ const STYLE = `
   .hud-courante.vide .hud-mun { color: var(--hud-sante-basse); }
   .hud-armes { display: flex; justify-content: flex-end; gap: 5px; margin-top: 6px; }
   .hud-case { display: none; width: 22px; height: 6px; border-radius: 1px; background: rgba(255,255,255,.28); }
-  .hud-case.vue { display: block; } .hud-case.courante { background: var(--hud-accent); } .hud-case.prochaine { background: rgba(255,255,255,.08); }
+  .hud-case { box-sizing: border-box; border-bottom: 2px solid var(--rang, transparent); } .hud-case.vue { display: block; } .hud-case.courante { background: var(--hud-accent); } .hud-case.prochaine { background: rgba(255,255,255,.08); }
   .hud-case.vide:not(.courante) { background: rgba(232,71,59,.45); }
   .hud-grenades { display: flex; align-items: center; gap: 6px; padding-bottom: 14px; font-weight: 800; font-size: 18px; }
   .hud-grenades.aucune { opacity: .45; }
@@ -117,6 +118,7 @@ export function texteVague(state) {
 // Cases de la barre d'armes : armes débloquées, puis la prochaine à débloquer avec son score.
 export function barreArmes(state) {
   const out = [];
+  if (state.rogue) { Object.keys(EMPLACEMENTS).forEach((e, i) => { const id = portee(state, e); if (id) out.push({ id, nom: WEAPONS[id].short, touche: toucheArme(i), prochaine: false, score: 0 }); }); return out; }   // roguelite : un emplacement par touche
   let prochaine = false;
   WEAPON_LIST.forEach((w, i) => {
     const libre = state.arsenal[w.id].unlocked;
@@ -216,13 +218,14 @@ export function createHud(root, opts = {}) {
 
   // Traits des armes : en main (orange), gagnées, vides (rouge pâle), prochaine (très pâle) ; leur nom en infobulle.
   function majArmes(state) {
-    let n = 0;
-    for (const w of WEAPON_LIST) if (state.arsenal[w.id].unlocked) n++;
+    let n = '';
+    for (const w of WEAPON_LIST) if (state.arsenal[w.id].unlocked) n += w.id + rareteDe(state.arsenal[w.id]);
     if (change('nbArmes', n)) {
       const visibles = new Map(barreArmes(state).map(o => [o.id, o]));
       for (const [id, c] of cases) {
         const o = visibles.get(id);
         c.classList.toggle('vue', !!o); c.classList.toggle('prochaine', !!o && o.prochaine);
+        const q = state.rogue && o ? rareteDe(state.arsenal[id]) : 0; c.style.setProperty('--rang', q ? RARETES[q].couleur : 'transparent');   // liseré de la rareté
         c.title = o ? (o.prochaine ? `${WEAPONS[id].name} : ${nombre(o.score)} pts` : `${o.touche} · ${WEAPONS[id].name}`) : '';
       }
     }
@@ -232,7 +235,8 @@ export function createHud(root, opts = {}) {
     }
     const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
     const porte = state.player.porte ? state.player.porte.sorte : '';   // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
-    if (change('arme', id + porte)) {
+    if (change('arme', id + porte + rareteDe(a))) {
+      nomArme.style.color = !porte && rareteDe(a) ? RARETES[rareteDe(a)].couleur : '';
       for (const c of cases.values()) c.classList.remove('courante');
       if (!porte) cases.get(id).classList.add('courante');
       nomArme.textContent = porte ? 'LES MAINS PRISES' : w.name.toUpperCase();

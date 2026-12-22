@@ -41,12 +41,17 @@ function avantOmbre(r, o, cam, camOmbre, g) { g.setDrawRange(g.userData.vus, g.i
 function apresOmbre(r, o, cam, camOmbre, g) { g.setDrawRange(0, g.userData.vus); }
 
 // ---------- voitures ----------
+// ceint : bas des vitres ; pente, arriere : inclinaison du pare-brise et de la lunette ; van : caisse arrière pleine.
 // Avant = +Z. Mesures en cubes. capot, coffre : longueur devant et derrière l'habitacle ; toit : hauteur. Largeur : 24 cubes.
 export const MODELES = {
   mini: { L: 32, capot: 6, coffre: 1, toit: 23 },
   citadine: { L: 52, capot: 13, coffre: 2, toit: 22 },
   berline: { L: 64, capot: 16, coffre: 11, toit: 21 },
-  fourgon: { L: 76, capot: 9, coffre: 0, toit: 30 },
+  fourgon: { L: 76, capot: 9, coffre: 0, toit: 30, van: true, ceint: 15, pente: .35 },
+  sportive: { L: 58, capot: 19, coffre: 9, toit: 18, ceint: 11, pente: 1.5, arriere: 1.1 },
+  suv: { L: 64, capot: 14, coffre: 1, toit: 27, ceint: 15, pente: .45, arriere: .15 },
+  pickup: { L: 72, capot: 17, coffre: 29, toit: 26, ceint: 15, pente: .6, arriere: .1 },   // coffre : la benne
+  camionnette: { L: 78, capot: 7, coffre: 0, toit: 36, van: true, ceint: 16, pente: .2 },
 };
 const LARGEUR = 24, PEINT = '#ff00ff', PEINT_OMBRE = '#c800c8';   // magenta : remplacé par la couleur de la voiture
 const VITRE = '#24313d', VITRE_CLAIRE = '#3f5566', NOIR = '#1b1d20', GRIS = '#4a4e54', ACIER = '#a9afb7', PHARE = '#fff1c0', FEU = '#b3201a', PLAQUE = '#e4e4da';
@@ -55,9 +60,11 @@ const VITRE = '#24313d', VITRE_CLAIRE = '#3f5566', NOIR = '#1b1d20', GRIS = '#4a
 function roue(b, x, l, y, z, r, couleur) {
   for (let j = -Math.ceil(r); j < Math.ceil(r); j++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - (j + .5) ** 2))); if (w && y + j >= 0) b.push(c(x, y + j, z - w, l, 1, 2 * w, couleur)); }
 }
-function voiture(nom, epave) {
-  const { L, capot, coffre, toit } = MODELES[nom], h = L / 2, zA = h - capot, zB = -h + coffre, b = [], van = nom === 'fourgon';
-  const CEINT = van ? 15 : 13, haut = toit - 2, pente = j => Math.round(j * (van ? .35 : nom === 'mini' ? .5 : .85)), penteAr = j => Math.round(j * (coffre > 5 ? .8 : .25));
+const mesures = nom => { const M = MODELES[nom]; return { van: false, ceint: 13, pente: nom === 'mini' ? .5 : .85, arriere: M.coffre > 5 ? .8 : .25, ...M }; };
+// ouvert : le coffre est béant ; son hayon, à part, est dans hayon().
+function voiture(nom, epave, ouvert = false) {
+  const { L, capot, coffre, toit, van, ceint: CEINT, pente: kA, arriere: kB } = mesures(nom), h = L / 2, zA = h - capot, zB = -h + coffre, b = [], benne = nom === 'pickup', boite = nom === 'camionnette';
+  const haut = toit - 2, pente = j => Math.round(j * kA), penteAr = j => Math.round(j * kB);
   const suie = (x, z) => ['#1d1b1a', '#2a2725', '#22201e', '#3a2a20'][Math.floor(hrand(x, z, 7) * 4)];
   const P = epave ? '#262321' : PEINT, O = epave ? '#151413' : PEINT_OMBRE;
   // caisse
@@ -67,7 +74,8 @@ function voiture(nom, epave) {
   b.push(c(-12, CEINT - 1, h - 3, 24, 1, 3, null));
   if (coffre > 5) b.push(c(-12, CEINT - 1, -h, 24, 1, 2, null));
   if (capot > 8) for (const x of [-9, 8]) b.push(c(x, CEINT - 1, zA, 1, 1, capot - 3, O));
-  if (coffre > 5) b.push(c(-9, CEINT - 1, zB - 1, 18, 1, 1, O));
+  if (coffre > 5 && !benne) b.push(c(-9, CEINT - 1, zB - 1, 18, 1, 1, O));
+  const TOLE = boite && !epave ? '#b9b5a6' : P, TOLE_2 = boite && !epave ? '#8f8b7e' : O;   // la caisse d'une camionnette de livraison reste blanche
   // habitacle : vitres en pente, montants, toit
   const milieu = Math.round((zA + zB) / 2), zFourgon = zA - 20;
   for (let y = CEINT; y < haut; y++) {
@@ -78,19 +86,29 @@ function voiture(nom, epave) {
     }
     b.push(c(-x, y, z0, 2 * x, 1, z1 - z0, j < 3 ? VITRE : VITRE_CLAIRE));
     for (const s of [-x, x - 1]) b.push(c(s, y, z1 - 2, 1, 1, 2, P), c(s, y, z0, 1, 1, 2, P), c(s, y, milieu - 1, 1, 1, 2, P));
-    if (van) b.push(c(-12, y, -h, 24, 1, zFourgon + h, P));
+    if (van) b.push(c(-12, y, -h, 24, 1, zFourgon + h, TOLE));
   }
   const t0 = zB + penteAr(haut - CEINT), t1 = zA - pente(haut - CEINT);
   if (!epave) {
     b.push(c(-10, haut, t0, 20, 2, t1 - t0, P));
     if (van) {
-      b.push(c(-12, haut, -h, 24, 2, zFourgon + h, P));
-      for (let z = -h + 8; z < zFourgon - 4; z += 12) b.push(c(-9, toit - 1, z, 18, 1, 2, O));
-      for (const x of [-12, 11]) b.push(c(x, 16, -h + 4, 1, 1, zFourgon + h - 8, O), c(x, 6, zFourgon - 18, 1, 22, 1, O));
-      b.push(c(-1, 6, -h, 1, 22, 1, O), c(-8, 20, -h, 5, 5, 1, VITRE), c(3, 20, -h, 5, 5, 1, VITRE));
+      b.push(c(-12, haut, -h, 24, 2, zFourgon + h, TOLE));
+      for (let z = -h + 8; z < zFourgon - 4; z += 12) b.push(c(-9, toit - 1, z, 18, 1, 2, TOLE_2));
+      for (const x of [-12, 11]) { b.push(c(x, 16, -h + 4, 1, 1, zFourgon + h - 8, TOLE_2)); if (boite) b.push(c(x, 21, -h + 5, 1, 5, zFourgon + h - 10, '#a5452f'), c(x, 27, -h + 9, 1, 2, 22, '#54504a')); else b.push(c(x, 6, zFourgon - 18, 1, 22, 1, O)); }
+      b.push(c(-1, 6, -h, 1, toit - 8, 1, TOLE_2)); if (!boite) b.push(c(-8, 20, -h, 5, 5, 1, VITRE), c(3, 20, -h, 5, 5, 1, VITRE));
     } else if (nom === 'citadine') for (const x of [-9, 8]) b.push(c(x, toit - 1, t0 + 2, 1, 1, t1 - t0 - 4, NOIR));      // barres de toit
     else if (nom === 'berline') b.push(c(-6, toit - 1, t1 - 10, 12, 1, 7, VITRE));                                       // toit ouvrant
-    else b.push(c(-7, toit - 1, t0 + 2, 14, 1, t1 - t0 - 4, VITRE_CLAIRE));                                              // toit vitré
+    else if (nom === 'mini') b.push(c(-7, toit - 1, t0 + 2, 14, 1, t1 - t0 - 4, VITRE_CLAIRE));                          // toit vitré
+    else if (nom === 'suv') { for (const x of [-10, 9]) b.push(c(x, toit, t0 + 2, 1, 1, t1 - t0 - 4, NOIR)); for (let z = t0 + 5; z < t1 - 4; z += 8) b.push(c(-9, toit, z, 18, 1, 1, NOIR)); b.push(c(-6, toit + 1, t0 + 5, 11, 4, 9, '#5b5140'), c(-6, toit + 3, t0 + 5, 11, 1, 9, '#3d372c')); }   // galerie et bagage
+    else if (nom === 'sportive') {                   // deux bandes blanches, aileron, prise d'air
+      for (const x of [-4, 1]) b.push(c(x, CEINT - 1, zA, 3, 1, capot - 1, '#dcdcd6'), c(x, toit - 1, t0, 3, 1, t1 - t0, '#dcdcd6'));
+      b.push(c(-9, CEINT, -h + 1, 2, 2, 2, NOIR), c(7, CEINT, -h + 1, 2, 2, 2, NOIR), c(-12, CEINT + 2, -h, 24, 1, 4, P), c(-3, CEINT, zA + 5, 6, 1, 6, NOIR));
+    }
+    if (benne) {                                     // benne : plancher, passages de roues, ce qu'on y a jeté
+      b.push(c(-10, 7, -h + 2, 20, CEINT, coffre - 4, null), c(-10, 6, -h + 2, 20, 1, coffre - 4, NOIR)); for (const x of [-10, 7]) b.push(c(x, 7, -h + 7, 3, 4, 9, GRIS));
+      b.push(c(-12, CEINT, zB - 1, 24, 1, 2, NOIR), c(-6, 7, -h + 14, 9, 6, 8, '#7a5a38'), c(-5, 13, -h + 15, 7, 1, 6, '#6a4a2c'), c(3, 7, -h + 17, 4, 3, 4, '#a33a2c'));
+      for (const x of [-12, 11]) b.push(c(x, CEINT - 1, -h, 1, 1, coffre - 1, O));
+    }
   } else {
     // toit effondré, habitacle vidé, capot soufflé, moteur à nu, tôles trouées
     const fond = van ? zFourgon + 1 : zB + 3;        // fourgon : la caisse arrière reste pleine
@@ -101,9 +119,15 @@ function voiture(nom, epave) {
     for (let i = 0; i < L; i += 3) for (const x of [-12, 11]) { const r = hrand(i, x, 3); b.push(c(x, 5 + Math.floor(r * 5), -h + i, 1, 3, 3, r > .85 && i > 4 && i < L - 6 ? null : suie(i, x))); }
     for (let i = 0; i < 9; i++) b.push(c(-9 + Math.floor(hrand(i, 1, 9) * 16), CEINT - 1, -h + 2 + Math.floor(hrand(i, 2, 9) * (L - 6)), 3, 1, 3, i % 3 ? suie(i, 5) : '#51331f'));
   }
+  // coffre béant : la malle (berline, sportive), l'arrière sous le hayon (citadine, suv, mini), la ridelle du pick-up, les portes du fourgon
+  if (ouvert) {
+    if (benne) b.push(c(-10, 7, -h, 20, CEINT, 2, null));
+    else if (coffre > 5) b.push(c(-10, 6, -h + 2, 20, CEINT, coffre - 3, null), c(-10, 5, -h + 2, 20, 1, coffre - 3, NOIR), c(-7, 6, -h + 3, 6, 3, 4, '#6a5a3a'), c(1, 6, -h + 3, 7, 2, 4, '#3f4f5a'));
+    else { const H = van ? toit - 3 : haut - 1, p = van ? 24 : 13; b.push(c(-10, 6, -h - 1, 20, H - 6, p, null), c(-10, 5, -h, 20, 1, p, NOIR), c(-10, 6, -h + p - 1, 20, H - 6, 1, '#16181b'), c(-8, 6, -h + 5, 8, 6, 6, '#8a6a42'), c(2, 6, -h + 4, 6, 4, 7, '#4a5a44')); for (const x of [-11, 10]) b.push(c(x, 6, -h, 1, H - 6, p - 1, '#1c1f22')); }
+  }
   // portières, roues, éclairage
   if (!epave) for (const x of [-12, 11]) {
-    if (!van) b.push(c(x, 5, milieu, 1, 8, 1, O));
+    if (!van) b.push(c(x, 5, milieu, 1, CEINT - 5, 1, O));
     b.push(c(x, CEINT - 3, (van ? zA - 14 : milieu - 5), 1, 1, 3, NOIR), c(x, CEINT, zA - 4, 1, 3, 2, P));
   }
   for (const z of [h - (nom === 'mini' ? 7 : 11), -h + (nom === 'mini' ? 7 : 11)]) for (const x of [-12, 8]) {
@@ -117,10 +141,24 @@ function voiture(nom, epave) {
   }
   return grouper(b, VOXEL_U);
 }
+const carcasses = new Map();                         // épaves du décor (chaos.js) : gardées et partagées
+export function carcasse(nom) { if (!carcasses.has(nom)) carcasses.set(nom, voiture(nom, true)); return carcasses.get(nom); }
+// Ce qui se soulève à la fouille, à part : { g, pivot [x, y, z] (repère de la voiture, unités), axe 'x' ou 'y', angle } par battant.
+const hayons = new Map();
+export function hayon(nom, couleur) {
+  const cle = nom + couleur; if (hayons.has(cle)) return hayons.get(cle);
+  const { L, coffre, toit, van, ceint: C } = mesures(nom), h = L / 2, haut = toit - 2, u = VOXEL_U, sombre = '#' + new THREE.Color(couleur).multiplyScalar(.6).getHexString(), l = [];
+  const un = (b, pivot, axe, angle) => l.push({ g: grouper(b, u), pivot: pivot.map(v => v * u), axe, angle });
+  if (nom === 'pickup') un([c(-10, 0, 0, 20, C - 7, 2, couleur), c(-8, 2, -0, 16, 3, 1, sombre), c(-2, C - 10, 0, 4, 1, 1, NOIR)], [0, 7, -h], 'x', -1.5);
+  else if (van) { const T = nom === 'camionnette' ? '#b9b5a6' : couleur, H = toit - 9; for (const s of [-1, 1]) un([c(s < 0 ? 0 : -10, 0, 0, 10, H, 1, T), c(s < 0 ? 2 : -8, H - 9, 0, 5, 5, 1, nom === 'camionnette' ? T : VITRE), c(s < 0 ? 8 : -9, 6, 0, 1, 4, 1, NOIR)], [s * 10, 6, -h], 'y', s * 1.9); }
+  else if (coffre > 5) un([c(-10, 0, -coffre + 2, 20, 1, coffre - 3, couleur), c(-10, -4, -coffre + 1, 20, 5, 1, couleur), c(-4, -3, -coffre + 1, 8, 2, 1, PLAQUE)], [0, C - 1, -h + coffre - 1], 'x', 1.15);
+  else un([c(-10, -(haut - 1 - C), 0, 20, haut - 1 - C, 1, VITRE_CLAIRE), c(-10, -(haut - 7), 0, 20, C - 6, 1, couleur), c(-10, -1, 0, 20, 1, 1, couleur), c(-4, -(haut - 9), 0, 8, 2, 1, PLAQUE)], [0, haut - 1, -h + (haut - C) * mesures(nom).arriere * .5], 'x', 1.75);
+  hayons.set(cle, l); return l;
+}
 function ombreVoiture(nom, epave) {
-  const { L, capot, coffre, toit } = MODELES[nom], h = L / 2, zA = h - capot, zB = -h + coffre, van = nom === 'fourgon', CEINT = van ? 15 : 13, b = [[-11.7, 1, -h + .3, 23.4, CEINT - 1.3, L - .6]];
+  const { L, capot, coffre, toit, van, ceint: CEINT, pente: av, arriere: ar } = mesures(nom), h = L / 2, zA = h - capot, zB = -h + coffre, b = nom === 'pickup' && !epave ? [[-11.7, 1, zB, 23.4, CEINT - 1.3, L - coffre - .3], [-11.7, 1, -h + .3, 23.4, 5, coffre]] : [[-11.7, 1, -h + .3, 23.4, CEINT - 1.3, L - .6]];
   if (van) b.push([-11.7, CEINT - 1, -h + .3, 23.4, (epave ? 24 : toit) - CEINT + .7, L - capot - 20.6]);
-  const pas = (toit - CEINT) / 3, av = van ? .35 : nom === 'mini' ? .5 : .85, ar = coffre > 5 ? .8 : .25;
+  const pas = (toit - CEINT) / 3;
   if (epave) { if (!van) b.push([-10, toit - 5, zB + 2, 20, 2, (zA - zB) * .5]); return b; }
   for (let i = 0; i < 3; i++) { const j = pas * (i + .5), z = zB + j * ar + .3; b.push([-10, CEINT - 1 + pas * i, z, 20, pas + .8, zA - j * av - .3 - z]); }
   return b;
@@ -160,13 +198,13 @@ export function ecartPose(map, voit, { x, y, ang, L }) {
   }
   return [dehors, vide];
 }
-const poses = new WeakMap();
+const ANCIENS = ['mini', 'citadine', 'berline', 'fourgon'], poses = new WeakMap();
 export function poseVoitures(map) {
   if (!map.cars) return [];
   if (!poses.has(map)) poses.set(map, map.cars.map(v => {
     const T = map.tile, n = v.cells.length;
     let x = 0, y = 0, best = null; for (const k of v.cells) { x += (k % map.cols + .5) * T / n; y += (Math.floor(k / map.cols) + .5) * T / n; }
-    for (const modele in MODELES) for (const d of [0, -3, 3, -6, 6]) {
+    for (const modele of v.modele ? [v.modele] : ANCIENS) for (const d of [0, -3, 3, -6, 6]) {   // Bressuire : la longueur la plus juste parmi les quatre premiers
       const p = { x, y, ang: v.ang + d * Math.PI / 180, L: MODELES[modele].L * VOXEL_U, modele }, [dehors, vide] = ecartPose(map, v, p);
       const note = Math.max(dehors * 1.3, vide) + .2 * (dehors + vide) + .15 * Math.abs(d);
       if (!best || note < best.note) best = { note, p };
@@ -268,13 +306,14 @@ function geometries() {
   fixe('massif', () => massif(false), OMBRE_MASSIF, GROS); fixe('bac', () => massif(true), OMBRE_MASSIF, GROS); fixe('haie', haie, OMBRE_HAIE, GROS); fixe('lampe', lampe, OMBRE_LAMPE, MOYEN);
   // haie entourée de haies : sans les côtés, collés à ceux des voisines
   fixe('haie-coeur', haie, OMBRE_HAIE, GROS, (nx, ny, nz, x, y, z) => ny !== 0 || y > 5 * GROS || Math.max(Math.abs(x), Math.abs(z)) < 3.4 * GROS);
-  for (const m in MODELES) { const [p, t] = separer(voiture(m, false)); f['peinture:' + m] = avecOmbre(p, ombreVoiture(m, false), VOXEL_U); f['garniture:' + m] = t; f['epave:' + m] = avecOmbre(voiture(m, true), ombreVoiture(m, true), VOXEL_U); }   // la tôle porte l'ombre de toute la voiture
+  for (const m in MODELES) { const [p, t] = separer(voiture(m, false)); f['peinture:' + m] = avecOmbre(p, ombreVoiture(m, false), VOXEL_U); f['garniture:' + m] = t; f['epave:' + m] = avecOmbre(voiture(m, true), ombreVoiture(m, true), VOXEL_U); }
+  for (const m in MODELES) { const [p, t] = separer(voiture(m, false, true)); f['peintureO:' + m] = avecOmbre(p, ombreVoiture(m, false), VOXEL_U); f['garnitureO:' + m] = t; }   // la tôle porte l'ombre de toute la voiture
   return formes = f;
 }
 
 // Aspect d'une voiture en un nombre : éclair, dégâts par vingtièmes, mèche, épave.
 function aspect(v) {
-  if (v.wreck) return 1000;
+  if (v.wreck) return 1000; if (v.ouvert) return 2000 + aspect({ ...v, ouvert: false });
   const deg = Math.max(0, Math.min(20, Math.ceil((1 - v.hp / (v.max || v.hp)) * 20)));
   return deg + (v.fuse >= 0 ? 100 : 0) + (v.hit > 0 ? 200 : 0);
 }
@@ -310,7 +349,7 @@ export function createCityProps(parent, map, pret = () => true) {
   }
   // objets fixes : un lot par sens dessiné, tiré de la place de l'objet
   const semer = (nom, objets, i) => { const n = SENS[nom.replace(/\d/, '')] || 1; for (let t = 0; t < n; t++) lot(nom + ':' + t, objets.filter(o => Math.floor(hrand(Math.round(o.x), Math.round(o.y), i) * n) === t)); };
-  const nuance = (o, i) => { const f = .88 + hrand(Math.round(o.x), Math.round(o.y), i) * .24, j = .96 + hrand(Math.round(o.y), Math.round(o.x), i) * .1; return [f * j, f, f * .95]; };
+  const nuance = (o, i) => { const f = .88 + hrand(Math.round(o.x), Math.round(o.y), i) * .24, j = .96 + hrand(Math.round(o.y), Math.round(o.x), i) * .1; return map.sale ? [f * j * (1.5 + 1.1 * hrand(i, Math.round(o.x), Math.round(o.y))), f * .58, f * .9] : [f * j, f, f * .95]; };   // sale (chaos.js) : feuillages roussis
   const cases = map.trees.map(t => ({ x: (Math.floor(t.x / T) + .5) * T, y: (Math.floor(t.y / T) + .5) * T })), pave = o => { const k = Math.floor(o.y / T) * map.cols + Math.floor(o.x / T); return map.grid[k - 1] === 3 && map.grid[k + 1] === 3; };
   for (let v = 0; v < 3; v++) semer('arbre' + v, map.trees.filter(t => t.v === v).map(t => ({ x: t.x, y: t.y, ex: t.s, ey: t.s, teinte: nuance(t, 2) })), 1);
   for (const [nom, ville] of [['massif', false], ['bac', true]]) semer(nom, cases.filter(o => pave(o) === ville).map(o => ({ ...o, teinte: ville ? null : nuance(o, 4) })), 3);
@@ -325,8 +364,10 @@ export function createCityProps(parent, map, pret = () => true) {
   P.forEach((p, i) => { _m.makeRotationY(Math.PI / 2 - p.ang).setPosition(p.x, 0, p.y).toArray(matV, i * 16); _c.set(map.cars[i].color).toArray(teinte, i * 3); });
   const parModele = {}, lotsV = [];
   for (const m in MODELES) {
+    if (!P.some(p => p.modele === m)) continue;
     const n = P.filter(p => p.modele === m).length, creer = nom => { const L = lot(nom + ':' + m, [], materiauVoxel(), true, n); lotsV.push(L); return L; };
     parModele[m] = { peinture: creer('peinture'), garniture: creer('garniture'), epave: creer('epave') };
+    if (map.mode === 'roguelite') { parModele[m].peintureO = creer('peintureO'); parModele[m].garnitureO = creer('garnitureO'); }
   }
   const lotDe = P.map(p => parModele[p.modele]), morceauDe = P.map(rang);
 
@@ -372,11 +413,11 @@ export function createCityProps(parent, map, pret = () => true) {
     for (let i = 0; i < nv; i++) {
       vus[i] = -1;
       if (!dedans(lotDe[i].epave, P[i].x, P[i].y) || !pret(morceauDe[i])) continue;
-      const v = voitures[i], a = vus[i] = aspect(v), L = lotDe[i];
+      const v = voitures[i], L = lotDe[i], ouvert = v.ouvert && !v.wreck, a = (vus[i] = aspect(v)) - (ouvert ? 2000 : 0);
       if (a === 1000) { copier(L.epave, matV, i, 1.4, 1.4, 1.4); continue; }
       const deg = (a % 100) / 20, brule = a % 200 >= 100, k = (deg > .5 ? 1 - .45 * deg : 1) * (brule ? .55 : 1), f = a >= 200 ? 1 : 0;   // f : éclair du coup
-      copier(L.peinture, matV, i, teinte[i * 3] * k + f * .5, teinte[i * 3 + 1] * k + f * .45, teinte[i * 3 + 2] * k + f * .4);
-      const s = (brule ? .35 : deg > .4 ? .65 : 1) + f; copier(L.garniture, matV, i, s, s, s);
+      copier(ouvert ? L.peintureO : L.peinture, matV, i, teinte[i * 3] * k + f * .5, teinte[i * 3 + 1] * k + f * .45, teinte[i * 3 + 2] * k + f * .4);
+      const s = (brule ? .35 : deg > .4 ? .65 : 1) + f; copier(ouvert ? L.garnitureO : L.garniture, matV, i, s, s, s);
     }
     for (const L of lotsV) envoyer(L);
   }

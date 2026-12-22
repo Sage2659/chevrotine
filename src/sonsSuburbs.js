@@ -41,7 +41,7 @@ export function sonsBrefs(events, state) {
     case 'barricadeCasse': ajouter('casse', Math.max(.3, attenuation(distance(p, e), PORTEE.arme))); break;
     case 'pousse': ajouter('pied', .5); break;
     case 'passage': ajouter('portiere', .8); break;
-    case 'reveil': ajouter('intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
+    case 'reveil': ajouter(e.gisant ? 'alerte' : 'intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
     case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
     case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
     case 'victoire': case 'depart': ajouter('depart'); break;
@@ -49,6 +49,8 @@ export function sonsBrefs(events, state) {
     case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
     case 'boutique': ajouter('option'); break;
     case 'fouille': if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
+    case 'cadenas': ajouter('cles', .8); break;
+    case 'casier': break;
     case 'soin': if (e.k === 'nourriture') ajouter('manger'); break;
   }
   return [...out];
