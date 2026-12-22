@@ -1,5 +1,6 @@
 // Entrées : clavier, souris, manette. Tout accès DOM passe par les paramètres (testable).
 const DEAD = 0.2;
+export const VISE_ACTIF = .45;   // stick de visée poussé au-delà : il met en joue (en deçà, l'arme reste baissée)
 // Le viseur est toujours à VISEE_MAX du héros (souris comme manette) : la souris, le stick ne donnent que la direction.
 export const VISEE_MAX = 184;
 const KEYS = {
@@ -51,7 +52,8 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
     let pads = null;
     try { pads = gamepadApi && gamepadApi.getGamepads ? gamepadApi.getGamepads() : null; } catch (_) { pads = null; }
     if (!pads) return null;
-    for (const g of pads) if (g && g.connected !== false) return g;
+    let n = opts.pad || 0;                       // coop : la 1re manette branchée pour le héros 1, la 2e pour le héros 2
+    for (const g of pads) if (g && g.connected !== false && n-- === 0) return g;
     return null;
   }
   const btn = (g, i) => { const b = g.buttons && g.buttons[i]; return !!b && (b.pressed || b.value > .5); };
@@ -104,7 +106,9 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         else if (ml > .3) { const l = Math.hypot(out.moveX, out.moveY) || 1; lastAim = [out.moveX / l, out.moveY / l]; }
         out.aimX = player.x + lastAim[0] * portee; out.aimY = player.y + lastAim[1] * portee;
         out.fire = padFire || m.down || !!m.droit; out.vertical = padVertical || !!m.droit && !m.down;
-        viseN = aimStick || out.fire ? VISE_TENUE : Math.max(0, viseN - 1);
+        // il ne met en joue que le stick vraiment poussé (VISE_ACTIF, en tout sens) : un stick qui dérive au repos ne compte pas
+        const vise = aimStick && Math.hypot(aimStick[0], aimStick[1]) > VISE_ACTIF;
+        viseN = vise || out.fire ? VISE_TENUE : Math.max(0, viseN - 1);
         out.repos = viseN === 0;   // arme baissée : il ne vise pas (la souris, elle, vise toujours)
       } else if (m.seen && screenToGround) {
         const r = screenToGround(m.px, m.py);

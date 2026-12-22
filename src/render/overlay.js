@@ -10,12 +10,14 @@
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { toucheArme, THEME } from './hud.js';
 import { VERTICAL } from '../sim/weapons.js';
+import { REANIME_S } from '../sim/coop.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
 const BORD = 34, HAUT_REPERE = 30;
 const VIE_TEXTE = 1.1, MONTEE = 32, MAX_TEXTES = 40, REUNION = 130;
 const ORANGE = THEME.accent, VERT = '#7fe07f', JAUNE = '#ffd24a', BLEU = '#8fd0ff', ROUGE = '#ff5a4a';
+export const COULEUR_J1 = '#ffb347', COULEUR_J2 = '#5fd0ff';   // coopération : viseur et repère de chaque héros
 const estVille = map => map.id === 'city';
 const parMetre = map => (estVille(map) ? 24 : TILE);  // unités de jeu par mètre affiché
 
@@ -105,13 +107,14 @@ export function createOverlay(canvas, opts = {}) {
     }
   }
 
-  function viseur(state, x, y) {
-    const w = WEAPONS[state.player.weapon], a = state.arsenal[w.id], g = 6 + Math.max(0, a.cd) * 20;
+  // p : le héros du viseur (coop : chacun le sien) ; couleur : celle des branches (héros 2 : COULEUR_J2).
+  function viseur(state, x, y, p = state.player, couleur = '#fff') {
+    const w = WEAPONS[p.weapon], a = (p.arsenal || state.arsenal)[w.id], g = 6 + Math.max(0, a.cd) * 20;
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.45)';
     ctx.beginPath();
     ctx.moveTo(x - g - 7, y); ctx.lineTo(x - g, y); ctx.moveTo(x + g, y); ctx.lineTo(x + g + 7, y);
     ctx.moveTo(x, y - g - 7); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + g + 7);
-    ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = couleur; ctx.stroke();
     ctx.fillStyle = '#ff9f2e'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     if (w.mag) chargeur(x, y, w, a);
   }
@@ -150,6 +153,8 @@ export function createOverlay(canvas, opts = {}) {
         else if (e.type === 'pickup') e.textes.forEach((t, k) => texteFlottant(e.x, e.y, t, /santé/.test(t) ? VERT : /[a-z]/i.test(t) ? BLEU : JAUNE, 16, k));
         else if (e.type === 'wave' && e.nuee) banniere(`VAGUE ${e.n} · NUÉE`, `${state.toSpawn} ennemis, deux fois plus de zombies`, ROUGE);
         else if (e.type === 'wave') banniere(`VAGUE ${e.n}`, e.n === 1 ? (estVille(state.map) ? 'Ils arrivent de toutes les rues' : 'Ils arrivent par les portes') : `${state.toSpawn} ennemis`, ORANGE);
+        else if (e.type === 'joueurATerre') banniere(`JOUEUR ${e.n + 1} À TERRE`, `Restez ${REANIME_S} s près de lui pour le relever`, ROUGE, 3);
+        else if (e.type === 'joueurReleve') banniere(`JOUEUR ${e.n + 1} RELEVÉ`, '', VERT, 1.8);
         else if (e.type === 'start') banniere('BRESSUIRE', '28 rue Duguesclin · tenez bon', ORANGE, 3.2);
         else if (e.type === 'waveEnd') banniere('VAGUE TERMINÉE', `Bonus +${e.bonus}`, VERT, 2.6);
         else if (e.type === 'laserNiveau') {
@@ -160,16 +165,29 @@ export function createOverlay(canvas, opts = {}) {
         }
       }
     },
-    draw(state, view, dt, souris = null, visee = null) {
+    // visee2 : [x, y, hauteur] du héros 2 (coop), ou null.
+    draw(state, view, dt, souris = null, visee = null, visee2 = null) {
       temps += dt; ville = estVille(state.map);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
-      const cdv = state.player.cdVertical, w = WEAPONS[state.player.weapon];
-      if (cdv > 0 && w && w.type === 'melee' && !state.over) {   // coup vertical pas prêt : un anneau se remplit sous le héros
-        const [sx, sy] = view.groundToScreen(state.player.x, state.player.y, 0), f = 1 - cdv / VERTICAL.attente;
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
+      const J = state.joueurs || [state.player], coop = J.length > 1;
+      for (const p of J) {
+        const cdv = p.cdVertical, w = WEAPONS[p.weapon];
+        if (cdv > 0 && w && w.type === 'melee' && !state.over && !p.aTerre) {   // coup vertical pas prêt : un anneau se remplit sous le héros
+          const [sx, sy] = view.groundToScreen(p.x, p.y, 0), f = 1 - cdv / VERTICAL.attente;
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
+        }
+        if (!coop || state.over) continue;
+        // à deux : J1 / J2 au-dessus de chacun ; à terre, l'anneau de la réanimation
+        const c = p.n ? COULEUR_J2 : COULEUR_J1, [tx, ty] = view.groundToScreen(p.x, p.y, p.aTerre ? 30 : 92 + (p.z0 || 0));
+        ctx.font = `800 13px ${POLICE}`; ctx.fillStyle = '#000'; ctx.fillText(`J${p.n + 1}`, tx + 1.5, ty + 1.5); ctx.fillStyle = c; ctx.fillText(`J${p.n + 1}`, tx, ty);
+        if (p.aTerre) {
+          const [sx, sy] = view.groundToScreen(p.x, p.y, 0), f = Math.min(1, (p.releve || 0) / REANIME_S);
+          ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255,80,60,${.5 + .3 * Math.sin(temps * 6)})`; ctx.beginPath(); ctx.ellipse(sx, sy, 34, 17, 0, 0, TAU); ctx.stroke();
+          if (f > 0) { ctx.strokeStyle = VERT; ctx.beginPath(); ctx.ellipse(sx, sy, 34, 17, 0, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke(); }
+        }
       }
       for (const f of textes) {
         if (f.vie <= 0) continue;
@@ -187,8 +205,12 @@ export function createOverlay(canvas, opts = {}) {
         if (b.t <= 0) bannieres.shift(); else dessinerBanniere(b);
       }
       if (state.over) return;
-      if (souris) viseur(state, souris[0], souris[1]);
-      else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y); }
+      const p1 = J[0], c1 = coop ? COULEUR_J1 : '#fff';
+      if (!p1.aTerre) {
+        if (souris) viseur(state, souris[0], souris[1], p1, c1);
+        else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y, p1, c1); }
+      }
+      if (visee2 && coop && !J[1].aTerre) { const [x, y] = view.groundToScreen(visee2[0], visee2[1], visee2[2]); viseur(state, x, y, J[1], COULEUR_J2); }
     },
     reset() { bannieres.length = 0; for (const f of textes) f.vie = 0; },
     stats() { return { bannieres: bannieres.map(b => ({ texte: b.texte, sous: b.sous })), textes: textes.reduce((n, f) => n + (f.vie > 0 ? 1 : 0), 0), liste: textes.filter(f => f.vie > 0).map(f => ({ texte: f.texte, x: f.x, h: f.h })) }; },

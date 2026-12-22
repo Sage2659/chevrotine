@@ -540,6 +540,7 @@ export function createFx(scene, opts = {}) {
   }
   // Tir du héros : lumière et flash au bout du canon ; sans canon connu, devant le point de départ.
   function tir(e, bouche, intensite, taille, couleur) {
+    if (Array.isArray(bouche)) bouche = bouche[e.j || 0];   // à deux : le canon du héros qui a tiré
     const c = Math.cos(e.ang), s = Math.sin(e.ang);
     const x = bouche ? bouche.x : e.x + c * 4, h = bouche ? bouche.y : HAUT_DEFAUT, y = bouche ? bouche.z : e.y + s * 4;
     lumTir.l.color.copy(couleur);
@@ -607,7 +608,7 @@ export function createFx(scene, opts = {}) {
           const ec = eclatTir(e.weapon);
           tir(e, bouche, ec[0], ec[1], ECLAIR); secouer(secousseTir(e.weapon));
         } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) { secouer(e.hits > 0 ? 18 : 12); fracas(e); } else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
-        } else if (e.type === 'impact') ricocher(e, bouche ? bouche.y : HAUT_DEFAUT);
+        } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, b ? b.y : HAUT_DEFAUT); }
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);
           if (e.etype === 'brute') ecailler(e);   // le géant se défait voxel par voxel

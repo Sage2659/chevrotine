@@ -86,7 +86,7 @@ export function createView(canvas) {
     view.quality = q;
   }
 
-  const view = { renderer, scene, camera, resize, follow, setZoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
+  const view = { renderer, scene, camera, resize, follow, setZoomEnPlus, zoomEnPlus: () => zoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
   resize();
   return view;
 }

@@ -25,10 +25,10 @@ const VITESSE_POSTURE = 10;                        // 1/s
 // Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24, RANGE_S = .2;   // RANGE_S : ranger l'arme, puis sortir l'autre
 const lisse01 = u => u * u * (3 - 2 * u);
-const REPOS_VITESSE = 12;
+const REPOS_VITESSE = 12;                          // /s : passage repos ↔ visée
 // Pas chassé : un cycle (un pas de côté et l'autre pied qui rejoint) tous les CHASSE_CYCLE unités ; écart des jambes (rad),
 // genou levé (rad), descente du corps jambes écartées (unités de jeu).
-export const CHASSE_CYCLE = 52, CHASSE_ECART = .42, CHASSE_GENOU = .32, CHASSE_BAISSE = 2.2;                          // /s : passage repos ↔ visée
+export const CHASSE_CYCLE = 58, CHASSE_ECART = .7, CHASSE_GENOU = .45, CHASSE_BAISSE = 3, CHASSE_SAUT = 4.5;   // CHASSE_SAUT : rebond quand les pieds se rejoignent (unités)
 const DEPASSE = 28 * Math.PI / 180;                // le mouvement déborde largement l'arc touché, des deux côtés : un geste ample
 
 // Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
@@ -359,7 +359,8 @@ export function createCharacter(loadedPack, role, outfit) {
       body.rotation.x = post.bascule + elan.bascule;
       if (reac) appliquerReaction();
       const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
-      const plie = chasse.w > 0 ? CHASSE_BAISSE * chasse.w * (.5 - .5 * Math.cos(chasse.p * Math.PI * 2)) : 0;
+      // pas chassé : il descend jambes écartées, puis rebondit quand le pied qui suit rejoint l'autre (les deux décollent un instant)
+      const u = chasse.p * Math.PI * 2, plie = chasse.w > 0 ? chasse.w * (CHASSE_BAISSE * (.5 - .5 * Math.cos(u)) - CHASSE_SAUT * Math.max(0, -Math.sin(u)) ** 2) : 0;
       body.position.set(base.x, base.y + (post.haut - baisse - plie) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
       if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
       if (chasse.w > 0) appliquerChasse();

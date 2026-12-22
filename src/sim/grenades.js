@@ -33,8 +33,7 @@ export function lancerGrenade(state, ax, ay) {
 
 // Vol, puis explosion au bout de la mèche. explode(state, x, y, rayon, dégâts) : celle de game.js.
 export function updateGrenades(state, dt, explode) {
-  const p = state.player;
-  if (p.grenadeCd > 0) p.grenadeCd = Math.max(0, p.grenadeCd - dt);
+  for (const p of state.joueurs || [state.player]) if (p.grenadeCd > 0) p.grenadeCd = Math.max(0, p.grenadeCd - dt);
   if (!state.grenades.length) return;
   const restent = [];
   for (const g of state.grenades) {

@@ -255,3 +255,9 @@ export function applyLook(character, pack, look) {
   character.dispose = () => { liberer.call(character); l.liberer(); };
   return afficherVoxels(character, l.geometry);
 }
+
+// Héros 2 (coopération) : le même visage, mais une autre tenue et d'autres cheveux, pour qu'on les distingue d'un coup d'œil.
+export function lookJoueur2(look) {
+  const l = { ...LOOK_DEFAUT, ...look };
+  return { ...l, outfit: l.outfit === 'tactique' ? 'pompier' : 'tactique', hairColor: l.hairColor === '#d9b25a' ? '#141210' : '#d9b25a' };
+}

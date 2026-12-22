@@ -177,7 +177,8 @@ const STYLE = `
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
-  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true } = opts;
+  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
+    coop = { choisir() {}, manettes: () => 0 } } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -214,7 +215,8 @@ export function createMenu(racine, opts) {
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
+  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), jouer2 = mot('jouer2', '2 JOUEURS', 'Coopération · une manette chacun');
+  const secondaires = [jouer2, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
@@ -321,7 +323,11 @@ export function createMenu(racine, opts) {
     if (garde > 0) return;
     const a = n.dataset.action;
     if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
-    else if (a === 'jouer') lancer(ecran === 'over' ? partie.carte : carte);
+    else if (a === 'jouer') { if (ecran !== 'over') coop.choisir(false); lancer(ecran === 'over' ? partie.carte : carte); }
+    else if (a === 'jouer2') {                      // à deux : deux manettes branchées (le clavier et la souris restent au joueur 1)
+      if (coop.manettes() < 2) { api.avertir(`Branchez deux manettes pour jouer à deux (${coop.manettes()} détectée${coop.manettes() > 1 ? 's' : ''}). Appuyez sur un bouton de chacune pour que le navigateur les voie.`); return; }
+      coop.choisir(true); lancer(carte);
+    }
     else if (a === 'look' || a === 'commandes' || a === 'dev') { foyerAvant = n; ouvrir(a); if (a === 'dev') majDev(); }
     else if (a === 'devActif') { dev.changer({ actif: !dev.lire().actif }); majDev(); }
     else if (a === 'devZombies') { const z = dev.lire().zombies + Number(n.dataset.sens) * DEV_PAS; dev.changer({ zombies: Math.max(DEV_MIN, Math.min(DEV_MAX, z)), actif: true }); majDev(); }

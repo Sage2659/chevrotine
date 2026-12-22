@@ -13,8 +13,8 @@ export function addScore(state, base, x, y) {
 }
 
 export function checkUnlocks(state) {
-  for (const w of WEAPON_LIST) {
-    const a = state.arsenal[w.id];
+  for (const j of state.joueurs || [{ arsenal: state.arsenal }]) for (const w of WEAPON_LIST) {   // à deux : pour chacun
+    const a = j.arsenal[w.id];
     if (!a.unlocked && !a.horsJeu && state.score >= w.unlock) {
       a.unlocked = true; a.ammo = w.start; a.mag = w.mag || 0;
       state.events.push({ type: 'unlock', weapon: w.id });

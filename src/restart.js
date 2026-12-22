@@ -4,9 +4,11 @@
 import { createGame } from './sim/game.js';
 import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
 import { WEAPON_LIST } from './sim/config.js';
+import { ajouterJoueur2, incarner } from './sim/coop.js';
 
 // dev (menu développeur) : { actif, zombies, armes, types } : types : seulement ces ennemis ; chaque manche compte `zombies` ennemis ; armes : toutes débloquées, pleines.
-export function nouvellePartie(state, map, { dev = null, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
+// coop : deux héros (coop.js), chacun avec sa manette.
+export function nouvellePartie(state, map, { coop = false, dev = null, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
   actors.reset();                          // vivants, héros, cadavres libérés (ids réutilisés)
@@ -16,8 +18,13 @@ export function nouvellePartie(state, map, { dev = null, actors, capsules, fx, h
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
   armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main
+  if (coop) {                              // le héros 2 tire la sienne au sort lui aussi
+    incarner(state, ajouterJoueur2(state));
+    armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);
+    incarner(state, state.joueurs[0]);
+  }
   if (dev && dev.actif) state.dev = { zombies: dev.zombies, types: dev.types && dev.types.length ? [...dev.types] : null };
-  if (dev && dev.armes) for (const w of WEAPON_LIST) { const a = state.arsenal[w.id]; a.unlocked = true; a.horsJeu = false; a.ammo = w.max || w.start; a.mag = w.mag ? Math.min(w.mag, a.ammo) : 0; }
+  if (dev && dev.armes) for (const j of state.joueurs) for (const w of WEAPON_LIST) { const a = j.arsenal[w.id]; a.unlocked = true; a.horsJeu = false; a.ammo = w.max || w.start; a.mag = w.mag ? Math.min(w.mag, a.ammo) : 0; }
   if (killcam) { killcam.reset(); view.setZoomEnPlus(1); }   // caméra du dernier kill
   view.follow(state.player.x, state.player.y, 1, true);
 }

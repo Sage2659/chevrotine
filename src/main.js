@@ -59,6 +59,15 @@ function erreur(msg) {
 }
 // Message non bloquant en haut de l'écran (le jeu continue). duree en ms, 0 = permanent.
 let avisMinuterie = 0;
+let coopVoulue = false;   // la prochaine partie : à deux (menu : 2 JOUEURS)
+// Coopération : grossissement qui garde les deux héros à l'écran, avec une marge (1 : la vue normale ; jamais moins de ZOOM_COOP_MIN).
+const ZOOM_COOP_MIN = .62, MARGE_L = 130, MARGE_H = 150;
+function zoomCoop2(view, a, b) {
+  const [l, h] = view.visibleSize(), dx = b.x - a.x, dy = b.y - a.y;
+  const sx = Math.abs(dx - dy) * Math.SQRT1_2, sy = Math.abs(dx + dy) * Math.SQRT1_2 / 2;   // écart à l'écran (sol écrasé 2:1)
+  const z = view.zoomEnPlus ? view.zoomEnPlus() : 1, L = l * z, H = h * z;                    // étendue à grossissement 1
+  return Math.max(ZOOM_COOP_MIN, Math.min(1, (L / 2) / (sx / 2 + MARGE_L), (H / 2) / (sy / 2 + MARGE_H)));
+}
 function avis(msg, duree = 0, console_ = 'warn') {
   if (console_) console[console_](msg);
   avisEl.textContent = msg; avisEl.style.display = 'block';
@@ -85,6 +94,7 @@ try {
   const state = {}, view = createView(canvas), garde = createGarde();
   const tactile = TACTILE ? createTactile(document.getElementById('tactile'), { surPause: () => partie.setPause(true), surArme: i => input.choisirArme(i) }) : null;
   const input = createInput(canvas, tactile ? tactile.api : navigator);
+  const input2 = createInput(null, navigator, null, { pad: 1 });   // coopération : la 2e manette branchée, pour le héros 2
   if (TACTILE) { view.densiteMax = 1.5; view.petitEcran = true; }
   view.setQuality(QUALITE);
   const prForce = parseFloat(params.get('pr'));             // mesures : densité de pixels imposée
@@ -128,12 +138,12 @@ try {
     async demarrer(id) {
       if (monde.id !== id || !actors.isReady()) await peindre();
       await chargerCarte(id); await pret;
-      nouvellePartie(state, monde.map, { ...modules, dev: devManche });   // manche sur mesure : seulement à la partie lancée
+      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue });   // manche sur mesure : seulement à la partie lancée
       chauffer();
     },
     abandonner() { nouvellePartie(state, monde.map, modules); fondT = 0; },
     surEtat(etat, avant) {
-      input.relacher();
+      input.relacher(); input2.relacher();
       if (tactile) tactile.montrer(etat === 'play');
       hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
@@ -149,7 +159,8 @@ try {
   const recharge = { lire: () => rechargeAuto, basculer() { rechargeAuto = !rechargeAuto; try { localStorage.setItem(CLE_RECHARGE, rechargeAuto ? '1' : '0'); } catch { /* stockage refusé */ } } };
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
-    partie, records, carte: CARTE, look, son, points, recharge, dev, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
+    partie, records, carte: CARTE, look, son, points, recharge, dev, tactile: TACTILE,
+    coop: { choisir(oui) { coopVoulue = !!oui; }, manettes: () => { try { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected !== false).length; } catch { return 0; } } }, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
@@ -166,7 +177,8 @@ try {
   // dt : temps réel. Le monde (personnages, corps, balles, douilles, effets) avance de dtMonde, le temps que la simulation vient de
   // lui faire vivre (state.echelleTemps, ralenti.js) ; la caméra et sa secousse, les trous de visibilité, le calque et le HUD gardent le temps réel.
   // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
-  const _bouche = new Vector3(), _base = new Vector3(), _bout = new Vector3();
+  const _bouche = new Vector3(), _bouche2 = new Vector3(), _base = new Vector3(), _bout = new Vector3();
+  const visee2 = [0, 0, 0]; let zoomCoop = 1;      // coopération : point visé par le héros 2 ; recul de la caméra pour les montrer tous les deux
   const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0]; let viseeBornee = false;   // souris au-delà de VISEE_MAX : le viseur reste au bord   // visee : point visé, pour le viseur de la manette
   let curseur = '';
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
@@ -181,8 +193,9 @@ try {
         avis(`Erreur d'affichage des modèles 3D : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error');
       }
     } else capsules.sync(state);
-    const heros = actors.isReady() && !modelesKO ? actors.hero() : null;
-    const bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
+    const heros = actors.isReady() && !modelesKO ? actors.hero() : null, coop = state.joueurs.length > 1;
+    let bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
+    if (coop) { const h2 = actors.isReady() && !modelesKO ? actors.hero(1) : null; bouche = [bouche, h2 ? h2.muzzleWorld(_bouche2) : null]; }   // à deux : le canon de chacun
     if (heros && WEAPONS[state.player.weapon].type === 'melee' && heros.armeWorld(_base, _bout)) fx.suivreArme(_base, _bout);   // traînée des coups
     garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
     garde('Douilles', () => douilles.update(state, dtMonde));
@@ -200,7 +213,11 @@ try {
 
     const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
     if (kc) { view.follow(kc.x, kc.y, dt, true); view.setZoomEnPlus(kc.zoom); }
-    else { view.setZoomEnPlus(1); view.follow(p.x, p.y, dt); }
+    else if (coop) {                                 // à deux : le milieu, assez de recul pour les voir tous les deux
+      const [a, b] = state.joueurs, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * Math.min(1, dt * 3);
+      view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
+    } else { view.setZoomEnPlus(1); view.follow(p.x, p.y, dt); }
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);
@@ -210,7 +227,8 @@ try {
     hud.update(state, perf.fps, perf.ms);
     // en pause : le curseur du système, pas de viseur ; manette, arme baissée (stick de visée lâché) : pas de viseur non plus
     const vise = (partie.etat === 'play' || partie.etat === 'load') && !state.player.repos;
-    garde('Calque', () => overlay.draw(state, view, dt, vise && !viseeBornee ? input.pointer() : null, vise ? visee : null));
+    const vise2 = coop && (partie.etat === 'play' || partie.etat === 'load') && !state.joueurs[1].repos;
+    garde('Calque', () => overlay.draw(state, view, dt, vise && !viseeBornee ? input.pointer() : null, vise ? visee : null, vise2 ? visee2 : null));
     const c = partie.etat === 'play' && !state.over ? 'none' : '';   // le viseur du calque remplace le curseur
     if (c !== curseur) canvas.style.cursor = curseur = c;
   }
@@ -241,12 +259,18 @@ try {
     if (!entree) menu.tick(dt);
     const etat = partie.etat;
     if (etat === 'play' || etat === 'over') {
-      const cmd = input.read(sousCurseur, state.player);
+      const cmd = input.read(sousCurseur, state.player), J = state.joueurs;
       if (tactile) { tactile.maj(state); tactile.viser(state, cmd); }
       visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state); viseeBornee = !!cmd.borne;
       state.player.repos = !!cmd.repos;   // affichage seulement : arme baissée (actors.js)
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
-      state.rechargeAuto = rechargeAuto; stepGame(state, cmd, dt);
+      let entree = cmd;
+      if (J.length > 1) {                              // à deux : chaque manette commande son héros
+        const c2 = input2.read(null, J[1]);
+        visee2[0] = c2.aimX; visee2[1] = c2.aimY; visee2[2] = 36 + (J[1].z0 || 0); J[1].repos = !!c2.repos;
+        entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
+      }
+      state.rechargeAuto = rechargeAuto; stepGame(state, entree, dt);
       choixLaser.retenir(state.laser.actif);
       renderFrame(dt);
       if (state.over && etat === 'play') partie.finir();

@@ -40,6 +40,12 @@ const STYLE = `
   .hud-endurance.vide .hud-jauge > i { background: #8a7a3a; }
   .hud-sante.faible .hud-jauge > i { background: var(--hud-sante-basse); } .hud-sante.faible .hud-pv { color: var(--hud-sante-basse); }
   .hud-pv { min-width: 26px; text-align: right; }
+  .hud-qui { display: none; flex: none; font-weight: 800; font-size: 14px; color: #ffb347; } .coop .hud-qui { display: block; }
+  .hud-j2 { left: 22px; bottom: 22px; width: 220px; display: none; } .hud-j2 .hud-qui { color: #5fd0ff; }
+  .hud-j2 .hud-arme2 { margin-top: 7px; display: flex; align-items: baseline; gap: 8px; font-weight: 800; font-size: 20px; white-space: nowrap; }
+  .hud-j2 .hud-arme2 em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--hud-accent); letter-spacing: .5px; }
+  .hud-j2 .hud-arme2 small { font-size: 13px; color: var(--hud-secondaire); }
+  .hud-j2.terre .hud-jauge > i { background: #555; } .hud-terre { display: none; margin-top: 6px; font-weight: 800; font-size: 13px; color: var(--hud-sante-basse); } .terre .hud-terre { display: block; }
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
   .hud-vague .hud-titre { font-size: 34px; line-height: 34px; color: var(--hud-accent); }
@@ -120,10 +126,19 @@ export function createHud(root, opts = {}) {
   const texte = (t, parent, tag, cls = '') => { const d = el(cls, parent, tag); d.textContent = t; return d; };
 
   const sante = el('hud-bloc hud-sante'), ligne = el('hud-ligne', sante);
+  texte('J1', ligne, 'b', 'hud-qui');               // à deux seulement (classe coop)
   el('hud-coeur', ligne, 'span').setAttribute('aria-label', 'Santé');
   const jauge = el('', el('hud-jauge', ligne, 'span'), 'i'), pv = texte('', ligne, 'b', 'hud-pv');
   const ligneEnd = el('hud-ligne hud-endurance', sante), jaugeEnd = el('', el('hud-jauge', ligneEnd, 'span'), 'i');   // endurance : sous la santé
+  texte('À TERRE · le joueur 2 peut vous relever', sante, 'div', 'hud-terre');
   const rue = el('hud-rue', sante), mention = el('hud-mention'); mention.textContent = ATTRIBUTION;
+  // héros 2 (coopération) : en bas à gauche, santé, endurance, arme, munitions, grenades
+  const j2 = el('hud-bloc hud-j2 coop'), ligne2 = el('hud-ligne', j2);
+  texte('J2', ligne2, 'b', 'hud-qui'); el('hud-coeur', ligne2, 'span');
+  const jauge2 = el('', el('hud-jauge', ligne2, 'span'), 'i'), pv2 = texte('', ligne2, 'b', 'hud-pv');
+  const ligneEnd2 = el('hud-ligne hud-endurance', j2), jaugeEnd2 = el('', el('hud-jauge', ligneEnd2, 'span'), 'i');
+  const arme2 = el('hud-arme2', j2), nom2 = texte('', arme2, 'em'), mun2 = texte('', arme2, 'span'), gren2 = texte('', arme2, 'small');
+  texte('À TERRE · restez près de lui pour le relever', j2, 'div', 'hud-terre');
   const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), vagueDetail = texte('', vague, 'span');
   const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore);
   const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i');
@@ -202,6 +217,19 @@ export function createHud(root, opts = {}) {
     poser('munVide', courante, a.ammo > 0 ? 'hud-courante' : 'hud-courante vide', 'className');
   }
 
+  function majJ2(state) {
+    const J = state.joueurs || [state.player], coop = J.length > 1;
+    sante.classList.toggle('coop', coop); sante.classList.toggle('terre', coop && !!J[0].aTerre);   // après faibleSante, qui refait className
+    poser('j2', j2.style, coop ? 'block' : 'none', 'display');
+    if (!coop) return;
+    const q = J[1], r = Math.max(0, Math.min(1, q.hp / 100)), w = WEAPONS[q.weapon], a = q.arsenal[q.weapon];
+    poser('pv2', pv2, Math.max(0, Math.ceil(q.hp))); poser('jauge2', jauge2.style, `${Math.round(r * 100)}%`, 'width');
+    const en = Math.max(0, Math.min(1, (q.endurance ?? ENDURANCE.max) / ENDURANCE.max));
+    poser('end2', jaugeEnd2.style, `${Math.round(en * 100)}%`, 'width');
+    poser('terre2', j2, q.aTerre ? 'hud-bloc hud-j2 coop terre' : 'hud-bloc hud-j2 coop', 'className');
+    poser('nom2', nom2, w.name.toUpperCase()); poser('mun2', mun2, texteMunitions(w, a).join(''));
+    poser('gren2', gren2, `${q.grenades || 0} gren.`);
+  }
   function majGrenades(state) {
     const n = state.player.grenades || 0;
     if (change('grenades', n)) { nbGrenades.textContent = `×${n}`; grenades.classList.toggle('aucune', !n); }
@@ -232,7 +260,7 @@ export function createHud(root, opts = {}) {
       const [titre, detail] = texteVague(state);
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail);
       if (change('score', state.score)) score.textContent = nombre(state.score);
-      majRue(state); majRecord(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state);
+      majRue(state); majRecord(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); majJ2(state);
       poser('bords', bords.style, String(Math.round((1 - (state.echelleRalenti ?? state.echelleTemps)) / (1 - LENT) * 10) / 10), 'opacity');
       if (dernierPv !== null && p.hp < dernierPv) voileT = performance.now();
       dernierPv = p.hp;

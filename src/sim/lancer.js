@@ -108,7 +108,6 @@ export function updateLancers(state, dt) {
     if ((P[i].t -= dt) > 0) continue;
     const { x, y } = P[i]; P.splice(i, 1);
     state.events.push({ type: 'impactLance', x, y });
-    const p = state.player;
-    if (Math.hypot(p.x - x, p.y - y) < LANCER.rayon) hurtPlayer(state, LANCER.degats);
+    for (const p of state.joueurs || [state.player]) if (Math.hypot(p.x - x, p.y - y) < LANCER.rayon) hurtPlayer(state, LANCER.degats, p);
   }
 }

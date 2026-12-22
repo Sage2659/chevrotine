@@ -21,6 +21,7 @@ export function createKillcam(scene) {
       for (const e of events) {
         if (e.type !== 'ralenti' || !e.debut || !e.mort) continue;
         const m = e.mort, tir = TIRS.includes(m.cause);
+        if (Array.isArray(bouche)) bouche = bouche[m.j || 0];
         const de = bouche ? bouche.clone() : new THREE.Vector3(m.sx, HAUT_BALLE, m.sy);
         cam = { t: 0, mort: m, tir, de, vers: new THREE.Vector3(m.x, HAUT_MORT + (m.z0 || 0), m.y) };
         balle.rotation.set(0, -Math.atan2(cam.vers.z - de.z, cam.vers.x - de.x), 0);

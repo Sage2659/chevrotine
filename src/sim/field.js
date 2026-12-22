@@ -43,11 +43,13 @@ function pop(F) {
 
 // options : { max: distance maximale en cases (Infinity par défaut), champ: tampons de createField (neufs par défaut) }.
 // Renvoie champ.dist.
-export function computeField(map, sc, sr, { max = Infinity, champ: F = createField(map) } = {}) {
+// autres : d'autres cases de départ (indices), à distance 0 elles aussi (à deux : chacun des héros).
+export function computeField(map, sc, sr, { max = Infinity, champ: F = createField(map), autres = [] } = {}) {
   const { cols } = map, { dist, cases } = F;
   for (let k = 0; k < F.n; k++) dist[cases[k]] = Infinity;
   F.n = 0; F.hn = 0; F.calculs++;
   const s = sr * cols + sc; dist[s] = 0; cases[F.n++] = s; push(F, 0, s);
+  for (const a of autres) if (dist[a] !== 0) { dist[a] = 0; cases[F.n++] = a; push(F, 0, a); }
   while (F.hn) {
     const d = F.hk[0], i = pop(F); if (d > dist[i]) continue;
     const c = i % cols, r = (i / cols) | 0;

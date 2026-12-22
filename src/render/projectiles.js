@@ -39,6 +39,7 @@ export function createProjectiles() {
     s.ux = ux; s.uy = uy; s.ox = b.x; s.oy = b.y; s.canon = -Infinity; s.lx = s.ly = 0; s.h = HAUT_DEFAUT;
     s.x = b.x - b.vx * dt; s.y = b.y - b.vy * dt; s.bx = NaN;
     if (!tir) return;
+    if (Array.isArray(bouche)) bouche = bouche[tir.j || 0];   // à deux : le canon du héros qui a tiré
     const mx = bouche ? bouche.x : tir.x, my = bouche ? bouche.z : tir.y, a = (mx - b.x) * ux + (my - b.y) * uy;
     s.canon = a; s.lx = mx - b.x - ux * a; s.ly = my - b.y - uy * a; s.x = mx; s.y = my;
     if (bouche) s.h = bouche.y;
