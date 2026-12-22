@@ -1,0 +1,128 @@
+// Outils communs aux générateurs de cartes du mode roguelite (suburbs.js, stripmall.js) : tirages, grille, arbres, voitures,
+// bâtiments, conteneurs et leur butin. Pur : ni DOM ni Math.random.
+//   graine(seed) → rng ; chantier(rng, cols, rows, measureText) → la carte en construction (tableaux au format de city.js) et de
+//   quoi la remplir. Les tirages se font dans l'ordre des appels : en changer l'ordre change toutes les cartes.
+import { TILE_VILLE } from './city.js';
+
+export const T = TILE_VILLE;
+export const COTES = ['N', 'E', 'S', 'W'], DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+const VOIT_L = 2.2, VOIT_l = .9, VOIT_PV = 260;      // cases (city.js : 4,4 m × 1,8 m)
+// Types de case (arena.js)
+export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15;
+
+export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', '#1f2a3a', '#7a2f4f', '#c9c3b5', '#e0b13a'];
+export const COULEUR_PICKUP = '#b83a32';
+
+// Conteneurs : nom affiché, durée de la fouille [s], bruit [m], chance d'alarme.
+export const SORTES = {
+  voiture: { nom: 'la voiture', duree: 2.5, bruit: 8, alarme: .12 },
+  maison: { nom: 'la maison', duree: 3, bruit: 2 },
+  caisse: { nom: 'la caisse', duree: 1.2, bruit: 1 },
+  garage: { nom: 'l’établi du garage', duree: 1.5, bruit: 2 },
+  cadavre: { nom: 'le corps', duree: 2, bruit: 0 },
+  voisin: { nom: 'le corps du voisin', duree: 2, bruit: 0 },
+  gunshop: { nom: 'le gun shop', duree: 4, bruit: 4 },
+  drugstore: { nom: 'le drugstore', duree: 4, bruit: 3 },
+  sherif: { nom: 'le poste du shérif', duree: 4, bruit: 3 },
+  epicerie: { nom: 'l’épicerie', duree: 4, bruit: 3 },
+  pickup: { nom: 'le pick-up', duree: 1.5, bruit: 0 },
+  // strip mall
+  rayon: { nom: 'le rayon', duree: 2, bruit: 2 },
+  tiroir: { nom: 'la caisse enregistreuse', duree: 1.5, bruit: 4 },
+  palette: { nom: 'la palette', duree: 2.5, bruit: 2 },
+  benne: { nom: 'la benne', duree: 2, bruit: 5 },
+  diner: { nom: 'le diner', duree: 4, bruit: 3 },
+  laverie: { nom: 'le monnayeur de la laverie', duree: 3, bruit: 8 },
+  quincaillerie: { nom: 'la quincaillerie', duree: 4, bruit: 4 },
+  armurerie: { nom: 'le gun shop', duree: 5, bruit: 6 },
+  station: { nom: 'la station-service', duree: 4, bruit: 3 },
+  generateur: { nom: 'le groupe électrogène', duree: 3, bruit: 6 },
+  jerrican: { nom: 'le jerrican', duree: 1, bruit: 1 },
+};
+
+// mulberry32 : suite de tirages 0…1 fixée par la graine.
+export function graine(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function chantier(rng, cols, rows, measureText) {
+  const grid = new Uint8Array(cols * rows).fill(HERBE), bid = new Uint16Array(cols * rows), carAt = new Uint16Array(cols * rows);
+  const bHgt = [0], bNat = [0], buildings = [], trees = [], lamps = [], cars = [], labels = [], conteneurs = [];
+  const idx = (c, r) => r * cols + c, dans = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows;
+  const lire = (c, r) => (dans(c, r) ? grid[idx(c, r)] : MUR);
+  const poser = (c, r, t) => { if (dans(c, r)) grid[idx(c, r)] = t; };
+  const remplir = (c0, r0, w, h, t) => { for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) poser(c, r, t); };
+  const alea = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const unDe = l => l[Math.floor(rng() * l.length)];
+
+  function arbre(c, r) {
+    if (!dans(c, r)) return;
+    poser(c, r, ARBRE);
+    trees.push({ x: (c + .5 + (rng() - .5) * .3) * T, y: (r + .5 + (rng() - .5) * .3) * T, s: .8 + rng() * .5, v: Math.floor(rng() * 3) });
+  }
+  function batiment(c0, r0, w, h, hauteur, nat) {
+    const id = buildings.length + 1;
+    bHgt[id] = hauteur; bNat[id] = nat;
+    buildings.push({ id, h: hauteur, nat, pts: [[c0, r0], [c0 + w, r0], [c0 + w, r0 + h], [c0, r0 + h]] });
+    for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) { poser(c, r, BATI); bid[idx(c, r)] = id; }
+    return id;
+  }
+  // Voiture garée : centre (cx, cy) [cases], horizontale ou verticale ; ses deux cases doivent être libres de passage.
+  function voiture(cx, cy, horizontale, sens, couleur = unDe(COULEURS), fouillable = true) {
+    const cells = horizontale ? [[Math.floor(cx - .5), Math.floor(cy)], [Math.floor(cx + .5), Math.floor(cy)]] : [[Math.floor(cx), Math.floor(cy - .5)], [Math.floor(cx), Math.floor(cy + .5)]];
+    if (cells.some(([c, r]) => ![ROUTE, PAVE, TROTTOIR, HERBE, SOL].includes(lire(c, r)))) return -1;
+    const n = cars.length;
+    for (const [c, r] of cells) { poser(c, r, VOITURE); carAt[idx(c, r)] = n + 1; }
+    cars.push({ x: cx * T, y: cy * T, ang: (horizontale ? 0 : Math.PI / 2) + (sens < 0 ? Math.PI : 0), L: VOIT_L * T, Wd: VOIT_l * T, color: couleur, hp: VOIT_PV, cells: cells.map(([c, r]) => idx(c, r)) });
+    if (fouillable) conteneur('voiture', cx, cy, { voiture: n });
+    return n;
+  }
+  function conteneur(sorte, c, r, plus = {}) {
+    const s = SORTES[sorte];
+    const o = { id: conteneurs.length, x: c * T, y: r * T, sorte, nom: s.nom, duree: s.duree, bruit: s.bruit, alarme: s.alarme || 0, butin: butin(sorte), ...plus };
+    conteneurs.push(o);
+    return o;
+  }
+  function butin(sorte) {
+    const b = [], si = p => rng() < p;
+    const dollars = (a, z) => b.push({ k: 'dollars', n: alea(a, z) });
+    switch (sorte) {
+      case 'voiture': if (si(.45)) b.push({ k: 'cartouches', n: alea(1, 2) }); if (si(.3)) dollars(5, 25); if (si(.25)) b.push({ k: 'pansement', n: 1 }); if (si(.05)) b.push({ k: 'grenade', n: 1 }); break;
+      case 'maison': if (si(.6)) b.push({ k: 'nourriture', n: 1 }); if (si(.35)) b.push({ k: 'pansement', n: 1 }); if (si(.5)) dollars(5, 30); if (si(.12)) b.push({ k: 'bandage', n: 1 }); if (si(.15)) b.push({ k: 'cartouches', n: alea(1, 2) }); break;
+      case 'caisse': if (si(.35)) b.push({ k: 'cartouches', n: alea(1, 3) }); if (si(.3)) b.push({ k: 'pansement', n: 1 }); if (si(.3)) b.push({ k: 'nourriture', n: 1 }); if (si(.3)) dollars(3, 15); break;
+      case 'cadavre': dollars(10, 40); b.push({ k: 'cartouches', n: alea(2, 3) }); if (si(.5)) b.push({ k: 'bandage', n: 1 }); if (si(.3)) b.push({ k: 'arme', id: 'pistol', n: 6 }); break;
+      case 'gunshop': b.push({ k: 'arme', id: 'pistol', n: 18 }, { k: 'cartouches', n: alea(4, 6) }, { k: 'grenade', n: 1 }); break;
+      case 'drugstore': b.push({ k: 'trousse', n: 1 }, { k: 'bandage', n: 2 }, { k: 'pansement', n: 2 }); break;
+      case 'sherif': b.push({ k: 'arme', id: 'pistol', n: 12 }, { k: 'bandage', n: 1 }); dollars(20, 50); break;
+      case 'epicerie': b.push({ k: 'nourriture', n: 3 }); dollars(20, 60); break;
+      case 'garage': b.push({ k: 'arme', id: unDe(['bat', 'pied', 'barre']), n: 1 }); if (si(.5)) b.push({ k: 'cartouches', n: 1 }); break;
+      case 'voisin': b.push({ k: 'cles', n: 1 }); dollars(5, 20); break;
+      // strip mall
+      case 'rayon': if (si(.4)) b.push({ k: 'nourriture', n: alea(1, 2) }); if (si(.25)) b.push({ k: 'pansement', n: 1 }); if (si(.12)) b.push({ k: 'bandage', n: 1 }); if (si(.2)) b.push({ k: 'cartouches', n: alea(1, 2) }); if (si(.15)) dollars(3, 12); break;
+      case 'tiroir': dollars(15, 45); break;
+      case 'palette': b.push({ k: unDe(['nourriture', 'bandage', 'cartouches']), n: 2 }); if (si(.5)) b.push({ k: 'cartouches', n: alea(2, 3) }); if (si(.35)) b.push({ k: 'grenade', n: 1 }); if (si(.3)) b.push({ k: 'trousse', n: 1 }); if (si(.5)) dollars(15, 40); break;
+      case 'benne': if (si(.4)) b.push({ k: 'nourriture', n: 1 }); if (si(.3)) dollars(2, 10); if (si(.15)) b.push({ k: 'arme', id: unDe(['bat', 'barre']), n: 1 }); break;
+      case 'diner': b.push({ k: 'nourriture', n: 4 }); dollars(20, 50); break;
+      case 'laverie': dollars(35, 70); if (si(.5)) b.push({ k: 'pansement', n: 2 }); break;
+      case 'quincaillerie': b.push({ k: 'arme', id: unDe(['hache', 'hache', 'barre']), n: 1 }); if (si(.6)) b.push({ k: 'bandage', n: 1 }); break;
+      case 'armurerie': b.push({ k: 'arme', id: 'shotgun', n: 10 }, { k: 'cartouches', n: alea(4, 6) }, { k: 'grenade', n: 2 }); break;
+      case 'station': b.push({ k: 'nourriture', n: 2 }, { k: 'pansement', n: 1 }); dollars(20, 45); break;
+      case 'jerrican': b.push({ k: 'essence', n: 1 }); break;
+      default: break;
+    }
+    return b;
+  }
+
+  function etiquette(nom, tx, ty, ang) {
+    const fs = Math.round(T * .6), w = measureText(nom, fs) + nom.length * 3;
+    labels.push({ tx, ty, x: tx * T, y: ty * T, ang, name: nom, fs, w });
+  }
+
+  return { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, idx, dans, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, etiquette };
+}

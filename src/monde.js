@@ -3,11 +3,12 @@
 //   ville : décor de la ville à mettre à jour à chaque image (cityMesh.js), null dans l'arène.
 //   neuve : recharger même si c'est déjà la carte affichée (suburbs : une nouvelle carte à chaque partie).
 // Les données de Bressuire (180 Ko, lues une fois, jamais modifiées par une partie) restent en mémoire ; le décor, non.
-// Les suburbs (sim/suburbs.js) sont générés à chaque chargement, avec une nouvelle graine (?graine=n : imposée).
+// Les cartes du mode roguelite (sim/suburbs.js, sim/stripmall.js) sont générées à chaque chargement, avec une nouvelle graine (?graine=n : imposée).
 // quartier : rang dans la partie roguelite (avec ?graine=n, la graine n + quartier - 1). L'abri (sim/abri.js) est toujours le même.
 import { buildArena } from './sim/arena.js';
 import { buildCity } from './sim/city.js';
 import { buildSuburbs } from './sim/suburbs.js';
+import { buildStripmall } from './sim/stripmall.js';
 import { buildAbri } from './sim/abri.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
@@ -23,8 +24,9 @@ function graineVoulue() {
   const g = parseInt(new URLSearchParams(location.search).get('graine'), 10);
   return Number.isFinite(g) ? g : Math.floor(Math.random() * 2 ** 31);
 }
+const GENERATEURS = { suburbs: buildSuburbs, stripmall: buildStripmall };
 async function lireCarte(id, quartier) {
-  if (id === 'suburbs') return buildSuburbs(graineVoulue() + quartier - 1, mesureur(), quartier);
+  if (GENERATEURS[id]) return GENERATEURS[id](graineVoulue() + quartier - 1, mesureur(), quartier);
   if (id === 'abri') return buildAbri();
   if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : buildArena();
   return cartes[id];

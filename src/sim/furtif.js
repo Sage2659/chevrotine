@@ -8,10 +8,10 @@ import { fieldStep } from './field.js';
 
 export const PAR_METRE = 24;                         // unités par mètre (1 case = 2 m = 48 unités)
 // Vision : cône (degrés) et portée (m), bulle tout autour (m) ; accroupi : portée × ACCROUPI ; nuit : portée NUIT, lampe
-// allumée la nuit : × LAMPE ; VU_S : s à voir le joueur avant de l'alerter (deux fois moins la nuit ou intrigué).
+// allumée la nuit ou dans un intérieur noir : × LAMPE ; sans lampe dans un intérieur noir : × NOIR ; VU_S : s à voir le joueur avant de l'alerter (deux fois moins la nuit ou intrigué).
 // Bulle : il sent le héros tout autour de lui, même dans son dos ; accroupi, pas de bulle (on peut l'exécuter) ; en courant,
 // la bulle l'alerte d'un coup, sinon elle compte comme le voir (VU_S avant l'alerte : le temps d'un coup de couteau).
-export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, vuS: .6 };
+export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, vuS: .6 };
 const court = p => p.moving && !p.marche && !p.accroupi;
 export const CRI_M = 6;                              // un zombie qui s'alerte alerte ceux qui sont à moins de CRI_M
 export const PERDU_S2 = 5, INTRIGUE_S = 9;           // s : alerté qui ne voit plus le joueur ; intrigué qui ne trouve rien
@@ -26,7 +26,8 @@ export function voit(state, e, p) {
   if (!p.accroupi && d < VUE.bulle * PAR_METRE + e.r + p.r) return lineClear(state, e.x, e.y, p.x, p.y);
   let portee = (r && r.nuit ? VUE.nuit : VUE.portee) * PAR_METRE;
   if (p.accroupi) portee *= VUE.accroupi;
-  if (r && r.nuit && p.lampe) portee *= VUE.lampe;
+  if (r && (r.nuit || r.noir) && p.lampe) portee *= VUE.lampe;
+  else if (r && r.noir && !r.nuit) portee *= VUE.noir;
   if (d > portee) return false;
   if (ecartAngle(Math.atan2(dy, dx), e.ang) > VUE.cone * Math.PI / 360) return false;
   return lineClear(state, e.x, e.y, p.x, p.y);
@@ -47,11 +48,11 @@ export function alerter(state, e, crier = true) {
   for (const o of state.enemies) if (o !== e && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < CRI_M * PAR_METRE) alerter(state, o, false);
 }
 
-// Bruit entendu : les zombies calmes ou intrigués vont voir (x, y).
-export function intriguer(state, e, x, y) {
+// Bruit entendu : les zombies calmes ou intrigués vont voir (x, y) ; champ (field.js) : le chemin jusque-là, si le bruit ne vient pas du héros.
+export function intriguer(state, e, x, y, champ = null) {
   if (e.dead || e.etat === 'alerte') return;
   if (e.etat !== 'intrigue') state.events.push({ type: 'intrigue', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id });
-  e.etat = 'intrigue'; e.cible = { x, y }; e.intrigueT = INTRIGUE_S;
+  e.etat = 'intrigue'; e.cible = { x, y, champ }; e.intrigueT = INTRIGUE_S;
 }
 
 // Une fois par pas et par zombie, avant qu'il bouge. Renvoie null s'il est alerté (il charge, game.js s'en occupe), sinon
@@ -82,12 +83,12 @@ export function percevoir(state, e, p, dt) {
   return errer(state, e, dt);
 }
 
-// Vers un point : tout droit s'il est en vue, sinon par le champ de navigation (qui mène vers le héros : le bruit venait de lui).
+// Vers un point : tout droit s'il est en vue, sinon par son champ de navigation (à défaut, celui du héros : le bruit venait de lui).
 function allerVers(state, e, c, k, dt) {
   const dx = c.x - e.x, dy = c.y - e.y, d = Math.hypot(dx, dy);
   if (d < 20) { e.ang += dt * 1.2; return { ux: 0, uy: 0, k: 0 }; }   // arrivé : il regarde autour
   if (lineClear(state, e.x, e.y, c.x, c.y)) return { ux: dx / d, uy: dy / d, k };
-  const s = fieldStep(state.map, state.field, e.x, e.y);
+  const s = fieldStep(state.map, c.champ || state.field, e.x, e.y);
   if (s) { const m = Math.hypot(s.dc, s.dr); return { ux: s.dc / m, uy: s.dr / m, k }; }
   return { ux: dx / d, uy: dy / d, k };
 }

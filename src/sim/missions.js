@@ -1,0 +1,30 @@
+// Les cartes d'une partie roguelite, dans l'ordre, et ce qu'on y fait. Pur : lu par le HUD, la carte et le calque.
+//   carteDe(quartier) → id de la carte ; etape(state) → { texte, cible { x, y } | null, repere, sue } : ce qu'il faut faire maintenant ;
+//     sue : on sait où c'est, la carte le montre sans l'avoir vu ; MISSIONS[id] : textes du pick-up et de l'objectif accompli.
+// Les cartes 3 à 5 du plan (docs/game-design/chevrotine-roguelite.md) n'existent pas encore : les deux premières y reviennent.
+export const PARCOURS = ['suburbs', 'stripmall', 'suburbs', 'stripmall', 'suburbs'];
+export const carteDe = quartier => PARCOURS[(Math.max(1, quartier) - 1) % PARCOURS.length];
+export const GENEREES = [...new Set(PARCOURS)];      // cartes refaites à chaque chargement
+
+export const MISSIONS = {
+  suburbs: {
+    conseil: 'le bruit les attire', manque: 'Les clés manquent :', refus: 'Il faut les clés du pick-up', partir: 'Forcer le barrage avec', sortie: 'PICK-UP · SORTIE',
+    trouve: 'Les clés du pick-up', annonce: ['LES CLÉS DU PICK-UP', 'Rejoignez le pick-up au barrage'],
+  },
+  stripmall: {
+    conseil: 'gare aux alarmes', manque: 'Réservoir vide :', refus: 'Le réservoir est vide', partir: 'Faire le plein et partir avec', sortie: 'PICK-UP',
+    trouve: 'Un jerrican plein', annonce: ['DE L’ESSENCE', 'Ramenez le jerrican au pick-up'],
+  },
+};
+export const missionDe = state => MISSIONS[state.map.id] || MISSIONS.suburbs;
+
+export function etape(state) {
+  const r = state.rogue, { map } = state;
+  if (r.abri) return { texte: 'Dépensez, reposez-vous, puis repartez', cible: null, repere: '' };
+  if (map.id === 'stripmall') {
+    if (r.cles) return { texte: 'Ramenez le jerrican au pick-up', cible: null, repere: '' };
+    if (r.courant) return { texte: 'Prenez un jerrican dans la réserve', cible: map.essence, repere: 'JERRICAN', sue: true };
+    return { texte: 'Rallumez le groupe électrogène', cible: map.objectif, repere: 'GROUPE ÉLECTROGÈNE' };
+  }
+  return r.cles ? { texte: 'Rejoignez le pick-up au barrage', cible: null, repere: '' } : { texte: 'Trouvez les clés du pick-up', cible: map.objectif, repere: 'CLÉS' };
+}

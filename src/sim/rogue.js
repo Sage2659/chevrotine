@@ -1,24 +1,28 @@
 // Mode roguelite : la partie sur une carte générée (suburbs.js). Pur, aléatoire par state.rng.
 // docs/game-design/chevrotine-roguelite.md, sections 5 à 7.
 //   state.rogue : { t (s depuis l'aube), heure (6 à 24+), nuit, tapage (jauge cachée), calmeT, nerveux, horde, nuitT,
-//     abri (vrai entre deux quartiers, abri.js), quartier (1 à QUARTIERS), duree (s jouées avant cette carte), passage ('abri' ou
-//     'suburbs' : la carte est finie, main.js charge la suivante), cles, montre, victoire, proche (conteneur à portée), fouille { c, t }, alarme { x, y, t }, vus (cases découvertes),
+//     abri (vrai entre deux quartiers, abri.js), quartier (1 à QUARTIERS), duree (s jouées avant cette carte), passage ('abri' ou la carte suivante, missions.js :
+//     cette carte est finie, main.js charge l'autre), cles (de quoi faire partir le pick-up), montre, victoire, proche (conteneur à portée), fouille { c, t }, vus (cases découvertes),
+//     alarmes [{ x, y, n (rang de la voiture, -1 : aucune), t, pouls, metres, pas, moteur (le groupe électrogène), champ }] : bruits qui durent, sonnees (voitures dont l'alarme a servi),
+//     courant (le groupe électrogène tourne), dedans (dans le magasin géant), noir (dedans et sans courant : la lampe y sert comme la nuit),
 //     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
 //   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
 //   joueur : soins { nourriture, pansement, bandage, trousse }, dollars, accroupi, lampe, marche, soin { k, t, duree }, execT
-// Événements : horde, hordeFin, nerveux, nuit, fouille { x, y, duree }, fouilleFin, alarme { x, y }, message { texte },
-//   objectif (les clés), victoire ; et 'pickup' { x, y, textes } pour le butin (textes flottants, comme les caisses).
+// Événements : horde { n, appat (elle court vers une alarme) }, hordeFin, nerveux, nuit, fouille { x, y, duree }, fouilleFin, alarme { x, y }, message { texte },
+//   objectif (de quoi partir), courant { x, y }, victoire ; et 'pickup' { x, y, textes } pour le butin (textes flottants, comme les caisses).
 import { WEAPONS, WEAPON_LIST } from './config.js';
 import { creerEnnemi, spawnPoint, MAX_VIVANTS } from './game.js';
 import { GRENADES_MAX } from './grenades.js';
 import { intriguer, PAR_METRE } from './furtif.js';
 import { isSolid } from './arena.js';
+import { computeField } from './field.js';
+import { CARRELAGE, RIDEAU } from './chantier.js';
+import { carteDe, missionDe } from './missions.js';
 import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
 import { reglee, usureMax } from './ameliorations.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
-export const AVANT_NUIT_S = 420;                     // 7 min de l'aube à la nuit sur la première carte
-export const HEURE_S = AVANT_NUIT_S / (NUIT - AUBE); // s de jeu par heure
+export const AVANT_NUIT_S = 420;                     // 7 min de l'aube à la nuit, sauf carte qui en décide autrement (map.avantNuit)
 // Jauge de tapage : seuils, décroissance (/s) après CALME_S s sans bruit fort.
 export const NERVEUX = 60, HORDE = 130, DECROIT = 3, CALME_S = 4;
 export const HORDE_TAILLE = 10, HORDE_PAS = .7;      // zombies d'une horde, s entre deux
@@ -26,6 +30,10 @@ export const HORDE_TAILLE = 10, HORDE_PAS = .7;      // zombies d'une horde, s e
 export const BRUIT_ALLURE = { accroupi: 0, marche: 3, course: 8 };
 export const BRUIT_ARME = { couteau: 1, bat: 6, pied: 6, barre: 6, hache: 6, katana: 3, pistol: 25, dual: 25, double: 45, shotgun: 45, autoshotgun: 45 };
 export const BRUIT_EXPLOSION = 70, ALARME_M = 60, ALARME_S = 20;
+// Voiture à alarme (strip mall) : elle sonne à coup sûr si on la fouille debout, une fois sur quatre accroupi, et si une balle,
+// un coup ou une explosion la touche. Au-delà de APPAT_M, la horde que déclenche une alarme court vers elle, pas vers le héros.
+export const ALARME_DOUCE = .25, ALARME_SOUFFLE = 200, APPAT_M = 12;
+export const MOTEUR_M = 30, MOTEUR_S = 40, MOTEUR_DEPART = 45;   // groupe électrogène : portée et durée du ronflement, démarrage
 // Vitesse du héros (part de PLAYER_SPEED) : accroupi, en marchant, en se soignant.
 export const VITESSE = { accroupi: .45, marche: .55, soin: .4 };
 export const PORTEE_FOUILLE = 46, PORTEE_VOITURE = 74;   // unités, du héros au point du conteneur
@@ -39,11 +47,12 @@ export function initRogue(state) {
   const { map } = state, p = state.player;
   state.rogue = {
     t: 0, heure: AUBE, nuit: false, tapage: 0, calmeT: 0, nerveux: false, horde: null, nuitT: 0, hordes: 0,
-    cles: false, montre: false, victoire: false, proche: null, fouille: null, alarme: null, interAvant: false, soinAvant: false,
+    cles: false, montre: false, victoire: false, proche: null, fouille: null, alarmes: [], sonnees: new Set(), courant: false, dedans: false, noir: false, interAvant: false, soinAvant: false,
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, rayon: null, armeDuJour: null,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
+  if (map.rideau) for (const k of map.rideau) map.grid[k] = RIDEAU;   // seule chose de la carte qu'une partie modifie
   state.chien = null;                                // il se trouve après les cinq cartes
   state.inBreak = true; state.breakT = Infinity;
   state.events.length = 0;
@@ -62,12 +71,22 @@ export function initRogue(state) {
 
 // ---------- bruit ----------
 // Un bruit de rayon `metres` en (x, y) : les zombies qui l'entendent viennent voir ; la jauge monte au-delà de 5 m.
-export function bruit(state, x, y, metres) {
+// champ : chemins vers (x, y), quand ce n'est pas le héros qui fait ce bruit ; jauge faux : il ne fait pas monter le tapage.
+export function bruit(state, x, y, metres, champ = null, jauge = true) {
   const r = state.rogue; if (!r || r.abri || !(metres > 0)) return;
   const R = metres * PAR_METRE;
-  for (const e of state.enemies) if (Math.hypot(e.x - x, e.y - y) < R) intriguer(state, e, x, y);
-  if (metres > 5) { r.tapage += metres - 5; r.calmeT = 0; }
+  for (const e of state.enemies) if (Math.hypot(e.x - x, e.y - y) < R) intriguer(state, e, x, y, champ);
+  if (jauge && metres > 5) { r.tapage += metres - 5; r.calmeT = 0; }
 }
+
+// Un bruit qui dure à sa place : alarme de voiture (n : son rang, elle ne sonne qu'une fois) ou groupe électrogène.
+export function sonner(state, x, y, n = -1, plus = {}) {
+  const r = state.rogue, { map } = state, T = map.tile;
+  if (n >= 0) { if (r.sonnees.has(n) || (state.cars[n] && state.cars[n].wreck)) return; r.sonnees.add(n); }
+  r.alarmes.push({ x, y, n, t: ALARME_S, pouls: 0, metres: ALARME_M, pas: 2, moteur: false, champ: computeField(map, Math.floor(x / T), Math.floor(y / T), { max: map.fieldMax }), ...plus });
+  if (!plus.moteur) state.events.push({ type: 'alarme', x, y });
+}
+const antivol = (state, n) => !!(state.map.cars && state.map.cars[n] && state.map.cars[n].antivol);
 
 // Les événements de ce pas qui font du bruit : tirs, coups, explosions, morts.
 export function entendre(state) {
@@ -76,14 +95,18 @@ export function entendre(state) {
   for (let i = r.evN; i < ev.length; i++) {
     const e = ev[i];
     if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
-    else if (e.type === 'explosion') bruit(state, e.x, e.y, BRUIT_EXPLOSION);
+    else if (e.type === 'explosion') {
+      bruit(state, e.x, e.y, BRUIT_EXPLOSION);
+      state.cars.forEach((v, n) => { if (antivol(state, n) && Math.hypot(v.x - e.x, v.y - e.y) < ALARME_SOUFFLE) sonner(state, v.x, v.y, n); });
+    } else if (e.type === 'carHit' && antivol(state, e.n)) sonner(state, state.cars[e.n].x, state.cars[e.n].y, e.n);
     else if (e.type === 'death') { r.tapage += e.execution ? 1 : 5; if (e.execution) r.executions = (r.executions || 0) + 1; }
   }
   r.evN = ev.length;
 }
 
 // ---------- horloge, jauge, hordes, nuit ----------
-export function heureDe(t) { return AUBE + t / HEURE_S; }
+// Heure après t secondes sur une carte où la nuit tombe au bout de avantNuit secondes.
+export function heureDe(t, avantNuit = AVANT_NUIT_S) { return AUBE + t * (NUIT - AUBE) / avantNuit; }
 export function texteHeure(h) { const m = Math.floor(h * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 
 function renfort(state, etat) {
@@ -98,7 +121,7 @@ function renfort(state, etat) {
 export function updateRogue(state, dt) {
   const r = state.rogue, p = state.player;
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
-  r.heure = heureDe(r.t);
+  const avantNuit = state.map.avantNuit || AVANT_NUIT_S; r.heure = heureDe(r.t, avantNuit);
   if (!r.nuit && r.heure >= NUIT) { r.nuit = true; state.events.push({ type: 'nuit' }); }
   // la jauge retombe doucement quand on se fait oublier
   r.calmeT += dt;
@@ -109,28 +132,37 @@ export function updateRogue(state, dt) {
     for (let i = 0; i < 3; i++) { const e = renfort(state, 'intrigue'); if (e) { e.cible = { x: p.x, y: p.y }; e.intrigueT = 20; } }
   } else if (r.nerveux && r.tapage < NERVEUX / 2 && !r.horde) r.nerveux = false;
   if (!r.horde && r.tapage >= HORDE) {
-    r.hordes++; r.horde = { reste: HORDE_TAILLE + (r.nuit ? 6 : 0), pasT: 1.5, vivants: [] };
-    state.events.push({ type: 'horde', n: r.horde.reste });
+    // déclenchée par une alarme, loin du héros : elle court vers l'alarme (un appât)
+    const loin = r.alarmes.find(a => !a.moteur && Math.hypot(a.x - p.x, a.y - p.y) > APPAT_M * PAR_METRE) || null;
+    r.hordes++; r.horde = { reste: HORDE_TAILLE + (r.nuit ? 6 : 0), pasT: 1.5, vivants: [], appat: loin };
+    state.events.push({ type: 'horde', n: r.horde.reste, appat: !!loin });
   }
   if (r.horde) {
     const h = r.horde;
     if (h.reste > 0 && (h.pasT -= dt) <= 0) {
       h.pasT = HORDE_PAS * (.6 + state.rng() * .8);
-      const e = renfort(state, 'alerte'); if (e) { h.reste--; h.vivants.push(e); }
+      const e = renfort(state, h.appat ? 'intrigue' : 'alerte'); if (e) { h.reste--; h.vivants.push(e); if (h.appat) { e.cible = h.appat; e.intrigueT = 25; } }
     }
-    h.vivants = h.vivants.filter(e => !e.dead);
+    h.vivants = h.vivants.filter(e => !e.dead && !(h.appat && e.etat === 'calme'));
     if (!h.reste && !h.vivants.length) { r.horde = null; r.tapage = 0; r.nerveux = false; state.events.push({ type: 'hordeFin' }); }
   }
   // la nuit : il en arrive sans cesse, de plus en plus vite
   if (r.nuit) {
     r.nuitT -= dt;
-    if (r.nuitT <= 0) { const m = (r.heure - NUIT) * HEURE_S / 60; r.nuitT = Math.max(1.2, 7 - m * 1.5); renfort(state, 'alerte'); }
+    if (r.nuitT <= 0) { const m = (r.t - avantNuit) / 60; r.nuitT = Math.max(1.2, 7 - m * 1.5); renfort(state, 'alerte'); }
   }
-  // alarme de voiture : un bruit qui dure
-  if (r.alarme) {
-    r.alarme.t -= dt; r.alarme.pouls = (r.alarme.pouls || 0) - dt;
-    if (r.alarme.pouls <= 0) { r.alarme.pouls = 2; bruit(state, r.alarme.x, r.alarme.y, ALARME_M); }
-    if (r.alarme.t <= 0) r.alarme = null;
+  // alarmes et groupe électrogène ; à plusieurs, un seul fait monter la jauge. Une voiture détruite se tait.
+  if (r.alarmes.length) {
+    const premiere = r.alarmes.find(a => !a.moteur);
+    for (const a of r.alarmes) {
+      a.t -= dt; if (a.n >= 0 && state.cars[a.n].wreck) a.t = 0;
+      if (a.t > 0 && (a.pouls -= dt) <= 0) { a.pouls = a.pas; bruit(state, a.x, a.y, a.metres, a.champ, a === premiere); }
+    }
+    r.alarmes = r.alarmes.filter(a => a.t > 0);
+  }
+  if (state.map.magasin) {                           // dans le magasin géant ?
+    const [c0, r0, c1, r1] = state.map.magasin, c = p.x / state.map.tile, l = p.y / state.map.tile;
+    r.dedans = c > c0 && c < c1 && l > r0 && l < r1; r.noir = r.dedans && !r.courant;
   }
   r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
 }
@@ -177,11 +209,12 @@ function commencerFouille(state, c) {
   const r = state.rogue, p = state.player;
   if (r.abri && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
   if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
-  if (c.sorte === 'pickup' && !r.cles) { state.events.push({ type: 'message', texte: 'Il faut les clés du pick-up' }); return; }
+  if (c.sorte === 'pickup' && !r.cles) { state.events.push({ type: 'message', texte: missionDe(state).refus }); return; }
   r.fouille = { c, t: 0 };
   state.events.push({ type: 'fouille', x: c.x, y: c.y, duree: c.duree, sorte: c.sorte });
   bruit(state, c.x, c.y, c.bruit);
-  if (c.alarme && state.rng() < c.alarme) { r.alarme = { x: c.x, y: c.y, t: ALARME_S, pouls: 0 }; state.events.push({ type: 'alarme', x: c.x, y: c.y }); }
+  if (c.antivol && !r.sonnees.has(c.voiture)) { if (!p.accroupi || state.rng() < ALARME_DOUCE) sonner(state, c.x, c.y, c.voiture); }
+  else if (c.alarme && state.rng() < c.alarme) sonner(state, c.x, c.y, c.voiture);
   p.accroupi = p.accroupi && c.sorte !== 'pickup';
 }
 
@@ -191,12 +224,22 @@ function finirFouille(state, c) {
   c.fouille = true;
   state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte });
   if (c.sorte === 'pickup') {                        // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
-    if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? 'suburbs' : 'abri'; state.events.push({ type: 'depart' }); return; }
+    if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? carteDe(r.quartier + 1) : 'abri'; state.events.push({ type: 'depart' }); return; }
     r.victoire = true; state.over = true; state.events.push({ type: 'victoire' }); return;
   }
+  if (c.sorte === 'generateur') { rallumer(state, c); return; }
   const textes = [];
   for (const o of c.butin) textes.push(donner(state, o));
   state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: textes.length ? textes : ['Rien'] });
+}
+
+// Le groupe électrogène démarre : la lumière revient, le rideau de fer de la réserve s'ouvre, et tout le quartier l'entend.
+function rallumer(state, c) {
+  const r = state.rogue; r.courant = true; r.noir = false;
+  for (const k of state.map.rideau) state.map.grid[k] = CARRELAGE;
+  state.events.push({ type: 'courant', x: c.x, y: c.y });
+  sonner(state, c.x, c.y, -1, { t: MOTEUR_S, metres: MOTEUR_M, pas: 4, moteur: true });
+  bruit(state, c.x, c.y, MOTEUR_DEPART, r.alarmes[r.alarmes.length - 1].champ);
 }
 
 // Donne un objet au héros ; renvoie le texte à afficher.
@@ -217,7 +260,7 @@ export function donner(state, o) {
     case 'dollars': p.dollars += o.n; return `+${o.n} $`;
     case 'grenade': p.grenades = Math.min(GRENADES_MAX, (p.grenades || 0) + o.n); return '+1 grenade';
     case 'montre': r.montre = true; return 'Une montre';
-    case 'cles': r.cles = true; state.events.push({ type: 'objectif' }); return 'Les clés du pick-up';
+    case 'cles': case 'essence': r.cles = true; state.events.push({ type: 'objectif' }); return missionDe(state).trouve;
     default: return '';
   }
 }
@@ -243,7 +286,7 @@ function soigner(state, s) {
 // Marque les cases que le héros voit : rayons qui s'arrêtent au premier mur, bâtiment ou haie (découverts eux aussi).
 export function decouvrir(state) {
   const { map, player: p } = state, r = state.rogue, T = map.tile;
-  const R = r.nuit ? (p.lampe ? DECOUVERTE.lampe : DECOUVERTE.nuit) : DECOUVERTE.jour, c0 = p.x / T, r0 = p.y / T;
+  const R = r.nuit || r.noir ? (p.lampe ? DECOUVERTE.lampe : DECOUVERTE.nuit) : DECOUVERTE.jour, c0 = p.x / T, r0 = p.y / T;
   for (let a = 0; a < 96; a++) {
     const ux = Math.cos(a * Math.PI / 48), uy = Math.sin(a * Math.PI / 48);
     for (let d = 0; d <= R; d += .5) {

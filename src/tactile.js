@@ -14,7 +14,7 @@ export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de cour
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
-const VERBES = { pickup: 'PARTIR', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS' };
+const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS' };
 const INTERAGIR = 16;                              // bouton propre au tactile (input.js) : fouiller sans recharger
 
 export function estTactile(params, media = q => !!globalThis.matchMedia && matchMedia(q).matches) {

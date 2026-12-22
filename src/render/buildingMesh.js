@@ -14,11 +14,12 @@ import { hrand } from '../sim/city.js';
 import { percer } from './occlusion.js';
 
 export const PAS = 12, SOUS = 4, BORD_CARTE = 65535, HAUT_MAX = 400;
+const TOIT_MAGASIN = 122;                            // unités (stripmall.js, acrotère)
 const MINUSCULE = 20;                                // carrés (moins de 6 m²)
 const Z = 4;                                         // cube vertical : toutes les hauteurs en sont multiples
 const HAUT_MURET = 7;                                // × Z : 28 unités
 const TOIT = 0, SOCLE = 1, CHEMINEE = 2, MURET = 3, CLOCHER = 4;                    // matière d'un carré
-const F = { toit: 0, mur: 1, aveugle: 2, socle: 3, cheminee: 4, eglise: 5, usine: 6, chateau: 7, clocher: 8, muret: 9 };   // aFac.w
+const F = { toit: 0, mur: 1, aveugle: 2, socle: 3, cheminee: 4, eglise: 5, usine: 6, chateau: 7, clocher: 8, muret: 9, commerce: 10, hangar: 11 };   // aFac.w
 export const FACADES = ['#d6cbb5', '#c9bda4', '#e0d6c2', '#b8ad98', '#cfc0a5', '#d9cfbf', '#bfb3a0', '#cbbfae', '#c4b49a'];
 export const ROOFS = ['#8e4d3b', '#7f4535', '#9a5a42', '#87533f', '#a56a4e', '#8b5b46', '#7a5040', '#94503a', '#6c6a69', '#5f6268', '#73777c', '#66605c'];
 export const SLATE = ['#5d636b', '#565c66', '#646a72'];
@@ -67,10 +68,13 @@ function champ(cotes, [x0, y0, x1, y1], max) {
 const MONTEE = Math.SQRT2 * Math.tan(Math.PI / 6), PAS_RAYON = 6;
 export function masque(map, x, y, z) {
   const { larg, haut, h } = relief(map);
+  // strip mall : le magasin géant est couvert d'un toit que relief ignore ; ce qui est dessous ne se montre pas au travers
+  const M = map.magasin, sous = (a, b) => M && a > M[0] * map.tile && a < M[2] * map.tile && b > M[1] * map.tile && b < M[3] * map.tile;
+  if (sous(x, y)) return false;
   for (let d = PAS_RAYON; z + d * MONTEE < HAUT_MAX; d += PAS_RAYON) {
     const c = Math.floor((x + d) / PAS), r = Math.floor((y + d) / PAS);
     if (c < 0 || r < 0 || c >= larg || r >= haut) return false;
-    if (h[r * larg + c] * Z > z + d * MONTEE) return true;
+    if (h[r * larg + c] * Z > z + d * MONTEE || (z + d * MONTEE < TOIT_MAGASIN && sous(x + d, y + d))) return true;
   }
   return false;
 }
@@ -150,7 +154,7 @@ export function relief(map) {
     if (id === BORD_CARTE || fait[id]) return;
     fait[id] = 1;
     const b = map.buildings[id - 1], S = cotes[id] = simplifier(b.pts), [x0, y0, x1, y1] = boites[id], H = hauteurMur(b.h) / Z;
-    const plat = b.nat === 3 || (b.nat === 0 && hrand(id, 8, 8) < .08), eglise = b.nat === 1;
+    const plat = b.nat >= 3 || (b.nat === 0 && hrand(id, 8, 8) < .08), eglise = b.nat === 1;
     // quatre côtés : toit à deux pans, le faîte dans la longueur ; sinon chaque côté a son pan
     let pans = S;
     if (S.length === 4 && !eglise) { const i = S[0].l + S[2].l > S[1].l + S[3].l ? 0 : 1; pans = [S[i], S[i + 2]]; }
@@ -209,6 +213,7 @@ const PIERRE = lin('#a39a88'), BRIQUE = lin('#8d5a45'), MUR_BORD = lin('#8b8f94'
 function couleurs(b, plat) {
   if (b.nat === 1) return { toit: lin(SLATE[0]), mur: lin('#cbbf9f'), type: F.eglise };
   if (b.nat === 2) return { toit: lin(SLATE[1]), mur: lin('#b3a78c'), type: F.chateau };
+  if (b.nat === 4) return { toit: lin(b.toit), mur: lin(b.mur), type: b.face ? F.commerce : F.hangar };   // strip mall : b.face ('S' ou 'E') : le côté des vitrines
   if (b.nat === 3) return { toit: lin('#6f7378'), mur: lin('#9ea5ad'), type: F.usine };
   return { toit: lin(plat ? '#7d7a73' : ROOFS[Math.floor(hrand(b.id, 7, 3) * ROOFS.length)]), mur: lin(FACADES[Math.floor(hrand(b.id, 5, 1) * FACADES.length)]), type: F.mur };
 }
@@ -261,7 +266,7 @@ function ecrire(V, map, ids, zone) {
     R.preparer(id);
     const S = bord ? [] : R.cotes(id), H = bord ? 60 : hauteurMur(b.h), col = bord ? null : couleurs(b, R.plats.has(id));
     const travees = S.map(e => { const L = e.l * PAS; return L < 30 ? 0 : Math.min(60, Math.max(1, Math.round(L / 46))); });
-    const portes = travees.map((n, i) => (n && (b.nat === 1 ? n > 3 : n > 1 || hrand(id, i, 4) < .6) ? i * 64 + Math.floor(hrand(id, i, 3) * n) : -1));
+    const portes = travees.map((n, i) => (n && (b.nat === 1 ? n > 3 : n > 1 || hrand(id, i, 4) < .6) ? i * 64 + (b.nat === 4 ? n >> 1 : Math.floor(hrand(id, i, 3) * n)) : -1));
 
     // dessus : rectangles de même hauteur et de même matière
     const w = x1 - x0, vu = new Uint8Array(w * (y1 - y0));
@@ -307,7 +312,7 @@ function ecrire(V, map, ids, zone) {
           else if (m === CLOCHER) { type = v === id && mv === CLOCHER ? F.toit : F.clocher; k = type === F.toit ? col.toit : col.mur; }
           else if (v === id && mv !== SOCLE) { type = F.toit; k = col.toit; }
           else {
-            k = col.mur; type = col.type;
+            k = col.mur; type = col.type === F.commerce && (axe ? 'S' : 'E') !== b.face ? F.hangar : col.type;
             const x = axe ? c + .5 : c + 1, y = axe ? r + 1 : r + .5; let best = 3;
             for (let i = 0; i < S.length; i++) {       // côté le plus proche, de préférence tourné comme la face
               const e = S[i], d = Math.abs(distance(e, x, y) - e.recul) + (1 - Math.abs(axe ? e.dx : e.dy) / e.l) * .75;
@@ -397,6 +402,7 @@ export function materiauBati() {
         if (type == ${F.chateau} || type == ${F.eglise} || type == ${F.clocher}) mur *= .9 + .16 * alea(floor((vPosB - vNB * 2.) / vec3(12., 8., 12.)));   // pierres
         mur *= .84 + .16 * smoothstep(0., 46., y);                             // bas des murs sali
         if (type != ${F.usine}) mur *= 1. - .2 * bande(y, -5., 9.);            // soubassement
+        if (type == ${F.hangar}) return mur * (1. - .12 * step(mod(y, 12.), 1.6)) * (.95 + .1 * alea(floor((vPosB - vNB * 2.) / vec3(24., 12., 24.))));   // parpaings peints
         if (type == ${F.aveugle} || (y > H && type != ${F.clocher})) return mur;
         float travee = floor(vU), fu = vU - travee, v = y, motif = 0., h1, etage = 0., style = alea(vec3(vGraine, 3., 7.)), corniche = H - 8.;
         bool porte = travee == vFac.x;
@@ -408,11 +414,12 @@ export function materiauBati() {
         else if (y < 56.) {
           h1 = alea(vec3(vGraine, travee, 1.));
           if (porte) motif = ${M.porte}.;
+          else if (type == ${F.commerce}) motif = ${M.vitrine}.;
           else if (type == ${F.chateau}) motif = h1 < .5 ? ${M.meurtriere}. : 0.;
           else if (style < .13) motif = ${M.vitrine}.;
           else motif = h1 < .08 ? ${M.garage}. : h1 < .2 ? 0. : h1 < .3 ? ${M.planches}. : h1 < .5 ? ${M.clos}. : style > .7 ? ${M.pierre}. : ${M.volets}.;
         } else {
-          float reste = corniche - 56., n = floor(reste / 34. + .25);
+          float reste = type == ${F.commerce} ? 0. : corniche - 56., n = floor(reste / 34. + .25);
           if (n >= 1.) {
             float e = reste / n; etage = 1. + floor((y - 56.) / e); v = mod(y - 56., e) + (40. - e) * .5;
             h1 = alea(vec3(vGraine, travee, 1. + etage));

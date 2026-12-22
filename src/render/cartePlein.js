@@ -6,9 +6,10 @@
 // repéré, la sortie une fois vue, le héros et sa visée.
 import { POLICE_TEXTE, POLICE_TITRE } from './hud.js';
 import { texteHeure } from '../sim/rogue.js';
+import { etape, missionDe } from '../sim/missions.js';
 
 // Couleur de chaque type de case (arena.js), carte découverte.
-const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a'];
+const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468'];
 const RGB = COULEURS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const NOIR = [12, 12, 14];
 
@@ -60,8 +61,10 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
       ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
       ctx.font = `800 13px ${POLICE_TEXTE}`; ctx.fillStyle = '#000'; ctx.fillText(texte, sx + 1, sy - 16); ctx.fillStyle = couleur; ctx.fillText(texte, sx, sy - 17);
     };
-    if (map.objectif && !r.cles && vu(map.objectif.x, map.objectif.y)) repere(map.objectif.x, map.objectif.y, 'CLÉS', '#ff5a4a');
-    if (vu(map.sortie.x, map.sortie.y)) repere(map.sortie.x, map.sortie.y, 'PICK-UP · SORTIE', '#7fe07f');
+    const but = etape(state);
+    if (but.cible && (but.sue || vu(but.cible.x, but.cible.y))) repere(but.cible.x, but.cible.y, but.repere, '#ff5a4a');
+    for (const a of r.alarmes) if (!a.moteur) repere(a.x, a.y, 'ALARME', '#ffb03a');
+    if (vu(map.sortie.x, map.sortie.y)) repere(map.sortie.x, map.sortie.y, missionDe(state).sortie, '#7fe07f');
     // le héros : un triangle vers sa visée (même rotation que l'écran)
     const p = state.player, [hx, hy] = versEcran(p.x, p.y), [ax, ay] = versEcran(p.x + Math.cos(p.angle) * T, p.y + Math.sin(p.angle) * T);
     const a = Math.atan2(ay - hy, ax - hx);
@@ -72,8 +75,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     // titre et aide
     ctx.font = `40px ${POLICE_TITRE}`; ctx.fillStyle = '#e8473b'; ctx.fillText(map.nom || 'CARTE', W / 2, 42);
     ctx.font = `600 14px ${POLICE_TEXTE}`; ctx.fillStyle = '#d9b9b4';
-    const objectif = r.abri ? 'Dépensez, reposez-vous, puis repartez' : r.cles ? 'Rejoignez le pick-up au barrage' : 'Trouvez les clés du pick-up';
-    ctx.fillText(`${objectif}${r.montre ? ` · ${texteHeure(r.heure)}` : ''}${r.abri ? '' : ` · graine ${map.seed}`}`, W / 2, 70);
+    ctx.fillText(`${but.texte}${r.montre ? ` · ${texteHeure(r.heure)}` : ''}${r.abri ? '' : ` · graine ${map.seed}`}`, W / 2, 70);
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText(tactile ? 'Touchez l’écran pour fermer · le jeu continue' : 'Tab, M ou Select : fermer · le jeu continue', W / 2, H - 28);
   }
 

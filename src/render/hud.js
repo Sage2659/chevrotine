@@ -10,6 +10,7 @@ import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
 import { ENDURANCE } from '../sim/weapons.js';
 import { texteHeure } from '../sim/rogue.js';
+import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
 import { QUARTIERS } from '../sim/abri.js';
 import { createRecords } from '../records.js';
@@ -99,10 +100,10 @@ export const toucheArme = i => String(i + 1);
 export function texteVague(state) {
   if (state.rogue) {                                // roguelite : la carte et son objectif, ou la horde
     const r = state.rogue;
-    if (r.abri) return [state.map.nom, 'Dépensez, reposez-vous, puis repartez'];
+    if (r.abri) return [state.map.nom, etape(state).texte];
     if (r.horde) return ['LA HORDE', 'Tenez bon, ou fuyez'];
     const nom = r.quartier > 1 ? `QUARTIER ${r.quartier} / ${QUARTIERS}` : state.map.nom || 'SUBURBS';
-    return [nom, r.cles ? 'Rejoignez le pick-up au barrage' : 'Trouvez les clés du pick-up'];
+    return [nom, etape(state).texte];
   }
   const titre = state.wave ? `VAGUE ${state.wave}` : 'PRÉPAREZ-VOUS';
   if (state.inBreak) return [titre, Number.isFinite(state.breakT) ? `Prochaine vague dans ${Math.max(0, Math.ceil(state.breakT))} s` : ''];

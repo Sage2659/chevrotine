@@ -11,12 +11,12 @@ import * as THREE from 'three';
 
 export const CASES = 32, TEXELS = 1024;
 const N = 16, CUBES = CASES * N;                     // cubes par case, par morceau
-export const SOL = { route: 0, trottoir: 1, pave: 2, herbe: 3, sousbois: 4, cour: 5, eau: 6, bati: 7, bord: 8 };
-const { route: ROUTE, trottoir: TROTTOIR, pave: PAVE, herbe: HERBE, sousbois: SOUSBOIS, cour: COUR, eau: EAU, bati: BATI, bord: BORD } = SOL;
+export const SOL = { route: 0, trottoir: 1, pave: 2, herbe: 3, sousbois: 4, cour: 5, eau: 6, bati: 7, bord: 8, carrelage: 9 };
+const { route: ROUTE, trottoir: TROTTOIR, pave: PAVE, herbe: HERBE, sousbois: SOUSBOIS, cour: COUR, eau: EAU, bati: BATI, bord: BORD, carrelage: CARRELAGE } = SOL;
 // par valeur de map.grid ; -1 : arbre, le sol de ses voisines
-const DE_GRILLE = [COUR, BATI, ROUTE, PAVE, HERBE, EAU, BORD, TROTTOIR, ROUTE, SOUSBOIS, -1, HERBE];
+const DE_GRILLE = [COUR, BATI, ROUTE, PAVE, HERBE, EAU, BORD, TROTTOIR, ROUTE, SOUSBOIS, -1, HERBE, CARRELAGE, CARRELAGE, CARRELAGE, TROTTOIR];
 // par revêtement
-const TEINTES = [[84, 86, 91], [152, 148, 139], [139, 122, 101], [92, 106, 64], [80, 79, 48], [134, 122, 100], [54, 96, 112], [40, 36, 34], [90, 88, 84]];
+const TEINTES = [[84, 86, 91], [152, 148, 139], [139, 122, 101], [92, 106, 64], [80, 79, 48], [134, 122, 100], [54, 96, 112], [40, 36, 34], [90, 88, 84], [176, 172, 160]];
 const BORDURE = [186, 182, 172], CANIVEAU = [66, 68, 72], BERGE = [122, 116, 104], PEINTURE = [214, 211, 198], DEHORS = [27, 30, 34];
 const FEUILLE = [128, 92, 48], MOUSSE = [58, 78, 40];
 
@@ -62,7 +62,7 @@ function preparer(map) {
     const e = l.map(s => ecart(s, k % cols + .5, Math.floor(k / cols) + .5)), min = n => Math.min(...l.map((s, i) => e[i] - s[n])) + 1.42, a = min(5), b = min(6);
     troncons.set(k, l.filter((s, i) => e[i] - s[5] <= a || e[i] - s[6] <= b));
   }
-  p = { classes, troncons, marques: tracerMarques(map, classe) };
+  p = { classes, troncons, marques: tracerMarques(map, classe).concat(map.marques || []) };   // map.marques : places de parking
   cache.set(map, p); return p;
 }
 
@@ -115,7 +115,7 @@ function tracerMarques(map, classe) {
 
 // ---------- peinture ----------
 export const tampons = () => ({ pixels: new Uint32Array(TEXELS * TEXELS), sols: new Uint8Array(CUBES * CUBES) });
-const parts = new Float32Array(9);
+const parts = new Float32Array(10);
 
 export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CASES) {
   const { classes, troncons } = preparer(map), { cols, rows } = map, dehors = rgba(...DEHORS);
@@ -151,7 +151,9 @@ export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CAS
             if (eR < 0) { type = ROUTE; if (eR > -.1) bord = 2; }
             else if (eT < 0) type = TROTTOIR;
             else {
-              let m = 0; type = eT < 9 ? TROTTOIR : COUR; for (let q = PAVE; q < EAU; q++) if (parts[q] > m) { m = parts[q]; type = q; }
+              let m = 0; type = eT < 9 ? TROTTOIR : COUR; for (let q = map.dalles ? ROUTE : PAVE; q < EAU; q++) if (parts[q] > m) { m = parts[q]; type = q; }
+              // map.dalles : goudron et trottoirs hors des rues (parking), avec leur bordure
+              if (map.dalles) { if (type !== ROUTE) { if (parts[ROUTE] > .4) bord = 1; } else if (parts[ROUTE] < .6 && parts[TROTTOIR] + parts[HERBE] > .4) bord = 2; }
             }
             if (eR >= 0 && eR < .11) bord = 1;
           }
@@ -176,6 +178,7 @@ export function peindreCases(pixels, sols, map, cx, cy, r0, r1, c0 = 0, c1 = CAS
         } else if (type === HERBE) { f *= .88 + .2 * grain; if (rare < 14) f *= 1.22; }
         else if (type === SOUSBOIS) { f *= .82 + .28 * grain; if (rare < 22) t = h >>> 16 & 1 ? FEUILLE : MOUSSE; }
         else if (type === COUR) { f *= .92 + .13 * grain; if (rare < 12) f *= .84; }
+        else if (type === CARRELAGE) { f *= .97 + .04 * grain - .1 * ((X >> 3) + (Y >> 3) & 1); if (rare < 4) f *= .8; if (!(Y & 7)) haut = .88; if (!(X & 7)) gauche = .88; }
         else if (type === EAU) { f *= .96 + .06 * grain; if ((hacher(X >> 2, Y + 4e5) & 255) < 12) f *= 1.28; }
         else f *= .85 + .2 * grain;
         const p = (dr * N + j) * 2 * TEXELS + (dc * N + i) * 2, plein = rgba(t[0] * f, t[1] * f, t[2] * f);

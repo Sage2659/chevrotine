@@ -30,7 +30,8 @@ export function sonsBrefs(events, state) {
   for (const e of events) switch (e.type) {
     case 'intrigue': case 'alerte': ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
     case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
-    case 'objectif': ajouter('cles'); break;
+    case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : 'portiere'); break;
+    case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
     case 'victoire': case 'depart': ajouter('depart'); break;
     case 'essouffle': ajouter('souffle'); break;
     case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
@@ -51,7 +52,8 @@ export function sonsTenus(state) {
     else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && (c.sorte !== 'voiture' || t > PORTIERE_S)) out.push(['tiroir', 1]);
   }
   if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
-  if (r.alarme && r.alarme.t > 0) out.push(['alarme', Math.max(ALARME_MIN, attenuation(distance(p, r.alarme), PORTEE.alarme))]);
+  const sonnent = r.alarmes.filter(a => !a.moteur);    // plusieurs alarmes : une seule boucle, la plus proche
+  if (sonnent.length) out.push(['alarme', Math.max(ALARME_MIN, ...sonnent.map(a => attenuation(distance(p, a), PORTEE.alarme)))]);
   if (r.nuit || r.abri) out.push(['grillons', 1]);
   return out;
 }
