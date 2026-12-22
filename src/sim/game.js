@@ -5,7 +5,7 @@ import { isSolid, isWall } from './arena.js';
 import { createField, computeField, fieldStep } from './field.js';
 import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons } from './weapons.js';
 import { addScore, checkUnlocks, registerKill, updateCombo } from './score.js';
-import { rollLimbs, dismemberDead, blastGibs, updateGibs } from './gibs.js';
+import { rollLimbs, dismemberDead, blastGibs, updateGibs, loseLeg, loseHead } from './gibs.js';
 import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt } from './ragdoll.js';
 import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
 import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
@@ -49,7 +49,7 @@ export function createGame(map, rng = Math.random) {
     map, rng, time: 0,
     player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0 },   // dispersion : weapons.js ; grenades : grenades.js
     grenades: [],
-    enemies: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
+    enemies: [], agonies: [], bullets: [], eshots: [], gibs: [],   // agonies : morts lentes (AGONIE)   // eshots : crachats acides ; gibs : morceaux (gibs.js)
     // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
     // (exploded: true). fuse < 0 : éteint ; sinon secondes avant l'explosion.
     barrels: map.barrels.map(([x, y]) => ({ x, y, r: BARREL_R, fuse: -1, exploded: false })),
@@ -238,23 +238,85 @@ export function hurtPlayer(state, dmg) {
   if (p.hp <= 0) state.over = true;
 }
 
+// Balles : pas de recul ; une réaction selon l'endroit touché (e.reac, e.reacN compte les coups pour le rendu), qui ralentit
+// (e.stagger s à la vitesse e.lent) ou fige (tête). La brute a la réaction sans ralentir.
+const ZONES = [['torse', .3], ['epauleG', .2], ['epauleD', .2], ['tete', .14], ['jambes', .16]];
+const REACTION = { tete: [.42, 0], epauleG: [.32, .35], epauleD: [.32, .35], torse: [.38, .3], jambes: [.6, .4] };   // s, part de la vitesse gardée
+// Batte : renversé (pas un rampant), il glisse, reste au sol puis se relève (RELEVE_S, à la fin de AU_SOL_S) ; coup à plat : projeté
+// sur le côté, dans le sens du coup ; en diagonale : en arrière.
+export const AU_SOL_S = 1.9, RELEVE_S = .65;
+const TETE_ARRACHEE = 2;                            // sur 8 balles dans la tête
+const DEVIE = 1.1;                                  // rad : coup à plat, projeté sur le côté
+// Tirages tirés de l'id et du nombre de coups, pas de state.rng : la suite des autres tirages (membres, caisses) ne change pas.
+const hacher = (a, b) => (Math.imul(a + 1, 2654435761) ^ Math.imul(b + 7, 40503)) >>> 0 & 1023;
+function reagir(state, e, m, cause) {
+  let r = hacher(e.id, e.reacN || 0) / 1024, z = ZONES[ZONES.length - 1][0];
+  for (const [n, p] of ZONES) { if (r < p) { z = n; break; } r -= p; }
+  e.reac = z; e.reacN = (e.reacN || 0) + 1;
+  if (!(m > 0) || e.auSol > 0) return;
+  const [s, k] = REACTION[z];
+  e.lent = Math.min(k, e.stagger > 0 ? e.lent ?? 1 : 1);
+  e.stagger = Math.max(e.stagger, s * (cause === 'heavy' ? 1.3 : 1));
+}
+
 // cause : 'bullet' | 'heavy' (plombs) | 'melee' (batte) | 'blade' (katana) | 'explosion' | 'fire'
 // arme : id de l'arme du joueur qui a porté le coup, donnée par les événements hit et death (weapon) ; null : aucune.
-export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme = null) {
+// sens : coup de mêlée, 1 de la droite du héros vers sa gauche, −1 l'inverse (weapons.js) ; le katana coupe et projette dans ce sens.
+// incline : 1, coup en diagonale de haut en bas ; 0, à plat.
+export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme = null, sens = 0, incline = 0) {
   if (e.dead) return;
   e.hp -= dmg;
   if (kx || ky) {
     const m = KB_MASS[e.type] * (e.crawl ? 1.2 : 1);
     e.hitAng = Math.atan2(ky, kx);
-    if (m > 0) {
-    e.kvx += kx * m; e.kvy += ky * m;
-    const kv = Math.hypot(e.kvx, e.kvy);
-    if (kv > KV_MAX) { e.kvx *= KV_MAX / kv; e.kvy *= KV_MAX / kv; }
-    e.stagger = Math.max(e.stagger, Math.min(.45, Math.hypot(kx, ky) * m / 900));
+    if (cause === 'bullet' || cause === 'heavy') reagir(state, e, m, cause);
+    else if (m > 0) {
+      if (cause === 'melee' && !e.crawl) {
+        const a = e.hitAng + (incline ? 0 : sens * -DEVIE), k = Math.hypot(kx, ky) * (incline < 0 ? .7 : 1);
+        kx = Math.cos(a) * k; ky = Math.sin(a) * k; e.hitAng = a;
+        e.auSol = AU_SOL_S; e.ang = a + Math.PI;      // tombe sur le dos, dans le sens où il part
+      }
+      e.kvx += kx * m; e.kvy += ky * m;
+      const kv = Math.hypot(e.kvx, e.kvy);
+      if (kv > KV_MAX) { e.kvx *= KV_MAX / kv; e.kvy *= KV_MAX / kv; }
+      if (!(e.auSol > 0)) { e.lent = .25; e.stagger = Math.max(e.stagger, Math.min(.45, Math.hypot(kx, ky) * m / 900)); }
     }
   }
-  state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx) });
+  // pistolet : une balle dans la tête l'arrache parfois ; il continue
+  if (cause === 'bullet' && e.reac === 'tete' && e.hp > 0 && !e.headless && e.type !== 'brute' && !e.crawl && (hacher(e.id, e.reacN + 50) & 7) < TETE_ARRACHEE) loseHead(state, e);
+  if (cause === 'blade' && sens) { e.hitAng = Math.atan2(ky, kx) - sens * Math.PI / 2 * (incline > 0 ? .6 : incline < 0 ? .2 : 1); e.coupe = sens; e.coupeBas = incline > 0 ? 1 : 0; }
+  e.souleve = (cause === 'melee' || cause === 'blade') && incline < 0;   // uppercut : le corps décolle (ragdoll.js)
+  if (cause === 'melee') e.coupe = sens || 0;   // la lame file vers la gauche du héros si sens = 1
+  state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx), zone: e.reac && (cause === 'bullet' || cause === 'heavy') ? e.reac : null });
   if (e.hp <= 0) killEnemy(state, e, cause, arme); else rollLimbs(state, e, cause);
+  e.coupe = 0; e.coupeBas = 0; e.souleve = false;
+}
+
+// Mort lente, parfois (AGONIE), au lieu de tomber tout de suite : à genoux puis s'effondre, quelques pas puis tombe, ou à terre en
+// rampant un peu. Compté mort dès le début (score, vague) ; state.agonies : { e, mode, t, duree }, puis le corps (spawnRagdoll).
+export const AGONIE = .3;
+const MODES_AGONIE = [['genoux', 1.7], ['pas', 1.5], ['rampe', 2.2]];
+function agoniser(state, e, cause) {
+  if (state.sansAgonie || !['bullet', 'heavy', 'blade', 'melee'].includes(cause) || e.crawl || e.auSol > 0 || e.tenu) return false;
+  const h = hacher(e.id, 977);
+  if (h / 1024 >= AGONIE) return false;
+  const [mode, duree] = MODES_AGONIE[(h >>> 2) % MODES_AGONIE.length];
+  e.anim = mode; e.kvx = e.kvy = 0;
+  state.agonies.push({ e, mode, t: 0, duree, cause });
+  return true;
+}
+function updateAgonies(state, dt) {
+  for (let i = state.agonies.length - 1; i >= 0; i--) {
+    const m = state.agonies[i], e = m.e;
+    m.t += dt;
+    const v = m.mode === 'pas' ? Math.min(45, e.speed * .5 + 12) : m.mode === 'rampe' && m.t > .55 ? 10 : 0;
+    if (v) { e.x += Math.cos(e.ang) * v * dt; e.y += Math.sin(e.ang) * v * dt; collideWalls(state.map, e); }
+    if (m.t < m.duree) continue;
+    state.agonies.splice(i, 1);
+    if (m.mode === 'rampe') e.crawl = true;
+    e.hitAng = e.ang; e.kvx = e.kvy = 0;
+    spawnRagdoll(state, e, 'fire');                   // élan minimal : il s'effondre sur place
+  }
 }
 
 function killEnemy(state, e, cause, arme = null) {
@@ -264,7 +326,7 @@ function killEnemy(state, e, cause, arme = null) {
   const i = state.enemies.indexOf(e);
   if (i >= 0) state.enemies.splice(i, 1);
   const eclate = dismemberDead(state, e, cause);
-  if (!eclate) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
+  if (!eclate && !agoniser(state, e, cause)) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
   state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate });
   if (state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);
 }
@@ -343,12 +405,19 @@ function updateBarrels(state, dt) {
 // ni ne retire rien à ces listes (les ennemis tués sortent de state.enemies, d'où la copie), elle allume seulement les
 // mèches des barils et des voitures voisins. Un ennemi qui survit près du centre (PART_FEU du rayon) prend feu.
 const PART_FEU = .6;
-export function explode(state, x, y, radius, dmg, echelleVoitures = 1) {
+// rampants : part des ennemis touchés (sauf les géants et ceux qui rampent déjà) qui survivent sans jambes au lieu de mourir.
+export function explode(state, x, y, radius, dmg, echelleVoitures = 1, rampants = 0) {
   state.events.push({ type: 'explosion', x, y, radius });
   for (const e of state.enemies.slice()) {
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < radius + e.r) {
       const f = 1 - .5 * Math.min(1, d / radius), k = 560 * f / Math.max(d, 1);
+      if (rampants && e.type !== 'brute' && !e.crawl && state.rng() < rampants) {
+        loseLeg(state, e, 'L'); loseLeg(state, e, 'R');
+        hurtEnemy(state, e, Math.min(dmg * f, e.hp * .5), (e.x - x) * k * .4, (e.y - y) * k * .4, 'explosion');   // jamais mortel
+        if (!e.dead && d < radius * PART_FEU) e.burn = BRULURE_S * .3;
+        continue;
+      }
       hurtEnemy(state, e, dmg * f, (e.x - x) * k, (e.y - y) * k, 'explosion');
       if (!e.dead && d < radius * PART_FEU) e.burn = BRULURE_S;
     }
@@ -464,7 +533,7 @@ function updateEshots(state, dt) {
 // ---------- ennemis ----------
 function moveEnemy(state, e, dt, dirx, diry) {
   const { map } = state, kv = Math.hypot(e.kvx, e.kvy);
-  const spd = e.speed * (e.burn > 0 ? 1.25 : 1) * (e.stagger > 0 ? .25 : 1);
+  const spd = e.auSol > 0 ? 0 : e.speed * (e.burn > 0 ? 1.25 : 1) * (e.stagger > 0 ? e.lent ?? .25 : 1);
   const n = Math.max(1, Math.ceil((kv + spd) * dt / 8)), h = dt / n, damp = Math.exp(-9 * h);
   for (let i = 0; i < n; i++) {
     if (e.kvx || e.kvy) {
@@ -493,7 +562,7 @@ const SURSIS_S = 1;
 function rapprocher(state, e) {
   const p = spawnPoint(state);
   if (!p) { e.perduT = -SURSIS_S; return false; }
-  e.x = p[0]; e.y = p[1]; e.z0 = 0; e.kvx = e.kvy = 0; e.stagger = 0; e.perduT = 0;
+  e.x = p[0]; e.y = p[1]; e.z0 = 0; e.kvx = e.kvy = 0; e.stagger = 0; e.auSol = 0; e.perduT = 0;
   return true;
 }
 
@@ -502,10 +571,17 @@ function updateEnemies(state, dt) {
   for (const e of state.enemies.slice()) {   // copie : une mort par le feu retire l'ennemi de la liste
     if (e.atkCd > 0) e.atkCd -= dt;
     if (e.atkAnim > 0) e.atkAnim -= dt;
-    if (e.stagger > 0) e.stagger -= dt;
+    if (e.stagger > 0 && (e.stagger -= dt) <= 0) e.lent = 1;
     if (e.burn > 0) {   // brûlure : 14 PV/s pendant BRULURE_S (ancien:1647)
       e.burn -= dt; e.hp -= 14 * dt;
       if (e.hp <= 0) { killEnemy(state, e, 'fire'); continue; }
+    }
+    if (e.tenu) { e.anim = 'crawl'; continue; }   // plaqué par le chien (chien.js)
+    if (e.auSol > 0) {                              // renversé : glisse, reste au sol, se relève
+      e.auSol -= dt; moveEnemy(state, e, dt, 0, 0);
+      e.anim = e.auSol > RELEVE_S ? 'auSol' : 'releve';
+      if (e.auSol <= 0) { e.auSol = 0; e.anim = 'idle'; }
+      continue;
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
     if (estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
@@ -596,7 +672,7 @@ export function stepGame(state, input = {}, dt = 0) {
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
   const tues = state.kills;
   if (state.over) {   // les derniers tirs, membres et corps finissent leur course
-    finirLesTirs(state, dt); updateGibs(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
+    finirLesTirs(state, dt); updateGibs(state, dt); updateAgonies(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
     return state;
   }
   state.time += dt;
@@ -616,7 +692,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateGrenades(state, dt, explode);
   updateCars(state, dt);
   updateGibs(state, dt);
-  updateRagdolls(state, dt);
+  updateAgonies(state, dt); updateRagdolls(state, dt);
   monterSurLesTas(state, dt);
   // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
   if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) lancerRalenti(state);

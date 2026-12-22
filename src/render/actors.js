@@ -45,6 +45,7 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
+const RENVERSE = [-80 * Math.PI / 180, 5, 0];     // renversé par la batte : sur le dos (bascule en arrière, hauteur, avance)
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -135,6 +136,9 @@ export function createActors(scene, packId, opts = {}) {
     o.rotation.y = Math.PI / 2 - ang;
     if (e && e.crawl) ramper(a, e, dt);
     else {
+      const auSol = anim === 'auSol';                 // renversé (game.js : AU_SOL_S) ; « releve » : la posture revient à debout
+      if (auSol !== !!a.renverse && e) { a.renverse = auSol; a.character.setPosture(...(auSol ? RENVERSE : [0, 0, 0])); }
+      if (auSol || anim === 'releve') anim = 'idle';
       const clip = clipFor(anim, a.v);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
@@ -143,6 +147,8 @@ export function createActors(scene, packId, opts = {}) {
       a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));
     }
     if (e) {
+      if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl && !a.renverse) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
+      else if (a.reacT !== undefined && a.character.reaction()) { a.reacT += dt; a.character.setReaction(e.reac, a.reacT); }
       if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
       const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
       a.character.setElan(e.crawl ? 0 : salut, Math.sin(a.coup / COUP_S * Math.PI) * BOND + (e.crawl ? salut * 20 : 0));
@@ -150,6 +156,24 @@ export function createActors(scene, packId, opts = {}) {
     }
     a.anim = anim;
     a.character.update(dt);
+  }
+
+  // Mort lente (game.js : AGONIE) : à genoux, quelques pas titubants ou à terre en rampant un peu, puis le cadavre prend le relais.
+  const AGENOUX = 'Fixing_Kneeling';
+  function agoniser(a, m, dt) {
+    const c = a.character, e = m.e, o = c.object3D, f = Math.min(1, m.t / m.duree);
+    a.x = e.x; a.y = e.y; o.position.set(e.x, e.z0 || 0, e.y); o.rotation.y = Math.PI / 2 - e.ang;
+    if (a.agonie !== m.mode) {
+      a.agonie = m.mode; a.clip = null; c.setReaction(null);
+      if (m.mode === 'genoux') { c.play(c.hasClip(AGENOUX) ? AGENOUX : 'idle', { loop: false, fade: .2 }); c.setPosture(0, -3, 0); }
+      else if (m.mode === 'pas') c.play('walk', { fade: .2 });
+      else { a.sol = true; c.play(coucher(c), { fade: .3 }); }
+    }
+    if (m.mode === 'genoux') { c.setSpeed(1.4); c.setElan(f * f * .5, 0); }        // tombe à genoux, s'affaisse vers l'avant
+    else if (m.mode === 'pas') { c.setSpeed(.55); c.setElan(.15 + f * .45, 0); }   // titube, penché de plus en plus
+    else c.setSpeed(m.t > .55 ? .45 : .1);                                           // à terre, rampe un peu
+    applyMissing(c, lossesOf(e));
+    c.update(dt);
   }
 
   // Arme à montrer : celle qui a tiré dans l'image, sinon celle du joueur. À la dernière munition la simulation
@@ -166,7 +190,7 @@ export function createActors(scene, packId, opts = {}) {
   function animerTir(c, e, p) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
-    if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S);
+    if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
     // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
     const gauche = !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;
@@ -235,7 +259,11 @@ export function createActors(scene, packId, opts = {}) {
         let a = vivants.get(e.id);
         if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
         a.stamp = stamp;
-        animate(a, e.x, e.y, e.z0, e.ang, e.stagger > 0 && !e.crawl ? 'hit' : e.anim, dt, e);
+        animate(a, e.x, e.y, e.z0, e.ang, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
+      }
+      for (let i = 0; i < (state.agonies ? state.agonies.length : 0); i++) {
+        const m = state.agonies[i], a = vivants.get(m.e.id);
+        if (a) { a.stamp = stamp; agoniser(a, m, dt); }
       }
       for (const [id, a] of vivants) {
         if (a.stamp === stamp) continue;

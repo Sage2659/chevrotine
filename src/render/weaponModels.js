@@ -1,4 +1,4 @@
-// Les sept armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+// Les dix armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
 //
 // buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
 // jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
@@ -51,6 +51,20 @@ const MODELES = {
       ...[[8, 10, -1], [18, 9, 0], [27, 6, 1]].flatMap(([z, d, y]) => [b(y, 1, z, d, BLANC, 1, .5), b(y + 1, 2, z, d, ACIER, 1, .5)]),
       b(3, 1, 33, 1, BLANC, 1, .5), b(4, 1, 33, 2, ACIER, 1, .5)],
     muzzle: [0, 4, 35], grip2: [0, 0, -6],
+  },
+  pied: {                                          // pied de biche rouge : barre, crochet fendu au bout, talon plat
+    boites: [b(-2, 1, -8, 2, ACIER), b(-1, 2, -7, 28, ROUGE), b(-1, 2, -7, 6, NOIR, 3), b(1, 2, 20, 2, ROUGE), b(3, 2, 21, 2, ROUGE), b(5, 2, 21, 1, ROUGE),
+      b(6, 2, 18, 3, ROUGE), b(5, 1, 16, 2, ACIER), b(5, 1, 16, 1, NOIR, 1)],
+    muzzle: [0, 5, 23], grip2: [0, 0, -4],
+  },
+  hache: {                                         // hache de pompier : manche clair, fer rouge, tranchant vers −Y, pic vers +Y
+    boites: [b(-1, 2, -10, 1, NOIR), b(-1, 2, -9, 33, BOIS_CLAIR), b(-1, 2, -9, 7, NOIR, 3), b(-3, 6, 20, 5, ROUGE, 3), b(-6, 3, 19, 7, ROUGE, 2),
+      b(-8, 2, 18, 9, ACIER, 2), b(-9, 1, 19, 7, CLAIR, 1), b(3, 3, 21, 3, ROUGE, 2), b(6, 2, 21, 2, METAL, 1), b(3, 1, 25, 1, ROUGE, 3)],
+    muzzle: [0, -2, 27], grip2: [0, 0, -6],
+  },
+  barre: {                                         // barre de fer crénelée, poignée entourée de chatterton
+    boites: [b(-1, 2, -9, 40, METAL), b(-1, 2, -9, 9, NOIR, 3), ...[3, 8, 13, 18, 23, 28].map(z => b(-1.5, 3, z, 1, ACIER, 3)), b(-1, 2, 31, 1, ACIER, 2)],
+    muzzle: [0, 0, 32], grip2: [0, 0, -6],
   },
   shotgun: {                                       // canon long, chargeur tubulaire dessous, bois clair
     boites: [b(-1, 3, -11, 3, BOIS), b(0, 3, -8, 5, BOIS), b(-1, 3, -3, 4, BOIS), b(1, 4, -3, 10, METAL, 4),

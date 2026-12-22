@@ -6,6 +6,7 @@
 // Événements : grenadeThrow { x, y, tx, ty }, grenadeVide { x, y } (plus rien en poche).
 import { isWall } from './arena.js';
 
+export const RAMPANTS_GRENADE = .7;                // part des zombies touchés qui survivent en rampant
 export const GRENADES_DEPART = 3, GRENADES_MAX = 5;
 export const MECHE_S = 1.5, VOL_S = .6, HAUT_VOL = 70;          // s, s, unités au sommet de la courbe
 export const PORTEE_GRENADE = 360, PORTEE_MIN = 60;               // unités
@@ -41,8 +42,9 @@ export function updateGrenades(state, dt, explode) {
     const k = Math.min(1, g.t / VOL_S);
     g.x = g.x0 + (g.tx - g.x0) * k; g.y = g.y0 + (g.ty - g.y0) * k;
     g.z = k < 1 ? 20 * (1 - k) + HAUT_VOL * 4 * k * (1 - k) : 0;
+    if (k >= 1 && !g.posee) state.events.push({ type: 'grenadeSol', x: g.x, y: g.y });
     g.posee = k >= 1;
-    if (g.t >= MECHE_S) explode(state, g.x, g.y, RAYON_GRENADE, DEGATS_GRENADE);
+    if (g.t >= MECHE_S) explode(state, g.x, g.y, RAYON_GRENADE, DEGATS_GRENADE, 1, RAMPANTS_GRENADE);
     else restent.push(g);
   }
   state.grenades = restent;

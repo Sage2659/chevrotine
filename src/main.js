@@ -120,6 +120,8 @@ try {
       hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
       if (etat === 'pause') aRedessiner = true;
+      if (etat === 'over') audio.play('mort');
+      if (etat === 'pause') audio.play('pause'); else if (etat === 'play' && avant === 'pause') audio.play('reprise');
       if (etat === 'over') bilan = { carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: records.proposer(monde.id, state.score) };
       menu.montrer(etat, avant);
     },
@@ -163,7 +165,7 @@ try {
     garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
     garde('Douilles', () => douilles.update(state, dtMonde));
     garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load'));
-    garde('Sons', () => audio.handle(state.events, state.echelleTemps));
+    garde('Sons', () => { audio.handle(state.events, state.echelleTemps); if (partie.etat === 'play') audio.ambiance(state); });
     garde('Vibrations', () => vibrations.handle(state.events));
     garde('Calque (événements)', () => overlay.handle(state.events, state));
     garde('Effets (événements)', () => fx.handle(state.events, bouche));

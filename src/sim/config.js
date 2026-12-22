@@ -16,6 +16,10 @@ export const WEAPON_LIST = [
   { id:'katana',      name:'Katana',               short:'KATANA',      unlock:18000, type:'melee', rate:.4, dmg:90, reach:66, arc:130, kb:.5, cut:true, start:Infinity },
   { id:'shotgun',     name:'Pompe semi-auto',      short:'POMPE',       unlock:40000, rate:.35, dmg:36, spread:.2,  speed:1800, pellets:8, kb:2.6, heavy:true, start:60, pickup:40, max:160 },
   { id:'autoshotgun', name:'Pompe automatique',    short:'POMPE AUTO',  unlock:80000, rate:.2,  dmg:35, spread:.22, speed:1800, pellets:9, kb:2.2, heavy:true, start:80, pickup:10, max:200 },
+  // armes de départ tirées au sort (weapons.js : ARMES_DEPART), jamais gagnées au score
+  { id:'pied',        name:'Pied de biche',        short:'PIED DE BICHE', unlock:Infinity, type:'melee', rate:.45, dmg:50, reach:56, arc:95,  kb:3,   start:Infinity },
+  { id:'hache',       name:'Hache de pompier',     short:'HACHE',       unlock:Infinity, type:'melee', rate:.62, dmg:85, reach:60, arc:110, kb:2,   cut:true, start:Infinity },
+  { id:'barre',       name:'Barre de fer',         short:'BARRE',       unlock:Infinity, type:'melee', rate:.55, dmg:60, reach:64, arc:100, kb:3.8, start:Infinity },
 ];
 export const WEAPONS = Object.fromEntries(WEAPON_LIST.map(w => [w.id, w]));
 

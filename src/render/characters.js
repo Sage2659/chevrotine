@@ -21,6 +21,20 @@ const VITESSE_POSTURE = 10;                        // 1/s
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24;
 const DEPASSE = 12 * Math.PI / 180;                // le mouvement déborde un peu l'arc touché, des deux côtés
 
+// Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
+// Y : vers le haut, Z : vers l'avant ; angle positif autour de X = penché en avant). Monte en REAC_MONTEE s, retombe en REAC_S.
+export const REAC_S = .5;
+const REAC_MONTEE = .06, AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+export const REACTIONS = {
+  tete: [['spine_03', AX, -.18], ['neck_01', AX, -.35], ['Head', AX, -.6]],                            // tête rejetée en arrière
+  torse: [['spine_01', AX, .22], ['spine_02', AX, .25], ['spine_03', AX, .22], ['Head', AX, .15]],     // plié en deux
+  epauleG: [['spine_02', AY, .22], ['spine_03', AY, .42], ['spine_03', AZ, -.12], ['clavicle_l', AY, .35], ['Head', AY, -.25]],   // épaule gauche repoussée
+  epauleD: [['spine_02', AY, -.22], ['spine_03', AY, -.42], ['spine_03', AZ, .12], ['clavicle_r', AY, -.35], ['Head', AY, .25]],
+  jambes: [['spine_01', AX, .3], ['thigh_l', AX, .55], ['calf_l', AX, -1], ['thigh_r', AX, .2], ['calf_r', AX, -.35]],          // genou qui plie
+};
+const REAC_BAISSE = { jambes: 5 };                 // unités de jeu : le corps descend
+const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _qPerso = new THREE.Quaternion(), _ax = new THREE.Vector3();
+
 // Moitiés haute et basse d'un clip : rôle chargé → { haut: Set de noms d'os, clips: Map }.
 const moities = new WeakMap();
 function moitie(lr, clip, haute) {
@@ -52,10 +66,29 @@ export function createCharacter(loadedPack, role, outfit) {
   let speed = 1;
   let armeId = null, modeles = [], tireur = null;  // modèles accrochés ; tireur : celui du dernier tir
   let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
-  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1 };   // voir aimPose.js
+  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0 };   // voir aimPose.js
   let coupT = Infinity, coupDemi = 0, coupTenu = 0;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
   // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
   const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
+  let reac = null, reacF = 0;                      // réaction en cours { zone, t } ; reacF : son intensité à cette image, 0 à 1
+  const osReac = new Map();
+  const osDe = nom => { if (!osReac.has(nom)) osReac.set(nom, body.getObjectByName(nom) || null); return osReac.get(nom); };
+  function appliquerReaction() {
+    const t = reac.t, f = t < REAC_MONTEE ? t / REAC_MONTEE : 1 - (t - REAC_MONTEE) / (REAC_S - REAC_MONTEE);
+    if (t > REAC_MONTEE && f <= 0) { reac = null; reacF = 0; return; }
+    reacF = f * f * (3 - 2 * f);
+    object3D.updateMatrixWorld(true);
+    object3D.getWorldQuaternion(_qPerso);
+    for (const [nom, axe, angle] of REACTIONS[reac.zone] || []) {
+      const os = osDe(nom);
+      if (!os || !os.parent) continue;
+      os.getWorldQuaternion(_q);
+      _qd.setFromAxisAngle(_ax.copy(axe).applyQuaternion(_qPerso), angle * reacF);
+      os.parent.getWorldQuaternion(_qp);
+      os.quaternion.copy(_qp.invert().multiply(_q.premultiply(_qd)));
+      os.updateMatrixWorld(true);
+    }
+  }
 
   // Clé de description (« run ») ou nom de clip (« Pistol_Shoot »).
   const trouver = nom => lr.clips.get(lr.desc.clips[nom]) || lr.clips.get(nom);
@@ -179,7 +212,7 @@ export function createCharacter(loadedPack, role, outfit) {
     },
     // Coup de mêlée : sens 1, de la droite du héros vers sa gauche ; −1, l'inverse. arc : ouverture totale (rad). tenue : s avant
     // que l'arme revienne en garde ; un nouveau coup avant ce temps repart d'où elle est restée.
-    swing(sens, arc, tenue) { geste.sens = sens; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
+    swing(sens, arc, tenue, incline = 0) { geste.sens = sens; geste.incline = incline; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
     // Avancement de la recharge, de 0 à 1 ; −1 : aucune.
     setReload(avancement) { geste.recharge = avancement; },
     // Bout du canon (monde), copié dans `out` ; null si aucune arme n'est en main. Sans rang : celui du dernier tir ; sinon 0,
@@ -196,6 +229,9 @@ export function createCharacter(loadedPack, role, outfit) {
     setPosture(bascule, haut, avance) { but.bascule = bascule; but.haut = haut; but.avance = avance; },
     // Ajout immédiat à la posture (coup de tête, bond) : à redonner à chaque image, 0 pour finir.
     setElan(bascule, avance) { elan.bascule = bascule; elan.avance = avance; },
+    // Réaction à une balle : zone de REACTIONS, t s depuis l'impact (0 : nouveau coup) ; null : aucune.
+    setReaction(zone, t = 0) { reac = zone && REACTIONS[zone] ? { zone, t } : null; if (!reac) reacF = 0; },
+    reaction() { return reac ? reac.zone : null; },
 
     // Fin des animations : squelette rendu à sa pose de repos, posture oubliée. La pose est ensuite donnée os par os
     // (ragdollPose.js) ; ne plus appeler update().
@@ -203,7 +239,7 @@ export function createCharacter(loadedPack, role, outfit) {
       retirerVisee(); mixer.stopAllAction();
       current = clipCourant = haut = clipHaut = null; vise = false;
       for (const c in but) but[c] = post[c] = 0;
-      elan.bascule = elan.avance = 0;
+      elan.bascule = elan.avance = 0; reac = null; reacF = 0;
       body.rotation.x = 0; body.position.copy(base);
     },
     update(dt) {
@@ -214,6 +250,7 @@ export function createCharacter(loadedPack, role, outfit) {
           coupT += dt;
           const x = Math.min(1, Math.max(0, (coupT - DEPART_S) / BALAYAGE_S));
           geste.cap = geste.sens * coupDemi * (1 - 2 * (1 - x) * (1 - x));   // part vite, ralentit au bout
+          geste.avance = 1 - (1 - x) * (1 - x);
           const depart = Math.min(1, coupT / DEPART_S), retour = Math.min(1, Math.max(0, (coupT - coupTenu) / RETOUR_S));
           geste.coup = retour > 0 ? 1 - retour * retour * (3 - 2 * retour) : Math.max(geste.coup, depart);
           if (retour >= 1) coupT = Infinity;
@@ -224,7 +261,9 @@ export function createCharacter(loadedPack, role, outfit) {
       const k = 1 - Math.exp(-VITESSE_POSTURE * dt);
       for (const c in but) post[c] += (but[c] - post[c]) * k;
       body.rotation.x = post.bascule + elan.bascule;
-      body.position.set(base.x, base.y + post.haut / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      if (reac) appliquerReaction();
+      const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
+      body.position.set(base.x, base.y + (post.haut - baisse) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
       if (perso.apresPose) perso.apresPose();
     },
     dispose() {

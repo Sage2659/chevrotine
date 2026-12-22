@@ -1,4 +1,6 @@
-// Sons fabriqués par WebAudio (ancien:844-898) : bruit filtré et oscillateurs, aucun fichier.
+// Sons fabriqués par WebAudio (ancien:844-898) : bruit filtré et oscillateurs. Les armes ont en plus des enregistrements
+// (assets/sons/, ENREGISTREMENTS ; origine : assets/CREDITS.md), chargés à init() ; tant qu'ils ne sont pas prêts, ou s'ils sont
+// illisibles, le son fabriqué les remplace.
 //   init()          à appeler sur un geste de l'utilisateur (règle des navigateurs) ; répétable ;
 //   handle(events, echelle)  joue les sons des événements de l'image, à lire AVANT que state.events soit vidé ;
 //   play(nom, echelle)  echelle : state.echelleTemps, 1 par défaut. Au ralenti, les sons qui commencent sont plus graves et plus
@@ -6,22 +8,67 @@
 //   muted (lecture / écriture), reset() : nouvelle partie.
 // Sans AudioContext, ou s'il est bloqué, tout est muet et rien ne lève d'erreur.
 import { LENT } from './sim/ralenti.js';
+import { calerSon } from './titre.js';
+
+// Enregistrements : [fichiers, niveau (énergie visée au début), durée gardée (s, fondu sur la fin), hauteur (1 par défaut)]. Plusieurs fichiers : un au hasard
+// à chaque fois, jamais deux fois le même d'affilée. Chacun est joué un peu plus haut ou plus bas (VARIATION) pour éviter la répétition.
+export const ENREGISTREMENTS = {
+  // armes : banque de sons du joueur ; recharge du double canon et clic à vide : CC0
+  pistol: [['armes/banque-pistolet.wav'], .25, .6], dual: [['armes/banque-pistolet.wav'], .22, .4, 1.1],
+  double: [['armes/banque-double.wav'], .32, 1.2], shotgun: [['armes/banque-pompe.wav'], .3, .9, .9], autoshotgun: [['armes/banque-pompe.wav'], .27, .5, 1.08],
+  cartouches: [['armes/cartouches-1.mp3'], .12, .4], refermer: [['armes/banque-refermer.wav'], .12, .6],
+  bat: [['armes/banque-batte.wav'], .17, .6], choc: [['armes/banque-batte-impact.wav'], .22, .5],
+  pied: [['armes/banque-batte.wav'], .16, .5, 1.18], hache: [['armes/banque-batte.wav'], .19, .7, .82], barre: [['armes/banque-batte.wav'], .17, .6, .95],
+  katana: [['armes/banque-katana.wav'], .15, .3], tranche: [['armes/banque-katana-impact.wav'], .2, .5],
+  douille: [['armes/banque-douille-1.wav', 'armes/banque-douille-2.wav'], .05, .3], empty: [['armes/vide-1.mp3'], .1, .3],
+  // moments du jeu (banque de sons du joueur, voir CREDITS.md) ; sans recette : muets tant que le fichier manque
+  boom: [['jeu/explosion.wav'], .35, 2.2], debris: [['jeu/debris.wav'], .08, 1.6], vitre: [['jeu/vitre.wav', 'jeu/tole.wav'], .12, .6], splat: [['jeu/eclate.wav'], .2, .8],
+  feu: [['jeu/feu.wav'], .06, 1.5], coeur: [['jeu/coeur.wav'], .2, 1.2], wave: [['jeu/vague.wav'], .25, 1.8], unlock: [['jeu/arme.wav'], .2, 1.2],
+  lancer: [['jeu/grenade-lancer.wav'], .15, .8], tombe: [['jeu/grenade-sol.wav'], .15, .6], ralenti: [['jeu/ralenti.wav'], .18, 1.4],
+  mort: [['jeu/mort.wav'], .22, 2.5], pause: [['jeu/pause.mp3'], .12, 1], reprise: [['jeu/reprise.mp3'], .12, 1],
+};
+const SANTE_BASSE = 35;                             // PV : le coeur bat en dessous
+const VARIATION = .04;                              // ± hauteur
+const GAIN_FICHIERS = 2.5;                          // les niveaux ci-dessus sont ceux de la page d'écoute (sortie .8 ; ici VOLUME .32)
+const DOSSIER = new URL('../assets/sons/', import.meta.url).href;
 
 const ECART = 45;                                   // ms entre deux sons identiques
 // Événement → son. `shot` et `swing` : celui de l'arme, chacune le sien ; `hit` : selon la cause ; `death` : « splat » si le corps
 // éclate ou perd la tête (ancien:1519, 1533).
 const SONS = {
   spit: 'spit', explosion: 'boom', playerHurt: 'hurt', pickup: 'pickup', unlock: 'unlock', wave: 'wave', empty: 'empty', carFuse: 'hit', reload: 'reload', laserNiveau: 'laser',
+  grenadeThrow: 'lancer', grenadeSol: 'tombe', grenadeVide: 'empty', chienMord: 'aboie', chienMange: 'devore',
 };
 const RECHARGE = { charge: 'cartouches', ferme: 'refermer' };   // étapes de `recharge`
-const ECARTS = { douille: 110 };                    // ms : en rafale, pas un tintement par douille
+const ECARTS = { douille: 110, vitre: 120, debris: 300, coeur: 1150, feu: 1400 };   // coeur et feu : joués à chaque image, un par cycle                    // ms : en rafale, pas un tintement par douille
 const IMPACTS = { melee: 'choc', blade: 'tranche' };
 
 export function createAudio(opts = {}) {
   const Contexte = opts.Contexte !== undefined ? opts.Contexte : globalThis.AudioContext || globalThis.webkitAudioContext;
   const horloge = opts.horloge || (() => performance.now()), VOLUME = .32;
   let ctx = null, sortie = null, bruitBuf = null, muet = false, echec = false, ton = 1;   // ton : hauteur du son en cours, 1 en temps normal
-  const derniers = new Map();
+  const derniers = new Map(), enregistres = {}, dernierFichier = {};
+  // Chargés une fois, en arrière-plan ; un contexte sans décodage (tests) n'en charge aucun.
+  function chargerFichiers() {
+    if (opts.fichiers === false || typeof ctx.decodeAudioData !== 'function' || typeof fetch !== 'function') return;
+    const dossier = opts.sons || DOSSIER, caches = new Map();
+    for (const [nom, [fichiers, niveau]] of Object.entries(ENREGISTREMENTS)) {
+      Promise.all(fichiers.map(f => {
+        if (!caches.has(f)) caches.set(f, fetch(dossier + f).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)));
+        return caches.get(f).then(tampon => ({ tampon, ...calerSon(tampon, niveau) }));
+      })).then(l => { enregistres[nom] = l.filter(p => p.volume > 0); }).catch(e => console.warn('Son enregistré illisible :', nom, e.message));
+    }
+  }
+  function jouerFichier(nom) {
+    const liste = enregistres[nom], duree = ENREGISTREMENTS[nom][2] / ton, hauteur = ENREGISTREMENTS[nom][3] || 1;
+    let k = Math.floor(Math.random() * liste.length);
+    if (liste.length > 1 && k === dernierFichier[nom]) k = (k + 1 + Math.floor(Math.random() * (liste.length - 1))) % liste.length;
+    dernierFichier[nom] = k;
+    const p = liste[k], t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(), v = p.volume * GAIN_FICHIERS;
+    s.buffer = p.tampon; s.playbackRate.value = hauteur * ton * (1 - VARIATION + Math.random() * 2 * VARIATION);
+    g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + duree * .7); g.gain.linearRampToValueAtTime(0, t + duree);
+    s.connect(g); g.connect(sortie); s.start(t, p.debut); s.stop(t + duree + .05);
+  }
 
   function bruit(duree, freq, vol, type = 'lowpass', retard = 0) {
     duree /= ton;
@@ -44,6 +91,9 @@ export function createAudio(opts = {}) {
     shotgun() { bruit(.25, 1400, .7); note(180, 50, .18, .2); bruit(.05, 3000, .2, 'bandpass', .18); },     // puis la culasse
     autoshotgun() { bruit(.14, 2000, .6); note(240, 70, .1, .18); },
     bat() { bruit(.17, 420, .8, 'bandpass'); },                                                            // grand souffle grave
+    pied() { bruit(.15, 650, .9, 'bandpass'); },                                                           // souffle sec
+    hache() { bruit(.19, 300, .7, 'bandpass'); note(160, 90, .12, .05); },                                  // lourd
+    barre() { bruit(.16, 520, .8, 'bandpass'); note(900, 700, .1, .02, 'sine'); },                          // le fer siffle
     katana() { bruit(.13, 3000, .4, 'bandpass'); note(2500, 1800, .14, .03, 'sine'); },                    // souffle fin, l'acier chante
     choc() { bruit(.09, 420, .7); note(120, 45, .11, .28, 'sine'); },
     tranche() { bruit(.07, 3800, .3, 'highpass'); bruit(.13, 700, .35, 'lowpass', .02); },
@@ -63,6 +113,12 @@ export function createAudio(opts = {}) {
     laser() { note(620, 1240, .1, .1, 'triangle', .5); note(1240, 1860, .16, .09, 'triangle', .62); },      // après l'annonce de la vague
     spit() { bruit(.15, 1800, .25, 'bandpass'); },
     empty() { note(900, 700, .03, .06); },
+    // grenade : la goupille, puis le souffle du lancer ; elle tombe lourdement au sol avant d'exploser (« boom »)
+    lancer() { note(2300, 2100, .025, .06, 'triangle'); bruit(.2, 900, .32, 'bandpass', .05); },
+    tombe() { note(170, 80, .07, .26, 'sine'); bruit(.05, 2600, .14, 'bandpass'); note(150, 70, .05, .12, 'sine', .11); },
+    // chien : deux aboiements quand il saisit un rampant, puis il grogne et mord en le mangeant
+    aboie() { [0, .16].forEach(r => { note(460, 250, .09, .2, 'sawtooth', r); bruit(.08, 1100, .3, 'bandpass', r); }); },
+    devore() { const f = 85 + Math.random() * 25; note(f, f * .8, .3, .11, 'sawtooth'); bruit(.05, 700, .3, 'lowpass', .05 + Math.random() * .1); },
     wave() { note(200, 400, .4, .12, 'sawtooth'); note(300, 600, .4, .1, 'sawtooth', .15); },
   };
 
@@ -78,30 +134,38 @@ export function createAudio(opts = {}) {
         sortie = neuf.createGain(); sortie.gain.value = muet ? 0 : VOLUME; sortie.connect(neuf.destination);
         bruitBuf = neuf.createBuffer(1, neuf.sampleRate, neuf.sampleRate);
         const d = bruitBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        ctx = neuf; reprendre();
+        ctx = neuf; reprendre(); chargerFichiers();
       } catch (e) { echec = true; console.warn('Sons indisponibles :', e.message); }
     },
     play(nom, echelle = 1) {
       // contexte suspendu : son horloge est arrêtée, les sons s'empileraient jusqu'à la reprise
       if (!ctx || muet || ctx.state === 'suspended') return;
       const recette = RECETTES[nom], t = horloge();
-      if (!recette || t - (derniers.get(nom) ?? -Infinity) < (ECARTS[nom] || ECART)) return;
+      if (!recette && !ENREGISTREMENTS[nom] || t - (derniers.get(nom) ?? -Infinity) < (ECARTS[nom] || ECART)) return;
       derniers.set(nom, t);
       ton = Math.sqrt(echelle);                      // au quart de la vitesse : une octave plus bas
-      try { recette(); } catch (e) { console.warn('Son ignoré :', nom, e.message); }
+      try { if (enregistres[nom] && enregistres[nom].length) jouerFichier(nom); else if (recette) recette(); } catch (e) { console.warn('Son ignoré :', nom, e.message); }
     },
     handle(events, echelle = 1) {
-      for (let i = 0; i < events.length; i++) if (events[i].type === 'ralenti' && events[i].debut) echelle = LENT;
+      for (let i = 0; i < events.length; i++) if (events[i].type === 'ralenti' && events[i].debut) { echelle = LENT; api.play('ralenti'); }
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'shot' || e.type === 'swing') api.play(e.weapon, echelle);
         else if (e.type === 'hit') api.play(IMPACTS[e.cause] || 'hit', echelle);
         else if (e.type === 'death') api.play(e.eclate || e.headless ? 'splat' : 'kill', echelle);
         else if (e.type === 'recharge') { if (RECHARGE[e.etape]) api.play(RECHARGE[e.etape], echelle); }
-        else if (e.type === 'carHit') { if (e.melee) api.play('choc', echelle); }
+        else if (e.type === 'carHit') api.play(e.melee ? 'choc' : 'vitre', echelle);
+        else if (e.type === 'explosion') { api.play('boom', echelle); api.play('debris', echelle); }
         else if (SONS[e.type]) api.play(SONS[e.type], echelle);
       }
     },
+    // à chaque image de jeu : le coeur sous SANTE_BASSE PV, le grésillement tant qu'un zombie brûle
+    ambiance(state) {
+      if (state.over) return;
+      if (state.player.hp > 0 && state.player.hp < SANTE_BASSE) api.play('coeur');
+      if (state.enemies.some(e => e.burn > 0 && !e.dead)) api.play('feu', state.echelleTemps);
+    },
+    enregistres: () => Object.keys(enregistres).filter(n => enregistres[n].length),   // noms des sons dont les fichiers sont prêts
     get muted() { return muet; },
     set muted(v) { muet = !!v; if (sortie) sortie.gain.value = muet ? 0 : VOLUME; },
     reset() { derniers.clear(); },

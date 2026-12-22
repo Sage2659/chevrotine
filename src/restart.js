@@ -2,6 +2,7 @@
 // objet, donc les modules qui le tiennent le voient) et remet à zéro tout ce qui l'affiche.
 //   nouvellePartie(state, map, modules), sur n'importe quelle carte.
 import { createGame } from './sim/game.js';
+import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
 
 export function nouvellePartie(state, map, { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
@@ -12,5 +13,6 @@ export function nouvellePartie(state, map, { actors, capsules, fx, hud, view, pr
   props.reset(); projectiles.reset(); douilles.reset(); laser.reset();   // objets posés, suivi des balles, douilles au sol, faisceau
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
+  armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main
   view.follow(state.player.x, state.player.y, 1, true);
 }

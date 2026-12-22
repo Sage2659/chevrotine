@@ -1,7 +1,7 @@
 // Affichage tête haute (DOM), d'après la maquette outils/maquette-hud.html : sans panneaux ni minicarte, posé sur le jeu avec une
 // ombre. Haut gauche : santé (barre fine), rue en ville. Haut centre : vague et zombies restants. Haut droite : score, record,
 // combo quand il compte. Bas centre : arme en main et ses munitions en gros, les autres armes en petits traits (cases à toucher au
-// téléphone), grenades. Titres et chiffres en Pixelta, textes en Rubik. Aussi : visée laser, bords assombris au ralenti, voile
+// téléphone), grenades. Titres et chiffres en Pixelta, textes en Rubik. Aussi : visée laser, vignettage sombre permanent, bords encore assombris au ralenti, voile
 // rouge, compteur d'images (F3), mention des sources de la carte en ville. Le DOM n'est touché que lorsqu'une valeur change.
 // Viseur, bannières et repères : overlay.js. Le bas de l'écran (18 px) est réservé à la mention de la carte.
 import { WEAPONS, WEAPON_LIST } from '../sim/config.js';
@@ -16,38 +16,46 @@ const RUE_S = .4;                                    // s entre deux recherches 
 const PIXELTA = new URL('../../assets/polices/Pixelta.ttf', import.meta.url).href, RUBIK = new URL('../../assets/polices/Rubik.ttf', import.meta.url).href;
 // Pixelta : titres et chiffres. Rubik (graisses 300 à 900 dans un seul fichier) : textes.
 export const POLICE_TITRE = 'Pixelta,"Segoe UI",monospace', POLICE_TEXTE = 'Rubik,"Segoe UI",system-ui,sans-serif';
+// Réglages choisis dans outils/maquette-couleurs.html : thème « Sang », vignettage 68 %, taille 98 %, barre de santé épaisse, arme en
+// bas à droite. Les bannières (overlay.js) prennent aussi l'accent.
+export const THEME = {
+  accent: '#e8473b', chiffres: '#f4ece4', secondaire: '#d9b9b4', sante: '#c9302c', santeBasse: '#ff7a3c', combo: '#ff9a6b', record: '#e8b4ac',
+  vignette: .68, taille: .98, santeH: 18,
+};
 const STYLE = `
+  :root { --hud-accent: ${THEME.accent}; --hud-chiffres: ${THEME.chiffres}; --hud-secondaire: ${THEME.secondaire}; --hud-sante: ${THEME.sante};
+    --hud-sante-basse: ${THEME.santeBasse}; --hud-combo: ${THEME.combo}; --hud-record: ${THEME.record}; }
   @font-face { font-family: Pixelta; src: url(${PIXELTA}) format('truetype'); font-display: swap; }
   @font-face { font-family: Rubik; src: url(${RUBIK}) format('truetype'); font-weight: 300 900; font-display: swap; }
-  .hud-bloc, .hud-arme, .hud-laser { font-family: ${POLICE_TEXTE}; color: #fff; text-shadow: 0 1px 0 #000, 0 0 6px rgba(0,0,0,.8); }
-  .hud-bloc, .hud-arme { position: fixed; z-index: 1; }
+  .hud-bloc, .hud-arme, .hud-laser { font-family: ${POLICE_TEXTE}; color: var(--hud-chiffres); text-shadow: 0 1px 0 #000, 0 0 6px rgba(0,0,0,.8); }
+  .hud-bloc, .hud-arme { position: fixed; z-index: 1; zoom: ${THEME.taille}; }
   .hud-titre { font-family: ${POLICE_TITRE}; font-weight: normal; letter-spacing: 1px; }
   .hud-sante { left: 22px; top: 20px; width: 220px; }
   .hud-ligne { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
-  .hud-coeur { flex: none; width: 16px; height: 14px; background: #e8473b; clip-path: polygon(50% 100%, 0 35%, 15% 5%, 35% 0, 50% 18%, 65% 0, 85% 5%, 100% 35%); filter: drop-shadow(0 1px 0 #000); }
-  .hud-jauge { position: relative; flex: 1; height: 10px; background: rgba(0,0,0,.55); border-radius: 2px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); overflow: hidden; }
-  .hud-jauge > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#7fe375, #48b33f); transition: width .15s; }
-  .hud-sante.faible .hud-jauge > i { background: linear-gradient(#ff6a5e, #c52b22); }
+  .hud-coeur { flex: none; width: 16px; height: 14px; background: var(--hud-sante-basse); clip-path: polygon(50% 100%, 0 35%, 15% 5%, 35% 0, 50% 18%, 65% 0, 85% 5%, 100% 35%); filter: drop-shadow(0 1px 0 #000); }
+  .hud-jauge { position: relative; flex: 1; height: ${THEME.santeH}px; background: rgba(0,0,0,.55); border-radius: 2px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); overflow: hidden; }
+  .hud-jauge > i { position: absolute; inset: 0 auto 0 0; background: var(--hud-sante); box-shadow: inset 0 -4px 0 rgba(0,0,0,.2); transition: width .15s; }
+  .hud-sante.faible .hud-jauge > i { background: var(--hud-sante-basse); } .hud-sante.faible .hud-pv { color: var(--hud-sante-basse); }
   .hud-pv { min-width: 26px; text-align: right; }
-  .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: #e7e2d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-  .hud-vague .hud-titre { font-size: 34px; line-height: 34px; color: #ffb347; }
-  .hud-vague span { display: block; font-size: 13px; font-weight: 600; color: #d6dae2; margin-top: 2px; }
+  .hud-vague .hud-titre { font-size: 34px; line-height: 34px; color: var(--hud-accent); }
+  .hud-vague span { display: block; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); margin-top: 2px; }
   .hud-score { right: 22px; top: 12px; text-align: right; }
   .hud-score .hud-titre { font-size: 34px; line-height: 34px; }
-  .hud-record { font-size: 12px; font-weight: 600; color: #9fdc97; }
-  .hud-combo { display: none; margin-top: 6px; font-weight: 800; font-size: 15px; color: #ffd24a; }
+  .hud-record { font-size: 12px; font-weight: 600; color: var(--hud-record); }
+  .hud-combo { display: none; margin-top: 6px; font-weight: 800; font-size: 15px; color: var(--hud-combo); }
   .hud-combo i { display: block; margin: 3px 0 0 auto; width: 90px; height: 3px; background: rgba(0,0,0,.5); }
-  .hud-combo i i { margin: 0; height: 100%; background: #ffd24a; }
+  .hud-combo i i { margin: 0; height: 100%; background: var(--hud-combo); }
   .hud-son { display: none; margin-top: 6px; font-size: 12px; font-weight: 700; color: #ffb0a8; }
-  .hud-arme { left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 22px; }
-  .hud-courante { text-align: center; }
-  .hud-nom { font-size: 13px; font-weight: 700; color: #ffb347; letter-spacing: .5px; white-space: nowrap; }
-  .hud-mun { font-size: 40px; line-height: 38px; white-space: nowrap; } .hud-mun small { font-size: 22px; color: #c9ced8; }
-  .hud-courante.vide .hud-mun { color: #e8473b; }
-  .hud-armes { display: flex; justify-content: center; gap: 5px; margin-top: 6px; }
+  .hud-arme { right: 22px; bottom: 22px; display: flex; align-items: flex-end; gap: 22px; }   /* en bas à droite */
+  .hud-courante { text-align: right; }
+  .hud-nom { font-size: 13px; font-weight: 700; color: var(--hud-accent); letter-spacing: .5px; white-space: nowrap; }
+  .hud-mun { font-size: 40px; line-height: 38px; white-space: nowrap; } .hud-mun small { font-size: 22px; color: var(--hud-secondaire); }
+  .hud-courante.vide .hud-mun { color: var(--hud-sante-basse); }
+  .hud-armes { display: flex; justify-content: flex-end; gap: 5px; margin-top: 6px; }
   .hud-case { display: none; width: 22px; height: 6px; border-radius: 1px; background: rgba(255,255,255,.28); }
-  .hud-case.vue { display: block; } .hud-case.courante { background: #ffb347; } .hud-case.prochaine { background: rgba(255,255,255,.08); }
+  .hud-case.vue { display: block; } .hud-case.courante { background: var(--hud-accent); } .hud-case.prochaine { background: rgba(255,255,255,.08); }
   .hud-case.vide:not(.courante) { background: rgba(232,71,59,.45); }
   .hud-grenades { display: flex; align-items: center; gap: 6px; padding-bottom: 14px; font-weight: 800; font-size: 18px; }
   .hud-grenades.aucune { opacity: .45; }
@@ -57,6 +65,7 @@ const STYLE = `
   .hud-laser.eteint { color: #a6acb8; } .hud-laser.eteint::before { background: #555b68; box-shadow: none; }
   .hud-mention { position: fixed; z-index: 4; right: 12px; bottom: 3px; display: none; font: 600 11px/14px ${POLICE_TEXTE}; color: rgba(225,229,236,.85); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
   #hud-ips { position: fixed; right: 12px; bottom: 90px; font: 13px monospace; color: #cfe; background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 4px; display: none; }
+  #hud-vignette { position: fixed; inset: 0; pointer-events: none; opacity: ${THEME.vignette}; background: radial-gradient(ellipse 72% 68% at center, transparent 42%, rgba(0,0,0,.53) 78%, #000 100%); }
   #hud-bords { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,.22) 100%); box-shadow: inset 0 0 150px 60px rgba(0,0,0,.32); transition: opacity .12s; }
   #hud-voile { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(170,0,0,.85); transition: opacity .25s; }
   #hud-voile.faible { animation: hud-pouls 1.05s ease-in-out infinite alternate; }
@@ -81,7 +90,7 @@ export function barreArmes(state) {
   let prochaine = false;
   WEAPON_LIST.forEach((w, i) => {
     const libre = state.arsenal[w.id].unlocked;
-    if (!libre && prochaine) return;
+    if (!libre && (prochaine || w.unlock === Infinity || state.arsenal[w.id].horsJeu)) return;
     if (!libre) prochaine = true;
     out.push({ id: w.id, nom: w.short, touche: toucheArme(i), prochaine: !libre, score: w.unlock });
   });
@@ -122,6 +131,7 @@ export function createHud(root, opts = {}) {
   const grenades = el('hud-grenades', arme); el('hud-g', grenades, 'span'); const nbGrenades = texte('', grenades, 'b');
 
   const ips = document.createElement('div'); ips.id = 'hud-ips'; document.body.appendChild(ips);
+  const vignette = document.createElement('div'); vignette.id = 'hud-vignette'; document.body.appendChild(vignette);   // bords sombres, toujours là
   const bords = document.createElement('div'); bords.id = 'hud-bords'; document.body.appendChild(bords);   // avant le voile rouge : dessous
   const voile = document.createElement('div'); voile.id = 'hud-voile'; document.body.appendChild(voile);
 
@@ -201,7 +211,7 @@ export function createHud(root, opts = {}) {
 
   return {
     setStyle(t) { styleTexte = t; },
-    montrer(oui) { root.style.display = voile.style.display = bords.style.display = oui ? '' : 'none'; },
+    montrer(oui) { root.style.display = voile.style.display = bords.style.display = vignette.style.display = oui ? '' : 'none'; },
     rue: () => (rue.style.display === 'none' ? '' : rue.textContent),
     setMuted(oui) { son.style.display = oui ? 'block' : 'none'; },
     reset() { dernierPv = null; voileT = -1e9; rueT = -1; cache.rue = undefined; },

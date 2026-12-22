@@ -75,68 +75,102 @@ export function createManetteMenu(api = globalThis.navigator) {
 // en s : chute du héros avant l’écran de fin ; puis touches ignorées (joueur encore en train de tirer) ; attente avant de proposer de réessayer
 const DELAI_FIN = .9, GARDE = .4, DELAI_CHARGE = 15, DELAI_CHARGE_MOBILE = 60;
 const CARTES = [
-  { id: 'city', nom: 'BRESSUIRE', detail: 'Centre-ville · départ 28 rue Duguesclin', attente: 'Construction des rues de Bressuire…' },
-  { id: 'arena', nom: 'ARÈNE', detail: 'Bunker fermé, 4 portes', attente: 'Ouverture de l’arène…' },
+  { id: 'city', nom: 'BRESSUIRE', type: 'VILLE', detail: 'Centre-ville · départ 28 rue Duguesclin', attente: 'Construction des rues de Bressuire…' },
+  { id: 'arena', nom: 'ARÈNE', type: 'BUNKER', detail: 'Bunker fermé, 4 portes', attente: 'Ouverture de l’arène…' },
 ];
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
   ['Manette', [[['Stick G', 'Croix'], 'Se déplacer'], [['Stick D'], 'Viser'], [['RT', 'LT'], 'Tirer, frapper'], [['RB', 'Y'], 'Changer d’arme'], [['LB'], 'Lancer une grenade'], [['X'], 'Recharger'], [['Clic stick D'], 'Visée laser'], [['Start'], 'Pause']]],
 ];
 const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
+const fichier = chemin => new URL('../assets/' + chemin, import.meta.url).href;
+const POLICE_TITRES = fichier('polices/Pixelta.ttf'), POLICE_TEXTE = fichier('polices/Rubik.ttf'), LOGO = fichier('logo/titre.png'), ZOMBIE = fichier('logo/zombie_intact.png');
+// Vignettes des cartes (dessins simples, 200 × 90) : rues et pâtés de maisons, point de départ ; bunker et ses quatre portes.
+const APERCUS = {
+  city: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#2a2523"/><g fill="#3c3532"><rect x="8" y="8" width="44" height="30"/><rect x="60" y="6" width="34" height="22"/><rect x="104" y="10" width="52" height="26"/><rect x="164" y="6" width="30" height="34"/><rect x="10" y="52" width="36" height="30"/><rect x="58" y="48" width="56" height="34"/><rect x="126" y="54" width="34" height="28"/><rect x="168" y="50" width="28" height="34"/></g><path d="M0 43h200M54 0v90M120 0v90M162 0v90" stroke="#4d4642" stroke-width="7"/><circle cx="118" cy="43" r="4" fill="#e8473b"/><circle cx="118" cy="43" r="9" fill="none" stroke="#e8473b" stroke-width="1.5" opacity=".6"/></svg>',
+  arena: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#1f2024"/><rect x="14" y="8" width="172" height="74" fill="none" stroke="#45464d" stroke-width="6"/><g fill="#3a3b42"><rect x="44" y="26" width="22" height="14"/><rect x="128" y="22" width="26" height="12"/><rect x="88" y="50" width="26" height="16"/><rect x="40" y="58" width="16" height="12"/><rect x="146" y="54" width="18" height="16"/></g><g fill="#e8473b"><rect x="94" y="5" width="12" height="6"/><rect x="94" y="79" width="12" height="6"/><rect x="11" y="40" width="6" height="10"/><rect x="183" y="40" width="6" height="10"/></g></svg>',
+};
 // En dessous de ce rapport largeur / hauteur, le personnage passe au-dessus du menu de personnalisation (studio.js : cadreLook).
 export const EMPILE = 4 / 3;
 const STYLE = `
-  #menu, .menu { position: fixed; inset: 0; z-index: 3; font: 600 clamp(13px, min(1.95vh, 1.5vw), 26px)/1.35 "Segoe UI",system-ui,sans-serif; color: #e9ecf2; user-select: none; }
+  @font-face { font-family: Pixelta; src: url(${POLICE_TITRES}) format('truetype'); font-display: swap; }
+  @font-face { font-family: Rubik; src: url(${POLICE_TEXTE}) format('truetype'); font-weight: 300 900; font-display: swap; }
+  #menu, .menu { --accent: #e8473b; --accent-fonce: #8e1f18; --texte: #f4ece4; --doux: #b9aaa6; --trait: rgba(244,236,228,.12); --vert: #7fd17f;
+    position: fixed; inset: 0; z-index: 3; font: 500 clamp(13px, min(1.95vh, 1.5vw), 26px)/1.35 Rubik,"Segoe UI",system-ui,sans-serif; color: var(--texte); user-select: none; }
   .menu[hidden], .menu [hidden] { display: none !important; }
   .menu section { position: absolute; inset: 0; box-sizing: border-box; display: flex; }
-  .menu button { font: inherit; }
+  .menu button { font: inherit; color: inherit; }
   .menu p { margin: 0; }
-  .m-titre { flex-direction: row; align-items: center; justify-content: space-between; gap: 3em; padding: 1.6em 4em 2.6em; background: linear-gradient(90deg, rgba(10,11,14,.93) 0%, rgba(10,11,14,.8) 42%, rgba(10,11,14,.32) 72%, rgba(10,11,14,.5) 100%); }
-  .m-gauche { width: 36em; max-width: 100%; flex: none; }
-  .m-logo { margin: 0 0 .22em; font-size: 5.1em; line-height: .88; font-weight: 900; letter-spacing: .03em; color: #ffb347; text-shadow: .05em .05em 0 #7a3b00; }
-  .m-sous { color: #b4bac6; }
-  .m-cartes { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; margin: 1.5em 0 1em; }
-  .m-carte { text-align: left; padding: .8em 1em; border: 2px solid transparent; border-radius: .6em; background: rgba(12,13,16,.78); color: #b9bfcc; cursor: pointer; }
-  .m-carte b { display: block; font-size: 1.45em; line-height: 1.2; font-weight: 800; color: #e9ecf2; letter-spacing: .03em; }
-  .m-carte small { display: block; font-size: .88em; }
-  .m-carte .m-record { margin-top: .45em; color: #9aa0ad; } .m-record em { font-style: normal; font-weight: 800; color: #7fd17f; }
-  .m-carte[aria-checked=true] { border-color: #ff9f2e; background: rgba(92,58,20,.88); } .m-carte[aria-checked=true] b { color: #ffb347; }
-  .m-bouton { padding: .62em 1.1em; border: 0; border-radius: .5em; background: #3a3e48; color: #f1f3f7; font-weight: 800 !important; letter-spacing: .04em; box-shadow: 0 .2em 0 #22252b; cursor: pointer; white-space: nowrap; }
-  .m-bouton:hover { background: #4a4f5b; } .m-bouton:active { transform: translateY(.1em); box-shadow: 0 .1em 0 #22252b; }
-  .m-bouton.fort { background: #ff9f2e; color: #1a1000; box-shadow: 0 .2em 0 #a35a00; } .m-bouton.fort:hover { background: #ffb34f; }
-  .m-jouer { display: block; width: 100%; font-size: 1.5em !important; }
-  .m-rangee { display: flex; gap: .8em; margin-top: 1em; } .m-rangee > * { flex: 1 1 0; }
-  .menu :focus { outline: 3px solid #fff; outline-offset: 3px; }
-  .m-panneau { box-sizing: border-box; background: rgba(12,13,16,.86); border-radius: .8em; padding: 1.4em 1.7em; }
-  .m-centre { align-items: center; justify-content: center; background: rgba(10,10,14,.62); }
-  .m-centre h2 { margin: 0 0 .1em; font-size: 2.6em; line-height: 1.1; font-weight: 900; letter-spacing: .04em; color: #ffb347; }
-  .m-colonne { display: flex; flex-direction: column; gap: .85em; margin-top: 1.3em; }
-  .m-commandes h3 { margin: 1em 0 .5em; font-size: 1em; font-weight: 800; color: #ffb347; } .m-commandes h3:first-child { margin-top: 0; }
+  .menu :focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .m-titre { background: radial-gradient(ellipse 80% 90% at 70% 50%, rgba(12,8,8,.15), rgba(8,6,6,.86) 75%), linear-gradient(90deg, rgba(6,5,5,.94) 0%, rgba(6,5,5,.7) 38%, transparent 70%); }
+  .m-gauche { position: absolute; left: 4em; top: 3.2em; bottom: 3em; width: 27em; max-width: calc(100% - 5em); display: flex; flex-direction: column; }
+  .m-logo { width: 25em; max-width: 100%; height: 5em; margin: 0; flex: none; font-size: 1em; color: transparent; overflow: hidden; background: var(--accent);
+    -webkit-mask: url(${LOGO}) left center / contain no-repeat; mask: url(${LOGO}) left center / contain no-repeat; filter: drop-shadow(0 .2em 0 var(--accent-fonce)); }
+  .m-sous { color: var(--doux); }
+  .m-liste { display: flex; flex-direction: column; gap: .15em; margin: 2em 0 0; }
+  .m-mot { position: relative; display: flex; align-items: baseline; gap: .7em; padding: .28em 0 .28em 1.4em; border: 0; background: none; text-align: left; cursor: pointer;
+    font: 2.15em/1 Pixelta, monospace !important; letter-spacing: .05em; color: rgba(244,236,228,.62) !important; transition: color .12s, padding .12s; }
+  .m-mot small { font: 600 .36em Rubik, sans-serif; letter-spacing: .02em; color: var(--doux); opacity: 0; transition: opacity .12s; }
+  .m-mot:focus, .m-mot:hover { outline: 0; color: #fff !important; padding-left: 1.9em; } .m-mot:focus small, .m-mot:hover small { opacity: 1; }
+  .m-mot:focus::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; height: .5em; margin-top: -.3em; background: var(--accent); clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 25% 50%); }
+  .m-mot.m-jouer { font-size: 3em !important; color: var(--accent) !important; } .m-mot.m-jouer:focus, .m-mot.m-jouer:hover { color: #ff6a5e !important; }
+  .m-cartes { position: absolute; right: 3.2em; bottom: 3.2em; display: flex; gap: 1em; }
+  .m-carte { width: 15.5em; padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
+  .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; }
+  .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent), 0 .6em 2em rgba(0,0,0,.6); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
+  .m-apercu { position: relative; height: 7.2em; background: #1c1d22; } .m-apercu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .m-apercu span { position: absolute; left: .7em; top: .6em; padding: .2em .6em; border-radius: 1em; background: rgba(0,0,0,.6); font-size: .72em; font-weight: 700; letter-spacing: .1em; }
+  .m-carte[aria-checked=true] .m-apercu span { background: var(--accent); color: #fff; }
+  .m-carte b { display: block; padding: .45em .55em 0; font: 1.7em/1.1 Pixelta, monospace; letter-spacing: .05em; color: var(--texte); }
+  .m-carte small { display: block; padding: 0 .9em; font-size: .86em; } .m-carte .m-record { padding-bottom: .8em; margin-top: .2em; } .m-record em { font-style: normal; font-weight: 700; color: var(--texte); }
+  .m-zombie { position: absolute; right: 4.5em; top: 3em; width: 5.5em; height: 7.4em; opacity: .9; background: url(${ZOMBIE}) center / contain no-repeat; image-rendering: pixelated; pointer-events: none; }
+  .m-titre > .m-commandes { display: none; }
+  .m-bouton { display: flex; align-items: center; justify-content: center; padding: .7em 1.1em; border: 0; border-radius: .5em; background: rgba(244,236,228,.06); box-shadow: inset 0 0 0 1px var(--trait); font-weight: 700 !important; letter-spacing: .06em; cursor: pointer; white-space: nowrap; }
+  .m-bouton:hover, .m-bouton:focus { outline: 0; background: rgba(232,71,59,.12); box-shadow: inset 0 0 0 2px var(--accent); }
+  .m-bouton.fort { background: var(--accent); color: #fff; box-shadow: 0 .22em 0 var(--accent-fonce); } .m-bouton.fort:hover { background: #f05a4e; } .m-bouton.fort:focus { box-shadow: 0 .22em 0 var(--accent-fonce), 0 0 0 3px #fff; }
+  .m-bouton:active { transform: translateY(.1em); }
+  .m-rangee { display: flex; gap: .6em; margin-top: 1em; } .m-rangee > * { flex: 1 1 0; }
+  .m-panneau { position: relative; box-sizing: border-box; background: linear-gradient(180deg, rgba(26,20,20,.92), rgba(14,12,13,.94)); border-radius: .9em; padding: 2em 2.4em; box-shadow: 0 0 0 1px var(--trait), 0 1.4em 4em rgba(0,0,0,.7); }
+  .m-panneau::before { content: ''; position: absolute; left: 2.4em; right: 2.4em; top: 0; height: .22em; background: var(--accent); border-radius: 0 0 .2em .2em; }
+  .m-centre { align-items: center; justify-content: center; background: rgba(6,5,6,.74); }
+  .m-centre h2, .m-look h2, .m-seul h2 { margin: 0 0 .1em; font: 3em/1 Pixelta, monospace; letter-spacing: .05em; color: var(--accent); }
+  .m-centre .m-sous { margin: .3em 0 0; }
+  .m-colonne { display: flex; flex-direction: column; gap: .55em; margin-top: 1.3em; min-width: 22em; }
+  .m-commandes h3 { margin: 1em 0 .5em; font-size: .82em; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--doux); } .m-commandes h3:first-child { margin-top: 0; }
   .m-commandes dl { display: grid; grid-template-columns: 11.2em auto; gap: .42em 1.1em; margin: 0; align-items: baseline; }
-  .m-commandes dt { white-space: nowrap; } .m-commandes dd { margin: 0; color: #c9ced8; font-weight: 500; }
-  .menu kbd { display: inline-block; margin-right: .3em; padding: 0 .5em; border: 1px solid #555b68; border-bottom-width: 3px; border-radius: .35em; background: #2c2f37; font: inherit; font-size: .86em; color: #fff; } .menu kbd.nu { border: 0; background: none; padding: 0; }
-  .m-pied { position: absolute; left: 4em; right: 1em; bottom: .75em; display: flex; justify-content: space-between; gap: 2em; font-size: .88em; color: #aab0bd; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
-  .m-look { justify-content: flex-end; align-items: center; padding: 1em 4em 2.6em 0; }
-  .m-look .m-panneau { width: 29em; } .m-look h2, .m-seul h2 { margin: 0 0 .5em; font-size: 1.9em; line-height: 1.1; font-weight: 900; color: #ffb347; letter-spacing: .03em; }
-  .m-option { display: grid; grid-template-columns: 5em 2.4em 1fr 2.4em; align-items: center; gap: .4em; margin: .55em -.6em; padding: .35em .6em; border-radius: .5em; background: rgba(255,255,255,.05); }
-  .m-option:focus { background: rgba(255,159,46,.2); outline-offset: 0; } .m-option > span { color: #b4bac6; }
-  .m-option b { text-align: center; font-weight: 800; } .m-option i { display: inline-block; width: 1em; height: 1em; margin-right: .5em; border-radius: .2em; vertical-align: -.15em; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
-  .m-option button { padding: .3em 0; border: 0; border-radius: .4em; background: #3a3e48; color: #fff; cursor: pointer; } .m-option button:hover { background: #ff9f2e; color: #1a1000; }
-  .m-note { min-height: 1.4em; color: #ffd27a; font-weight: 500; }
-  .m-fin { text-align: center; width: 36em; } .m-fin h2 { color: #ff6b5b; }
-  .m-stats { display: grid; grid-template-columns: repeat(4, auto); gap: .8em 1.6em; justify-content: center; margin: 1.2em 0 .9em; } .m-stats span { color: #aab0bd; font-size: .92em; } .m-stats b { display: block; font-size: 1.9em; line-height: 1.15; font-weight: 800; color: #fff; } .m-stats > :first-child b { color: #ffb347; }
-  .m-nouveau { display: inline-block; padding: .15em .9em; border-radius: .4em; background: #2f7a38; color: #fff; font-weight: 800; letter-spacing: .04em; }
-  .m-charge { align-items: center; justify-content: center; flex-direction: column; gap: 1.1em; background: #14161a; font-size: 1.25em; }
-  .m-tard { text-align: center; } .m-tard .m-bouton { margin-top: .9em; }
-  .m-barre { width: 16em; height: .5em; border-radius: .3em; overflow: hidden; background: #2a2c33; } .m-barre i { display: block; width: 35%; height: 100%; background: #ff9f2e; animation: m-va 1.1s ease-in-out infinite alternate; }
+  .m-commandes dt { white-space: nowrap; } .m-commandes dd { margin: 0; color: var(--doux); }
+  .menu kbd { display: inline-block; min-width: 1.4em; margin-right: .3em; padding: .05em .4em; text-align: center; border: 1px solid rgba(244,236,228,.3); border-bottom-width: 2px; border-radius: .3em; font: 700 .86em Rubik, sans-serif; color: var(--texte); } .menu kbd.nu { border: 0; padding: 0; min-width: 0; }
+  .m-pied { position: absolute; left: 4em; right: 1.4em; bottom: .8em; display: flex; justify-content: space-between; gap: 2em; font-size: .78em; color: rgba(244,236,228,.6); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .m-look { justify-content: flex-end; align-items: center; padding: 2.6em 3.2em 2.6em 0; }
+  .m-look .m-panneau { width: 27em; padding: 1.6em 1.8em; } .m-look h2 { font-size: 2.4em; margin-bottom: .4em; }
+  .m-option { display: grid; grid-template-columns: 5em 2.4em 1fr 2.4em; align-items: center; gap: .4em; margin: .45em -.6em; padding: .3em .6em; border-radius: .5em; background: rgba(244,236,228,.05); }
+  .m-option:focus { background: rgba(232,71,59,.16); outline: 0; box-shadow: inset 0 0 0 2px var(--accent); } .m-option > span { font-size: .82em; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .m-option b { text-align: center; font-weight: 700; } .m-option i { display: inline-block; width: 1em; height: 1em; margin-right: .5em; border-radius: .2em; vertical-align: -.15em; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+  .m-option button { padding: .3em 0; border: 0; border-radius: .4em; background: rgba(244,236,228,.08); cursor: pointer; } .m-option button:hover { background: var(--accent); color: #fff; }
+  .m-note { min-height: 1.4em; color: #ffb9a8; }
+  .m-fin { text-align: center; width: 36em; } .m-fin h2 { font-size: 4em; text-shadow: 0 .06em 0 var(--accent-fonce); } .m-fin > .m-sous { margin: .3em 0 1.2em; }
+  .m-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6em; margin: 0 0 1.1em; }
+  .m-stats span { padding: .7em .4em; border-radius: .5em; background: rgba(0,0,0,.35); font-size: .76em; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .m-stats b { display: block; font: 2.4em/1.05 Pixelta, monospace; color: var(--texte); letter-spacing: .03em; text-transform: none; } .m-stats > :first-child b { color: var(--accent); }
+  .m-nouveau { display: inline-block; padding: .35em 1em; border-radius: 2em; background: rgba(127,209,127,.15); color: var(--vert); font-weight: 800; letter-spacing: .06em; box-shadow: inset 0 0 0 1px rgba(127,209,127,.4); }
+  .m-nouveau::before { content: '★ '; }
+  .m-charge { flex-direction: column; justify-content: flex-end; gap: .2em; padding: 3em 4em; background: linear-gradient(0deg, #08070a 0%, rgba(8,7,10,.92) 45%, rgba(8,7,10,.75) 100%); }
+  .m-charge > p:first-child { font: 2.6em Pixelta, monospace; letter-spacing: .05em; color: var(--texte); }
+  .m-tard { margin-top: 1em; color: var(--doux); } .m-tard .m-bouton { display: inline-flex; margin-top: .9em; }
+  .m-barre { width: 100%; height: .35em; margin-top: 1em; border-radius: .3em; overflow: hidden; background: rgba(244,236,228,.1); } .m-barre i { display: block; width: 35%; height: 100%; background: var(--accent); animation: m-va 1.1s ease-in-out infinite alternate; }
   @keyframes m-va { from { transform: translateX(0); } to { transform: translateX(186%); } }
   .m-erreur { margin-top: .9em; color: #ff8f82; }
   @media (max-aspect-ratio: 4/3) { .m-look { justify-content: center; align-items: flex-end; padding: 1em 1em 2.6em; } .m-look .m-panneau { padding: 1em 1.4em; } .m-look .m-option { margin: .35em -.6em; padding: .25em .6em; } }
-  @media (max-width: 1150px), (max-aspect-ratio: 3/2) { .m-titre > .m-commandes { display: none; } }
-  .doigt { font-size: 13px; touch-action: manipulation; } .doigt section { overflow-y: auto; } .doigt .m-titre { padding: 12px 16px 30px; background: rgba(10,11,14,.72); justify-content: center; } .doigt .m-titre > .m-commandes { display: none; }
-  .doigt .m-gauche, .doigt .m-panneau { margin: auto; max-width: 100%; } .doigt .m-logo { font-size: clamp(34px, 11vw, 56px); } .doigt .m-cartes { margin: .9em 0 .8em; } .doigt .m-bouton { min-height: 44px; } .doigt .m-rangee > * { padding-left: .4em; padding-right: .4em; }
-  .doigt .m-pied { left: 12px; right: 8px; bottom: 4px; font-size: 10px; position: fixed; } .doigt .m-centre, .doigt .m-look { padding: 10px 12px 26px; } .doigt .m-panneau { padding: 1em 1.2em; } .doigt .m-commandes dl { grid-template-columns: 9.5em auto; }
-  .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 1.9em; } .doigt .m-stats { gap: .5em 1.2em; margin: .7em 0; } .doigt .m-option { margin: .3em -.6em; padding: .15em .6em; grid-template-columns: 5em 44px 1fr 44px; } .doigt .m-option button { min-height: 38px; } .doigt .m-look h2 { font-size: 1.4em; margin-bottom: .2em; } .doigt .m-look .m-panneau { margin: auto 0; width: 25em; }
+  @media (max-aspect-ratio: 3/2) { .m-zombie { display: none; } }
+  @media (max-height: 520px) { .m-gauche { top: 1.4em; bottom: 1.4em; } .m-logo { height: 3.6em; } .m-liste { margin-top: .7em; gap: 0; } .m-mot { font-size: 1.6em !important; } .m-mot.m-jouer { font-size: 2.2em !important; } .m-cartes { bottom: 2.2em; } .m-carte { width: 13em; } .m-apercu { height: 4.6em; } .m-zombie { display: none; } }
+  @media (max-aspect-ratio: 1/1) { .m-cartes { right: auto; left: 4em; bottom: 2.6em; } .m-carte { width: 12em; } .m-apercu { height: 4.5em; } }
+  .doigt { font-size: 11.5px; touch-action: manipulation; } .doigt section { overflow-y: auto; }
+  .doigt .m-gauche { left: 2.4em; top: 1.6em; bottom: 1.6em; width: 24em; } .doigt .m-liste { margin-top: .8em; } .doigt .m-mot { font-size: 2em !important; min-height: 40px; } .doigt .m-mot.m-jouer { font-size: 2.6em !important; }
+  .doigt .m-mot small { opacity: 1; } .doigt .m-cartes { right: 2em; bottom: 2em; } .doigt .m-carte { width: 13.5em; } .doigt .m-apercu { height: 5.4em; } .doigt .m-zombie { display: none; }
+  .doigt .m-bouton { min-height: 44px; } .doigt .m-rangee > * { padding-left: .4em; padding-right: .4em; }
+  .doigt .m-pied { left: 2.4em; right: 8px; bottom: 4px; font-size: 10px; position: fixed; } .doigt .m-centre, .doigt .m-look { padding: 10px 12px 26px; } .doigt .m-panneau { padding: 1.4em 1.8em; } .doigt .m-commandes dl { grid-template-columns: 9.5em auto; }
+  .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 2.4em; } .doigt .m-fin h2 { font-size: 3em; } .doigt .m-stats { margin-bottom: .7em; }
+  .doigt .m-option { margin: .3em -.6em; padding: .15em .6em; grid-template-columns: 5em 44px 1fr 44px; } .doigt .m-option button { min-height: 38px; } .doigt .m-look h2 { font-size: 1.8em; margin-bottom: .2em; } .doigt .m-look .m-panneau { margin: auto 0; width: 25em; }
   @media (max-aspect-ratio: 4/3) { .doigt .m-look .m-panneau { margin: auto auto 0; } }
 `;
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
@@ -169,17 +203,19 @@ export function createMenu(racine, opts) {
 
   // --- écrans : rangées d'éléments à parcourir ---
   const cartes = CARTES.map(c => {
-    const rec = el('em'), n = el('button.m-carte', { action: 'carte', carte: c.id }, el('b', {}, c.nom), el('small', {}, c.detail), el('small.m-record', {}, 'Record ', rec));
+    const apercu = el('div.m-apercu'); apercu.innerHTML = APERCUS[c.id]; apercu.append(el('span', {}, c.type));
+    const rec = el('em'), n = el('button.m-carte', { action: 'carte', carte: c.id }, apercu, el('b', {}, c.nom), el('small', {}, c.detail), el('small.m-record', {}, 'Record ', rec));
     n.setAttribute('role', 'radio');
     return { ...c, n, rec };
   });
   const groupe = el('div.m-cartes', {}, ...cartes.map(c => c.n)); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Carte');
-  const sons = [bouton('son', ''), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = bouton('jouer', 'JOUER', '.fort.m-jouer'), secondaires = [bouton('look', 'PERSONNAGE'), bouton('commandes', 'COMMANDES'), sons[0]];
+  const mot = (action, texte, detail, classe = '') => el('button.m-mot' + classe, { action }, texte, el('small', {}, detail));
+  const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
+  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0]];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
-    el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · 7 armes · tenez le plus de vagues possible'), groupe, jouer, el('div.m-rangee', {}, ...secondaires), erreurEl),
-    commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
+    el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
+    groupe, el('div.m-zombie'), commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
 
   const options = LOOK_OPTS.map(([cle, nom, valeurs]) => {
     const b = el('b'), pastille = valeurs[0][0].startsWith('#') ? el('i') : null, texte = document.createTextNode('');
@@ -199,7 +235,7 @@ export function createMenu(racine, opts) {
   const attente = el('p'), reessayer = bouton('reessayer', 'RÉESSAYER', '.fort'), tard = el('div.m-tard', {}, el('p', {}, 'Le chargement est plus long que prévu.'), reessayer);
   const ecranCharge = el('section.m-charge', { ecran: 'load' }, attente, el('div.m-barre', {}, el('i')), tard); ecranCharge.setAttribute('role', 'status');
   const ecrans = {
-    title: { n: titre, rangs: [cartes.map(c => c.n), [jouer], secondaires], defaut: jouer }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
+    title: { n: titre, rangs: [cartes.map(c => c.n), [jouer], ...secondaires.map(b => [b])], defaut: jouer }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
     commandes: { n: ecranCom, rangs: [[retourCom]], defaut: retourCom }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
   };
@@ -214,7 +250,7 @@ export function createMenu(racine, opts) {
     for (const c of cartes) { c.n.setAttribute('aria-checked', String(c.id === id)); c.n.tabIndex = c.id === id ? 0 : -1; }
   }
   const autreCarte = () => choisirCarte(carte === 'city' ? 'arena' : 'city');
-  const majSon = () => { for (const b of sons) b.textContent = son.lire() ? 'SON : COUPÉ' : 'SON : ACTIVÉ'; };
+  const majSon = () => { const t = son.lire() ? 'SON : COUPÉ' : 'SON : ACTIVÉ'; for (const b of sons) if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
   function majAide(avecManette) {
     if (opts.tactile && !avecManette) { for (const n of aides) if (n.textContent) n.textContent = ''; return; }
     const t = avecManette ? 'Croix ou stick : choisir · A : valider · B : retour' : 'Flèches : choisir · Entrée : valider · Échap : retour';

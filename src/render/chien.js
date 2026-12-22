@@ -56,7 +56,7 @@ export function createChienRendu(scene) {
       const court = c.anim === 'run', ph = c.pas * .16;
       for (const p of pattes) p.g.rotation.x = court ? Math.sin(ph + p.phase) * .75 : 0;
       corps.position.y = court ? Math.abs(Math.sin(ph)) * 1.6 : Math.sin(t * 3) * .3;
-      mord = c.anim === 'attack' ? mord + dt : 0;
+      mord = c.anim === 'attack' ? mord + dt : 0;   // il secoue la tête en mangeant
       tete.rotation.x = c.anim === 'attack' ? .35 + Math.sin(mord * 22) * .35 : court ? -.1 : Math.sin(t * 1.3) * .08;
       tete.position.y = PIECES.tete.pivot[1] + corps.position.y;
       queue.rotation.y = Math.sin(t * (court ? 14 : 8)) * (court ? .25 : .5);

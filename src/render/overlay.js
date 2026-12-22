@@ -8,13 +8,13 @@
 //   resize(w, h), reset(), stats().
 // La carte passe par map.id ('city' : palette et cadrage de la ville ; sinon ceux de l'arène).
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
-import { toucheArme } from './hud.js';
+import { toucheArme, THEME } from './hud.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
 const BORD = 34, HAUT_REPERE = 30;
 const VIE_TEXTE = 1.1, MONTEE = 32, MAX_TEXTES = 40, REUNION = 130;
-const ORANGE = '#ffb347', VERT = '#7fe07f', JAUNE = '#ffd24a', BLEU = '#8fd0ff', ROUGE = '#ff5a4a';
+const ORANGE = THEME.accent, VERT = '#7fe07f', JAUNE = '#ffd24a', BLEU = '#8fd0ff', ROUGE = '#ff5a4a';
 const estVille = map => map.id === 'city';
 const parMetre = map => (estVille(map) ? 24 : TILE);  // unités de jeu par mètre affiché
 

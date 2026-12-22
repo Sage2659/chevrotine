@@ -116,6 +116,7 @@ export function setupCombat(state) {
   setupBench(state);
   const p = state.player, a = state.arsenal.autoshotgun;
   for (const e of state.enemies) { e.hp = e.max = 1e9; e.shootCd = 1; e.perduT = 0; const b = e.bench; e.x = p.x + Math.cos(b.a0) * b.R; e.y = p.y + Math.sin(b.a0) * b.R; }
+  state.chien = null;   // il mangerait les rampants de la mesure
   a.unlocked = true; p.weapon = 'autoshotgun'; state.laser.niveau = 3; state.laser.actif = true; state.pickupT = Infinity; state.benchTirs = 0;
   // 200 douilles : autant de tirs, tout autour, que le rendu lit à la première image
   for (let i = 0; i < BENCH_DOUILLES; i++) state.events.push({ type: 'shot', x: p.x + Math.cos(i) * (30 + i), y: p.y + Math.sin(i) * (30 + i), ang: i, weapon: 'autoshotgun' });

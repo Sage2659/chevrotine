@@ -16,7 +16,8 @@ const rand = (state, a, b) => a + state.rng() * (b - a);
 export function spawnGib(state, e, kind, power = 1, side = null) {
   while (state.gibs.length >= MAX_GIBS) state.gibs.shift();
   const base = e.hitAng !== undefined ? e.hitAng : rand(state, 0, TAU);
-  const a = base + rand(state, -1.1, 1.1), s = rand(state, 50, 150) * power;
+  const ecart = e.coupe ? .35 : 1.1;                // tranché : les morceaux partent dans le sens de la lame
+  const a = base + rand(state, -ecart, ecart), s = rand(state, 50, 150) * power;
   state.gibs.push({
     id: state.nextId++, src: e.id, kind, side, etype: e.type, burnt: e.burn > 0,
     x: e.x + rand(state, -4, 4), y: e.y + rand(state, -4, 4), z: 6 + (e.z0 || 0),
@@ -37,6 +38,14 @@ export function loseArm(state, e, side) {
   evenement(state, e, 'arm', side);
 }
 
+// Tête arrachée d'une balle : il continue d'avancer et de frapper.
+export function loseHead(state, e) {
+  if (e.headless) return;
+  e.headless = true;
+  spawnGib(state, e, 'head', 1);
+  evenement(state, e, 'head', null);
+}
+
 // Le zombie continue en rampant ; une jambe restante aide un peu.
 export function loseLeg(state, e, side) {
   const cle = side === 'L' ? 'legL' : 'legR';
@@ -44,17 +53,21 @@ export function loseLeg(state, e, side) {
   e[cle] = false;
   spawnGib(state, e, 'leg', .9, side);
   evenement(state, e, 'leg', side);
-  if (!e.crawl) { e.crawl = true; e.stagger = .6; }
+  if (!e.crawl) { e.crawl = true; e.stagger = .6; e.lent = .25; e.auSol = 0; }
   e.speed = ETYPES[e.type].speed * (e.legL || e.legR ? .42 : .32) * rand(state, .9, 1.1);
 }
 
-// Une lame coupe toujours : un membre restant au hasard. La brute garde ses jambes, le cracheur ses bras.
+// Une lame coupe toujours. Coup orienté (e.coupe : 1, de la droite du héros vers sa gauche, donc du côté gauche du zombie qui lui
+// fait face) : d'abord le bras par où la lame entre, puis l'autre, puis une jambe du même côté. Sinon un membre restant au hasard.
+// La brute garde ses jambes, le cracheur ses bras.
+// En diagonale (e.coupeBas), la lame descend : le bras d'entrée, puis la jambe du côté où elle ressort.
 function trancher(state, e) {
-  const reste = [];
-  if (ETYPES[e.type].arms) { if (e.armL) reste.push('armL'); if (e.armR) reste.push('armR'); }
-  if (e.type !== 'brute') { if (e.legL) reste.push('legL'); if (e.legR) reste.push('legR'); }
+  const reste = [], entre = e.coupe > 0 ? 'L' : 'R', sort = entre === 'L' ? 'R' : 'L', bras = [], jambes = [];
+  if (ETYPES[e.type].arms) for (const c of e.coupe ? [entre, sort] : ['L', 'R']) if (e['arm' + c]) bras.push('arm' + c);
+  if (e.type !== 'brute') for (const c of e.coupe ? (e.coupeBas ? [sort, entre] : [entre, sort]) : ['L', 'R']) if (e['leg' + c]) jambes.push('leg' + c);
+  if (e.coupe && e.coupeBas && !bras.includes('arm' + entre)) reste.push(...jambes, ...bras); else reste.push(...bras, ...jambes);
   if (!reste.length) return;
-  const m = reste[Math.floor(state.rng() * reste.length) % reste.length];
+  const m = e.coupe ? reste[0] : reste[Math.floor(state.rng() * reste.length) % reste.length];
   (m[0] === 'a' ? loseArm : loseLeg)(state, e, m[3]);
 }
 
@@ -70,10 +83,22 @@ export function rollLimbs(state, e, cause) {
     loseLeg(state, e, e.legL && (!e.legR || state.rng() < .5) ? 'L' : 'R');
 }
 
-// Mort : true si le corps vole en morceaux (aucun cadavre), sinon des membres peuvent encore partir.
+// Mort : true si le corps vole en morceaux (aucun cadavre), sinon des membres peuvent encore partir. Éclatent : un cracheur toujours
+// (il éclate sur place), sinon par une explosion (.4), une batte (ECLATE_BATTE) ou des plombs, torse ouvert (ECLATE_PLOMBS).
 const TETE = { explosion: .35, heavy: .55, blade: .55, melee: .3, bullet: .15 };
+export const ECLATE_BATTE = .2, ECLATE_PLOMBS = .22;
+function eclater(state, e, force) {
+  spawnGib(state, e, 'head', 1.1 * force); spawnGib(state, e, 'torso', .9 * force);
+  if (e.legL) spawnGib(state, e, 'leg', force, 'L'); if (e.legR) spawnGib(state, e, 'leg', force, 'R');
+  if (e.armL) spawnGib(state, e, 'arm', 1.1 * force, 'L');
+  if (e.armR) spawnGib(state, e, 'arm', 1.1 * force, 'R');
+  for (let i = 0; i < 5; i++) spawnGib(state, e, 'chunk', 1.3 * force);
+  return true;
+}
 export function dismemberDead(state, e, cause) {
   const { rng } = state;
+  if (e.type === 'spitter' && cause !== 'fire') return eclater(state, e, .8);
+  if (e.type !== 'brute' && (cause === 'melee' && rng() < ECLATE_BATTE || cause === 'heavy' && rng() < ECLATE_PLOMBS)) return eclater(state, e, 1.1);
   if (cause === 'explosion' && rng() < .4) {
     spawnGib(state, e, 'head', 1.4); spawnGib(state, e, 'torso', .9);
     spawnGib(state, e, 'leg', 1.2, 'L'); spawnGib(state, e, 'leg', 1.2, 'R');
@@ -85,8 +110,11 @@ export function dismemberDead(state, e, cause) {
   if (rng() < (TETE[cause] || 0)) { e.headless = true; spawnGib(state, e, 'head', 1); }
   if (cause === 'explosion' || cause === 'heavy' || cause === 'blade') {
     const pJambe = cause === 'explosion' ? .35 : .12;
-    if (e.armL && rng() < .45) { e.armL = false; spawnGib(state, e, 'arm', 1.1, 'L'); }
-    if (e.armR && rng() < .45) { e.armR = false; spawnGib(state, e, 'arm', 1.1, 'R'); }
+    // katana : le bras par où la lame entre part toujours ; en diagonale, la jambe du côté où elle ressort, souvent
+    const entre = e.coupe > 0 ? 'L' : e.coupe < 0 ? 'R' : null, sort = entre && (entre === 'L' ? 'R' : 'L');
+    if (e.armL && rng() < (entre === 'L' ? 1 : .45)) { e.armL = false; spawnGib(state, e, 'arm', 1.1, 'L'); }
+    if (e.armR && rng() < (entre === 'R' ? 1 : .45)) { e.armR = false; spawnGib(state, e, 'arm', 1.1, 'R'); }
+    if (e.coupeBas && sort && e['leg' + sort] && e.type !== 'brute' && rng() < .6) { e['leg' + sort] = false; spawnGib(state, e, 'leg', 1.1, sort); }
     if (e.legL && rng() < pJambe) { e.legL = false; spawnGib(state, e, 'leg', 1.1, 'L'); }
     if (e.legR && rng() < pJambe) { e.legR = false; spawnGib(state, e, 'leg', 1.1, 'R'); }
     for (let i = 0; i < 2; i++) spawnGib(state, e, 'chunk', 1.2);

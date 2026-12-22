@@ -43,10 +43,10 @@ const CSS = `
   #tactile { position: fixed; inset: 0; z-index: 1; touch-action: none; }
   #tactile[hidden] { display: none; }
   .t-stick { position: absolute; width: ${RAYON * 2}px; height: ${RAYON * 2}px; margin: -${RAYON}px 0 0 -${RAYON}px; border-radius: 50%; box-sizing: border-box; border: 2px solid rgba(255,255,255,.4); background: rgba(12,13,16,.22); pointer-events: none; opacity: .55; }
-  .t-stick.tenu { opacity: 1; } .t-stick.tir { border-color: rgba(255,159,46,.65); } .t-stick.tir.feu { background: rgba(255,120,30,.25); }
-  .t-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.6); } .t-stick.tir i { background: rgba(255,159,46,.8); }
+  .t-stick.tenu { opacity: 1; } .t-stick.tir { border-color: rgba(232,71,59,.7); } .t-stick.tir.feu { background: rgba(232,71,59,.25); }
+  .t-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.6); } .t-stick.tir i { background: rgba(232,71,59,.85); }
   #tactile button { position: absolute; box-sizing: border-box; padding: 0; border: 2px solid rgba(255,255,255,.4); border-radius: 50%; background: rgba(12,13,16,.7); color: #fff; font: 800 10px/1 "Segoe UI",system-ui,sans-serif; touch-action: none; }
-  #tactile button[hidden] { display: none; } #tactile button:active { background: #ff9f2e; color: #1a1000; }
+  #tactile button[hidden] { display: none; } #tactile button:active { background: var(--hud-accent, #e8473b); color: #fff; }
   .t-pause { right: 8px; top: 8px; width: 44px; height: 44px; font-size: 15px !important; border-radius: 10px !important; border-color: transparent !important; }
   .t-recharge, .t-laser { right: 14px; width: 54px; height: 54px; } .t-recharge { bottom: 186px; font-size: 24px !important; } .t-laser { bottom: 316px; }
   .t-grenade { right: 11px; bottom: 246px; width: 60px; height: 60px; line-height: 1.15 !important; } .t-grenade b { display: block; font-size: 17px; }
@@ -57,13 +57,14 @@ const CSS = `
   body.tactile .hud-vague { top: 8px; } body.tactile .hud-vague .hud-titre, body.tactile .hud-score .hud-titre { font-size: 26px; line-height: 26px; } body.tactile .hud-vague span { font-size: 11px; }
   body.tactile .hud-score { right: 60px; top: 8px; } body.tactile .hud-record, body.tactile .hud-son { font-size: 10px; } body.tactile .hud-combo { font-size: 13px; }
   body.tactile .hud-laser { display: none !important; }
-  body.tactile .hud-arme { bottom: 10px; gap: 14px; } body.tactile .hud-mun { font-size: 30px; line-height: 28px; } body.tactile .hud-nom { font-size: 11px; }
+  body.tactile .hud-arme { right: 170px; bottom: 10px; gap: 14px; } body.tactile .hud-jauge { height: 14px; } body.tactile .hud-mun { font-size: 30px; line-height: 28px; } body.tactile .hud-nom { font-size: 11px; }
   body.tactile .hud-armes { gap: 4px; } body.tactile .hud-grenades { padding-bottom: 32px; font-size: 15px; }
   body.tactile .hud-case { width: 34px; height: 28px; border-radius: 6px; background: rgba(12,13,16,.6); box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); pointer-events: auto; touch-action: none; }
-  body.tactile .hud-case.courante { box-shadow: inset 0 0 0 2px #ffb347; background: rgba(92,58,20,.75); } body.tactile .hud-case.prochaine { opacity: .35; }
+  body.tactile .hud-case.courante { box-shadow: inset 0 0 0 2px var(--hud-accent); background: rgba(0,0,0,.6); } body.tactile .hud-case.prochaine { opacity: .35; }
   body.tactile .hud-case.vide:not(.courante) { box-shadow: inset 0 0 0 2px rgba(232,71,59,.7); }
   body.tactile .hud-mention { right: 6px; font-size: 10px; bottom: 2px; }
-  @media (max-width: 560px) { body.tactile .hud-score { top: 52px; right: 8px; } body.tactile .hud-sante { width: 120px; } }
+  @media (max-width: 560px) { body.tactile .hud-score { top: 52px; right: 8px; } body.tactile .hud-sante { width: 120px; }
+    body.tactile .hud-arme { right: auto; left: 50%; transform: translateX(-50%); } body.tactile .hud-courante { text-align: center; } body.tactile .hud-armes { justify-content: center; } }
 `;
 
 export function createTactile(racine, opts = {}) {

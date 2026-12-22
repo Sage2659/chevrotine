@@ -148,10 +148,10 @@ export function spawnRagdoll(state, e, cause) {
   // élan : dans le sens du coup reçu ; sans coup, il tombe en arrière
   const ha = e.hitAng !== undefined ? e.hitAng : ang + Math.PI, expl = cause === 'explosion';
   const M = ((expl ? rand(state, 260, 420) : cause === 'heavy' ? rand(state, 170, 260) : cause === 'fire' ? 25 : rand(state, 70, 130)) + Math.hypot(e.kvx || 0, e.kvy || 0) * .45) * (expl ? 1 : KH);
-  const haut = (expl ? rand(state, 220, 380) : cause === 'heavy' ? rand(state, 40, 90) : 0) * K;
+  const haut = (expl ? rand(state, 220, 380) : e.souleve ? rand(state, 230, 320) : cause === 'heavy' ? rand(state, 40, 90) : 0) * K;   // souleve : uppercut
   pts.forEach((p, i) => {
     const m = M * (expl ? rand(state, .8, 1.2) : ELAN[i]) * rand(state, .85, 1.15), a = ha + rand(state, -.35, .35);
-    const vz = haut * (expl ? rand(state, .8, 1.2) : ELAN[i]), marge = RAYONS[i] * H;
+    const vz = haut * (expl || e.souleve ? rand(state, .8, 1.2) : ELAN[i]), marge = RAYONS[i] * H;
     for (let t = .8; t > -.1 && bloque(state, p.x, p.y, marge); t -= .2) { p.x = e.x + (p.x - e.x) * t; p.y = e.y + (p.y - e.y) * t; }   // mort contre un mur
     p.px = p.x; p.py = p.y;
     p.ox = p.x - Math.cos(a) * m * RD_PAS; p.oy = p.y - Math.sin(a) * m * RD_PAS; p.oz = p.z - vz * RD_PAS;

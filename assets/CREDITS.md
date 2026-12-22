@@ -15,7 +15,38 @@ Colonnes : Nom (fichiers concernÃ©s) | Auteur | Version | URL | Licence | Date (
 | Carte de Bressuire : rues, noms, places, eau, espaces verts â€” `3d/assets/maps/bressuire.js` | les contributeurs d'OpenStreetMap (Â© contributeurs OpenStreetMap) | extraction Overpass du centre-ville, simplifiÃ©e par `outils/export-map.ps1` ; copie des donnÃ©es de l'ancien `index.html` | https://www.openstreetmap.org/copyright | ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/) | 2026-12-21 (copie) |
 | Carte de Bressuire : contours et hauteurs des bÃ¢timents, bois et haies (mÃªme fichier) | IGN â€” BD TOPOÂ® | BD TOPO V3 (couches `batiment` et `zone_de_vegetation`), simplifiÃ©e par `outils/export-map.ps1` | https://geoservices.ign.fr/bdtopo | Licence Ouverte / Etalab 2.0 (https://www.etalab.gouv.fr/licence-ouverte-open-licence) | 2026-12-21 (copie) |
 | Â« Shotgun Reload Sound effects Â» â€” `3d/assets/sons/amorcage.mp3` (copie de `Rack.mp3`) : amorÃ§age de l'Ã©cran d'entrÃ©e | zer0_sol | fichier d'origine, sans numÃ©ro de version | https://opengameart.org/content/shotgun-reload-sound-effects | CC0 1.0 | 2026-12-21 |
-| Â« 20 gauge shotgun gunshot Â» â€” `3d/assets/sons/tir.mp3` (extrait public MP3 du son 427595) : tir de l'Ã©cran d'entrÃ©e | michorvath | son 427595, sans numÃ©ro de version | https://freesound.org/people/michorvath/sounds/427595/ | CC0 1.0 | 2026-12-21 |
+| Â« 20 gauge shotgun gunshot Â» â€” `3d/assets/sons/tir.mp3` (extrait public MP3 du son 427595) : tir de l'Ã©cran d'entrÃ©e et du fusil Ã  double canon | michorvath | son 427595, sans numÃ©ro de version | https://freesound.org/people/michorvath/sounds/427595/ | CC0 1.0 | 2026-12-21 |
+| Â« Shotgun Reload Sound effects Â» â€” `3d/assets/sons/armes/cartouches-1.mp3` (copie de `Shell in Chamber.mp3`) : cartouches glissÃ©es dans le double canon | zer0_sol | fichier d'origine, sans numÃ©ro de version | https://opengameart.org/content/shotgun-reload-sound-effects | CC0 1.0 | 2026-12-22 |
+| Â« Glock 17 Trigger Pull Â» â€” `3d/assets/sons/armes/vide-1.mp3` (extrait public MP3 du son 842748) : clic d'arme vide | qubodup | son 842748, sans numÃ©ro de version | https://freesound.org/people/qubodup/sounds/842748/ | CC0 1.0 | 2026-12-22 |
+
+## Banque de sons du joueur (origine non confirmée)
+
+Sons tirés de la banque fournie par le joueur (dossier `Sons`, hors projet), venue de packs gratuits : « Action Essentials Sound Fx », « Transition Sound Effects » et fichiers isolés. Aucun texte de licence ni auteur n'a été trouvé ; à confirmer avant toute diffusion plus large. Chaque fichier est raccourci, passé en mono 16 bits à demi-fréquence et normalisé (2026-12-22).
+
+| Fichier du jeu | Son d'origine | Usage |
+|---|---|---|
+| `3d/assets/sons/armes/banque-pistolet.wav` | Action Essentials : Small Gun Shot | pistolet, pistolets akimbo |
+| `3d/assets/sons/armes/banque-double.wav` | Action Essentials : Big Gun | fusil à double canon |
+| `3d/assets/sons/armes/banque-pompe.wav` | Action Essentials : Rifle Shot | pompes semi-automatique et automatique |
+| `3d/assets/sons/armes/banque-refermer.wav` | Action Essentials : Gun Load | double canon refermé |
+| `3d/assets/sons/armes/banque-batte.wav` | Transition Sound Effects : 017 whoosh | coup de batte |
+| `3d/assets/sons/armes/banque-batte-impact.wav` | Action Essentials : Punch 3 | impact de la batte |
+| `3d/assets/sons/armes/banque-katana.wav` | Transition Sound Effects : 018 swosh | coup de katana |
+| `3d/assets/sons/armes/banque-katana-impact.wav` | Action Essentials : Blood Hit | impact du katana |
+| `3d/assets/sons/armes/banque-douille-1.wav`, `-2.wav` | Action Essentials : ShellCasing, ShellCasing 2 | douilles |
+| `3d/assets/sons/jeu/explosion.wav` | Action Essentials : Explosion | explosions |
+| `3d/assets/sons/jeu/debris.wav` | Action Essentials : Small Debris Scattering | débris après une explosion |
+| `3d/assets/sons/jeu/vitre.wav`, `tole.wav` | Window crack 01 ; Action Essentials : Metal Hit | balle sur une voiture |
+| `3d/assets/sons/jeu/eclate.wav` | Action Essentials : Blood Hit 2 | zombie qui éclate |
+| `3d/assets/sons/jeu/feu.wav` | Sizzle scolding | zombie en feu |
+| `3d/assets/sons/jeu/coeur.wav` | Heartbeat | santé basse |
+| `3d/assets/sons/jeu/vague.wav` | Transition Sound Effects : 012 dramatic hit | début de vague |
+| `3d/assets/sons/jeu/arme.wav` | Transition Sound Effects : 002 short sting | arme débloquée |
+| `3d/assets/sons/jeu/grenade-lancer.wav` | Fly by sweet | lancer de grenade |
+| `3d/assets/sons/jeu/grenade-sol.wav` | Action Essentials : Metal Drop | grenade au sol |
+| `3d/assets/sons/jeu/ralenti.wav` | Reverse 02 | ralenti du dernier zombie |
+| `3d/assets/sons/jeu/mort.wav` | Sound effects : Power down 03, slow | mort du joueur |
+| `3d/assets/sons/jeu/pause.mp3`, `reprise.mp3` | Action Essentials : shutdown, startup | pause et reprise |
 
 ## Polices
 

@@ -10,7 +10,8 @@
 //   elle resserre les tirs. Événement laserNiveau { niveau } à l'obtention et à chaque amélioration. Le trait : render/laser.js.
 // Événements : shot { x, y, ang, weapon } ; reload { x, y, weapon } au début de la recharge ; empty ;
 //   recharge { x, y, z0, ang, weapon, etape } : 'ejecte' (n : étuis vides qui sautent), 'charge', 'ferme' (l'arme est prête) ;
-//   swing { x, y, z0, ang, weapon, hits (ennemis touchés), side } : side 1, le coup va de la droite du héros vers sa gauche ; −1, l'inverse.
+//   swing { x, y, z0, ang, weapon, hits (ennemis touchés), side, incline } : side 1, le coup va de la droite du héros vers sa gauche ;
+//     −1, l'inverse ; incline 1 : en diagonale, de haut en bas (0 : à plat) ; −1 : uppercut, de bas en haut. Cinq coups, au hasard (COUPS).
 import { WEAPON_LIST, WEAPONS } from './config.js';
 import { isWall } from './arena.js';
 import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
@@ -32,6 +33,19 @@ export function createArsenal() {
   const a = {};
   for (const w of WEAPON_LIST) a[w.id] = { unlocked: w.unlock === 0, ammo: w.unlock === 0 ? w.start : 0, cd: 0, side: 1, mag: w.mag || 0, reloadT: 0, repos: 0 };
   return a;
+}
+
+// Arme de mêlée de départ, tirée au sort à chaque partie (restart.js) ; elle remplace la batte et le héros l'a en main.
+// Les autres armes de départ sont hors jeu (horsJeu : jamais gagnées au score), sauf le katana, toujours gagné à son score.
+export const ARMES_DEPART = ['pied', 'bat', 'hache', 'katana', 'barre'];
+export function armeDepart(state, id) {
+  if (!ARMES_DEPART.includes(id)) return;
+  for (const k of ARMES_DEPART) {
+    const st = state.arsenal[k];
+    if (k === id) { st.unlocked = true; st.ammo = Infinity; st.horsJeu = false; }
+    else if (k !== 'katana') { st.unlocked = false; st.ammo = 0; st.horsJeu = true; }
+  }
+  state.player.weapon = id;
 }
 
 const utilisable = (state, id) => state.arsenal[id].unlocked && state.arsenal[id].ammo > 0;
@@ -137,7 +151,19 @@ const ecartAngle = (a, b) => { const d = (a - b) % (Math.PI * 2); return Math.ab
 // Un coup porte d'un seul tenant, à l'instant où il part : l'image du mouvement suit. Il touche chaque cercle (ennemi, baril) qui
 // déborde sur le secteur { portée, arc }, une fois. Voitures : la première
 // rencontrée au milieu et sur chaque bord du secteur sonne (carHit, melee) sans rien perdre, elle n'exploserait qu'au nez du joueur.
+// Directions d'un coup de mêlée : [side, incline] ; de gauche à droite, de droite à gauche, haut droite → bas gauche, haut gauche → bas droite,
+// uppercut (de bas en haut, il soulève le zombie).
+// Tirées d'un compteur de coups (pas de state.rng : les autres tirages ne changent pas), jamais deux fois la même d'affilée.
+const COUPS = [[-1, 0], [1, 0], [1, 1], [-1, 1], [1, -1]];
+function choisirCoup(st) {
+  st.coups = (st.coups || 0) + 1;
+  const h = (Math.imul(st.coups, 2654435761) >>> 0) >>> 13;
+  let k = h % COUPS.length;
+  if (k === st.dernierCoup) k = (k + 1 + (h >>> 4) % (COUPS.length - 1)) % COUPS.length;
+  st.dernierCoup = k; [st.side, st.incline] = COUPS[k];
+}
 function fireMelee(state, w, st) {
+  choisirCoup(st);
   const p = state.player, { map } = state, demi = w.arc * Math.PI / 360, cause = w.cut ? 'blade' : 'melee';
   const atteint = o => {
     const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
@@ -150,7 +176,7 @@ function fireMelee(state, w, st) {
     if (e.dead || !atteint(e)) continue;
     hits++;
     const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
-    hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id);
+    hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
   }
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
@@ -161,8 +187,7 @@ function fireMelee(state, w, st) {
     if (n < 0 || state.cars[n].wreck || frappees.includes(n)) continue;
     frappees.push(n); state.events.push({ type: 'carHit', x: x - c * 3, y: y - s * 3, n, melee: true });
   }
-  state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side });
-  st.side = -st.side;
+  state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
 }
 
 export function fire(state) {

@@ -208,6 +208,7 @@ export function createFx(scene, opts = {}) {
   // --- arcs de mêlée : l'anneau que l'arme touche vraiment (portée, ouverture), dévoilé derrière elle puis effacé. Dessiné pour un
   // coup de droite à gauche, visée vers +X ; l'autre sens est son miroir. Un seul par arme : un coup finit avant le suivant.
   // Dessiné en dernier et sans test de profondeur : ni le sang ni les ennemis de devant ne le cachent.
+  const INCLINE_ARC = .5;                           // rad : coup en diagonale, de haut en bas
   function arcDe(w) {
     const demi = w.arc * Math.PI / 360, pos = [], col = [], index = [], teinte = w.cut ? [.82, .93, 1] : [1, .93, .8];
     const cercles = [[ARC_DEDANS, 0], [w.reach * .72, .16], [w.reach * .94, .62], [w.reach, 0]];   // rayon, opacité
@@ -225,7 +226,8 @@ export function createFx(scene, opts = {}) {
   for (const id in WEAPONS) if (WEAPONS[id].type === 'melee') arcs[id] = arcDe(WEAPONS[id]);
   function lancerArc(e) {
     const A = arcs[e.weapon]; if (!A) return;
-    A.t = 0; A.m.position.set(e.x, HAUT_ARC + (e.z0 || 0), e.y); A.m.rotation.y = -e.ang; A.m.scale.z = e.side < 0 ? -1 : 1;
+    A.t = 0; A.m.position.set(e.x, HAUT_ARC + (e.z0 || 0), e.y); A.m.scale.z = e.side < 0 ? -1 : 1;
+    A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // diagonale : l'anneau penche
   }
   function animerArcs(dt) {
     for (const id in arcs) {
@@ -438,7 +440,7 @@ export function createFx(scene, opts = {}) {
           if (e.eclate) { decal(decSang, e.x + entre(-14, 14), e.y + entre(-14, 14), 100, alea() * 6.28, sol); eclabousser(e.x, 30 + (e.z0 || 0), e.y, 16, 50, 220, 240, 3.2, teinte); }
           else if (e.headless) eclabousser(e.x, (e.crawl ? HAUT_SANG_SOL : 56) + (e.z0 || 0), e.y, 8, 20, 90, 150, 2.6, teinte, e.ang, 1.2);
         } else if (e.type === 'dismember') {
-          const teinte = sangDe(e.etype), h = (e.crawl ? HAUT_SANG_SOL : e.part === 'arm' ? 40 : 18) + (e.z0 || 0);
+          const teinte = sangDe(e.etype), h = (e.crawl ? HAUT_SANG_SOL : e.part === 'head' ? 56 : e.part === 'arm' ? 40 : 18) + (e.z0 || 0);
           eclabousser(e.x, h, e.y, 8, 40, 160, 120, 2.8, teinte);
           decal(decSang, e.x, e.y, e.part === 'arm' ? 34 : 44, alea() * 6.28, solDe(e.etype));
         } else if (e.type === 'gibBounce') decal(decSang, e.x, e.y, 12 + alea() * 6, alea() * 6.28, solDe(e.etype));
