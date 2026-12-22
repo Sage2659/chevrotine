@@ -131,6 +131,8 @@ function apresRetrait(state) {
   toutEffacer(state.tas);
   for (const c of state.corpses) { c.cuit = false; if (c.settled) cuire(state, c); }
 }
+// Un géant ramasse ce cadavre (lancer.js) : il quitte le relief, ceux qui reposaient dessus retombent.
+export function decrocher(state, c) { const cuit = c.cuit; reveiller(c); c.cuit = false; if (cuit) apresRetrait(state); }
 // Coup vertical sur un cadavre (weapons.js) : il tressaute et saigne ; au COUPS_CADAVRE-ième coup il éclate en morceaux.
 export const COUPS_CADAVRE = 2;
 export function frapperCadavre(state, c, ang, cause) {

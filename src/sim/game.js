@@ -12,6 +12,7 @@ import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
 import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
 import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGrenades } from './grenades.js';
 import { createChien, updateChien } from './chien.js';
+import { geantLance, updateLancers } from './lancer.js';
 
 export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
@@ -52,7 +53,7 @@ export function createGame(map, rng = Math.random) {
     map, rng, time: 0,
     player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0, cdVertical: 0, rvx: 0, rvy: 0 },   // dispersion : weapons.js ; grenades : grenades.js
     grenades: [],
-    enemies: [], chutes: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
+    enemies: [], chutes: [], projetes: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
     // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
     // (exploded: true). fuse < 0 : éteint ; sinon secondes avant l'explosion.
     barrels: map.barrels.map(([x, y]) => ({ x, y, r: BARREL_R, fuse: -1, exploded: false })),
@@ -274,7 +275,7 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
   if (kx || ky) {
     const m = KB_MASS[e.type] * (e.crawl ? 1.2 : 1);
     e.hitAng = Math.atan2(ky, kx);
-    if (e.chute) { if (cause === 'melee' && !e.crawl) { e.auSol = AU_SOL_S; e.chute.jeu = null; } }   // au sol : le coup porte, sans recul (il ne glisse pas)
+    if (e.chute) { if (cause === 'melee' && !e.crawl && !e.chute.porte) { e.auSol = AU_SOL_S; e.chute.jeu = null; } }   // au sol : le coup porte, sans recul (il ne glisse pas)
     else if (cause === 'bullet' || cause === 'heavy') reagir(state, e, m, cause);
     else if (m > 0) {
       if (cause === 'melee' && !e.crawl) {
@@ -609,6 +610,7 @@ function updateEnemies(state, dt) {
       continue;
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
+    if (e.type === 'brute' && geantLance(state, e, dt, d)) continue;   // il ramasse un corps et le lance (rare)
     if (estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
     let ux = 0, uy = 0, recule = false, face = null;
     const cracheur = e.type === 'spitter', vu = d < (cracheur ? 340 : 170) && lineClear(state, e.x, e.y, p.x, p.y);
@@ -722,6 +724,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateCars(state, dt);
   updateGibs(state, dt);
   updateRagdolls(state, dt);
+  updateLancers(state, dt);                         // corps levés par un géant, impacts des corps lancés
   monterSurLesTas(state, dt);
   // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
   if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) {
