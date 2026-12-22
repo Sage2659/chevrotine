@@ -1,0 +1,67 @@
+// Sons du mode roguelite (suburbs) : quels fichiers, quel son pour quel événement, quels sons tenus. Aucun WebAudio ici :
+// audio.js les charge à la première image d'une partie roguelite et les joue. Origine des fichiers : assets/CREDITS.md.
+import { PAR_METRE } from './sim/furtif.js';
+
+// Même forme que ENREGISTREMENTS (audio.js) : [fichiers, niveau, durée gardée (s)].
+// Niveaux réglés en mesurant la sortie en jeu : les dangers (alerte, horde, nuit) couvrent toujours les bruits du héros.
+export const SONS_SUBURBS = {
+  intrigue: [['suburbs/intrigue.mp3'], .12, 1.5], alerte: [['suburbs/alerte.mp3'], .32, 1.4],
+  nerveux: [['suburbs/nerveux.mp3'], .14, 4], horde: [['suburbs/horde.mp3'], .24, 6], nuit: [['suburbs/nuit.mp3'], .2, 4.4],
+  portiere: [['suburbs/portiere.mp3'], .14, 1.4], manger: [['suburbs/manger.mp3'], .1, 1.2], casse: [['suburbs/casse.mp3'], .14, 1.3],
+  lampe: [['suburbs/lampe.mp3'], .08, .3], cles: [['suburbs/cles.mp3'], .16, 2], depart: [['suburbs/depart.mp3'], .22, 6.5],
+  souffle: [['suburbs/souffle.mp3'], .035, 2.5],
+};
+// Sons tenus : joués en boucle tant que la situation dure. [fichier, niveau, longueur de la boucle (s), volume (1 par
+// défaut ; pour un son à pics forts, que calerSon plafonne quel que soit son niveau)].
+export const TENUS = {
+  tiroir: ['suburbs/tiroir.mp3', .12, 5, .55], sac: ['suburbs/sac.mp3', .1, 4], bandage: ['suburbs/bandage.mp3', .07, 2.4],
+  alarme: ['suburbs/alarme.mp3', .16, 8.6], grillons: ['suburbs/grillons.mp3', .04, 12],
+};
+const PORTEE = { intrigue: 22, alerte: 45, alarme: 70 };   // m : au-delà, on n'entend plus
+const ALARME_MIN = .12;                             // l'alarme reste audible de partout : elle attire les zombies
+const PORTIERE_S = .7;                              // s : on ouvre la portière, puis on fouille
+
+const distance = (p, o) => Math.hypot(o.x - p.x, o.y - p.y) / PAR_METRE;
+export const attenuation = (d, portee) => Math.max(0, 1 - d / portee) ** 1.5;
+
+// Sons brefs des événements de l'image : [[nom, volume 0…1]]. Plusieurs zombies alertés ensemble : un seul cri, le plus proche.
+export function sonsBrefs(events, state) {
+  const out = new Map(), p = state.player, ajouter = (nom, v = 1) => { if (v > .03 && v > (out.get(nom) || 0)) out.set(nom, v); };
+  for (const e of events) switch (e.type) {
+    case 'intrigue': case 'alerte': ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
+    case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
+    case 'objectif': ajouter('cles'); break;
+    case 'victoire': case 'depart': ajouter('depart'); break;
+    case 'essouffle': ajouter('souffle'); break;
+    case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
+    case 'boutique': ajouter('option'); break;
+    case 'fouille': if (e.sorte === 'voiture' || e.sorte === 'pickup') ajouter('portiere'); break;
+    case 'soin': if (e.k === 'nourriture') ajouter('manger'); break;
+  }
+  return [...out];
+}
+
+// Sons tenus à cette image : [[nom, volume 0…1]].
+export function sonsTenus(state) {
+  const r = state.rogue, p = state.player, out = [];
+  if (!r || state.over) return out;
+  if (r.fouille) {
+    const { c, t } = r.fouille;
+    if (c.sorte === 'cadavre' || c.sorte === 'voisin') out.push(['sac', 1]);
+    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && (c.sorte !== 'voiture' || t > PORTIERE_S)) out.push(['tiroir', 1]);
+  }
+  if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
+  if (r.alarme && r.alarme.t > 0) out.push(['alarme', Math.max(ALARME_MIN, attenuation(distance(p, r.alarme), PORTEE.alarme))]);
+  if (r.nuit || r.abri) out.push(['grillons', 1]);
+  return out;
+}
+
+// Boucle sans couture : les `longueur` premières secondes (après le silence de tête), dont le début se fond avec la suite.
+export function boucler(ctx, tampon, debut, longueur, fondu = .4) {
+  const sr = tampon.sampleRate, k0 = Math.floor(debut * sr), d = tampon.getChannelData(0), reste = d.length - k0;
+  const F = Math.min(Math.floor(fondu * sr), Math.floor(reste / 3)), L = Math.min(Math.floor(longueur * sr), reste - F);
+  const b = ctx.createBuffer(1, L, sr), o = b.getChannelData(0);
+  for (let i = 0; i < L; i++) o[i] = d[k0 + i];
+  for (let i = 0; i < F; i++) { const w = i / F; o[i] = d[k0 + i] * Math.sqrt(w) + d[k0 + L + i] * Math.sqrt(1 - w); }
+  return b;
+}

@@ -1,4 +1,4 @@
-// Les dix armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+// Les onze armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
 //
 // buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
 // jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
@@ -56,6 +56,10 @@ const MODELES = {
     boites: [b(-2, 1, -8, 2, ACIER), b(-1, 2, -7, 28, ROUGE), b(-1, 2, -7, 6, NOIR, 3), b(1, 2, 20, 2, ROUGE), b(3, 2, 21, 2, ROUGE), b(5, 2, 21, 1, ROUGE),
       b(6, 2, 18, 3, ROUGE), b(5, 1, 16, 2, ACIER), b(5, 1, 16, 1, NOIR, 1)],
     muzzle: [0, 5, 23], grip2: [0, 0, -4],
+  },
+  couteau: {                                       // petit couteau de chasse : manche noir, garde, lame courte, tranchant vers −Y
+    boites: [b(-1, 2, -5, 6, NOIR), b(-1, 2, -5, 1, METAL), b(-2, 4, 1, 1, METAL, 3), b(-1, 2, 2, 8, ACIER, 1), b(-2, 1, 2, 7, BLANC, 1), b(0, 1, 10, 1, ACIER, 1)],
+    muzzle: [0, 0, 11], grip2: null,
   },
   hache: {                                         // hache de pompier : manche clair, fer rouge, tranchant vers −Y, pic vers +Y
     boites: [b(-1, 2, -10, 1, NOIR), b(-1, 2, -9, 33, BOIS_CLAIR), b(-1, 2, -9, 7, NOIR, 3), b(-3, 6, 20, 5, ROUGE, 3), b(-6, 3, 19, 7, ROUGE, 2),

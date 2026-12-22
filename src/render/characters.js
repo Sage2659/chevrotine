@@ -26,6 +26,7 @@ const VITESSE_POSTURE = 10;                        // 1/s
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24, RANGE_S = .2;   // RANGE_S : ranger l'arme, puis sortir l'autre
 const lisse01 = u => u * u * (3 - 2 * u);
 const REPOS_VITESSE = 12;                          // /s : passage repos ↔ visée
+const PLIE_VITESSE = 18;                           // /s : plier ou tendre les genoux
 // Pas chassé : un cycle (un pas de côté et l'autre pied qui rejoint) tous les CHASSE_CYCLE unités ; écart des jambes (rad),
 // genou levé (rad), descente du corps jambes écartées (unités de jeu).
 export const CHASSE_CYCLE = 58, CHASSE_ECART = .7, CHASSE_GENOU = .45, CHASSE_BAISSE = 3, CHASSE_SAUT = 4.5;   // CHASSE_SAUT : rebond quand les pieds se rejoignent (unités)
@@ -41,8 +42,11 @@ export const REACTIONS = {
   epauleG: [['spine_02', AY, .22], ['spine_03', AY, .42], ['spine_03', AZ, -.12], ['clavicle_l', AY, .35], ['Head', AY, -.25]],   // épaule gauche repoussée
   epauleD: [['spine_02', AY, -.22], ['spine_03', AY, -.42], ['spine_03', AZ, .12], ['clavicle_r', AY, -.35], ['Head', AY, .25]],
   jambes: [['spine_01', AX, .3], ['thigh_l', AX, .55], ['calf_l', AX, -1], ['thigh_r', AX, .2], ['calf_r', AX, -.35]],          // genou qui plie
+  // exécutions (sim/executions.js) : cambré, la tête tirée en arrière, les mains qui cherchent la gorge ; tête enfoncée, bras qui pendent
+  saisi: [['spine_01', AX, -.12], ['spine_03', AX, -.2], ['Head', AX, -.75], ['upperarm_l', AX, -.9], ['lowerarm_l', AX, -1.3], ['upperarm_r', AX, -.7], ['lowerarm_r', AX, -1.4]],
+  crane: [['spine_01', AX, .16], ['spine_03', AX, .2], ['neck_01', AX, .3], ['Head', AX, .45], ['thigh_l', AX, -.35], ['calf_l', AX, .7], ['thigh_r', AX, -.35], ['calf_r', AX, .7]],
 };
-const REAC_BAISSE = { jambes: 5 };                 // unités de jeu : le corps descend
+const REAC_BAISSE = { jambes: 5, crane: 2 };                 // unités de jeu : le corps descend
 const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _qPerso = new THREE.Quaternion(), _ax = new THREE.Vector3();
 
 // Moitiés haute et basse d'un clip : rôle chargé → { haut: Set de noms d'os, clips: Map }.
@@ -109,6 +113,17 @@ export function createCharacter(loadedPack, role, outfit) {
     tournerOs('thigh_' + A, AX, -CHASSE_GENOU * leveA); tournerOs('calf_' + A, AX, 2 * CHASSE_GENOU * leveA);
     tournerOs('thigh_' + B, AX, -CHASSE_GENOU * leveB); tournerOs('calf_' + B, AX, 2 * CHASSE_GENOU * leveB);
     tournerOs('foot_' + A, AZ, -s * ecart * .5); tournerOs('foot_' + B, AZ, s * ecart * .4);   // pieds à plat
+  }
+  // Genoux pliés (setPlie) : les cuisses avancent, les mollets reviennent, les pieds restent à plat sous lui.
+  let plieVoulu = 0, plie = 0, longJambe = 0;
+  function appliquerPlie() {
+    object3D.updateMatrixWorld(true); object3D.getWorldQuaternion(_qPerso);
+    if (!longJambe) {
+      const [h, g, p] = ['thigh_l', 'calf_l', 'foot_l'].map(osDe); if (!h || !g || !p) { plie = plieVoulu = 0; return; }
+      longJambe = h.getWorldPosition(_ep).distanceTo(g.getWorldPosition(_co)) + _co.distanceTo(p.getWorldPosition(_ma));
+    }
+    const a = Math.acos(Math.max(.2, 1 - plie / longJambe));
+    for (const c of ['l', 'r']) { tournerOs('thigh_' + c, AX, -a); tournerOs('calf_' + c, AX, 2 * a); tournerOs('foot_' + c, AX, -a); }
   }
   function appliquerRampe() {
     object3D.updateMatrixWorld(true);
@@ -276,6 +291,10 @@ export function createCharacter(loadedPack, role, outfit) {
       tireur = arme;
     },
     // Pose de visée (buste, tête, bras, arme dans l'axe de object3D) après chaque mixer.update.
+    // Exécution (execPose.js) : pose imposée au buste, aux bras et à l'arme, avec son poids ; null : aucune.
+    setExec(p) { geste.exec = p; },
+    // Accroupi, ou un genou plié : le bassin descend de `u` unités de jeu.
+    setPlie(u) { plieVoulu = u; },
     setRepos(oui) { reposVoulu = oui ? 1 : 0; },
     setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = geste.derriere = 0; armeFrappe = false; armeT = Infinity; geste.recharge = -1; coupT = Infinity; } },
     // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
@@ -358,11 +377,13 @@ export function createCharacter(loadedPack, role, outfit) {
       for (const c in but) post[c] += (but[c] - post[c]) * k;
       body.rotation.x = post.bascule + elan.bascule;
       if (reac) appliquerReaction();
+      plie += (plieVoulu - plie) * Math.min(1, dt * PLIE_VITESSE); if (plie < .05 && !plieVoulu) plie = 0;
       const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
       // pas chassé : il descend jambes écartées, puis rebondit quand le pied qui suit rejoint l'autre (les deux décollent un instant)
-      const u = chasse.p * Math.PI * 2, plie = chasse.w > 0 ? chasse.w * (CHASSE_BAISSE * (.5 - .5 * Math.cos(u)) - CHASSE_SAUT * Math.max(0, -Math.sin(u)) ** 2) : 0;
-      body.position.set(base.x, base.y + (post.haut - baisse - plie) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      const u = chasse.p * Math.PI * 2, pas = chasse.w > 0 ? chasse.w * (CHASSE_BAISSE * (.5 - .5 * Math.cos(u)) - CHASSE_SAUT * Math.max(0, -Math.sin(u)) ** 2) : 0;
+      body.position.set(base.x, base.y + (post.haut - baisse - pas - plie) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
       if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
+      if (plie > 0) appliquerPlie();
       if (chasse.w > 0) appliquerChasse();
       if (perso.apresPose) perso.apresPose();
     },

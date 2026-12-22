@@ -1,7 +1,7 @@
 # Chevrotine
 
-Jeu de survie contre des vagues de zombies, en voxels et vue isométrique, dans le navigateur.
-Deux cartes : le centre-ville de Bressuire et une arène. Se joue au doigt sur téléphone, au clavier et à la souris ou à la manette sur ordinateur.
+Jeu de survie contre des zombies, en voxels et vue isométrique, dans le navigateur.
+Deux modes : des vagues de zombies (le centre-ville de Bressuire ou une arène) et un roguelite, les suburbs, où l’on fouille en silence des quartiers générés à chaque partie, avec un abri entre deux. Se joue au doigt sur téléphone, au clavier et à la souris ou à la manette sur ordinateur.
 
 Jouer : ouvrir `index.html` servi par un serveur web (les modules JavaScript ne se chargent pas depuis un fichier local).
 

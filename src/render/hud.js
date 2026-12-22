@@ -9,6 +9,9 @@ import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
 import { ENDURANCE } from '../sim/weapons.js';
+import { texteHeure } from '../sim/rogue.js';
+import { usureMax } from '../sim/ameliorations.js';
+import { QUARTIERS } from '../sim/abri.js';
 import { createRecords } from '../records.js';
 
 // Mention exigée par les licences des données : toujours lisible en ville, au-dessus des écrans de pause et de fin.
@@ -59,7 +62,7 @@ const STYLE = `
   .hud-son { display: none; margin-top: 6px; font-size: 12px; font-weight: 700; color: #ffb0a8; }
   .hud-arme { right: 22px; bottom: 22px; display: flex; align-items: flex-end; gap: 22px; }   /* en bas à droite */
   .hud-courante { text-align: right; }
-  .hud-nom { font-size: 13px; font-weight: 700; color: var(--hud-accent); letter-spacing: .5px; white-space: nowrap; }
+  .hud-nom { margin-bottom: 7px; font-size: 13px; font-weight: 700; color: var(--hud-accent); letter-spacing: .5px; white-space: nowrap; }
   .hud-mun { font-size: 40px; line-height: 38px; white-space: nowrap; } .hud-mun small { font-size: 22px; color: var(--hud-secondaire); }
   .hud-courante.vide .hud-mun { color: var(--hud-sante-basse); }
   .hud-armes { display: flex; justify-content: flex-end; gap: 5px; margin-top: 6px; }
@@ -68,6 +71,13 @@ const STYLE = `
   .hud-case.vide:not(.courante) { background: rgba(232,71,59,.45); }
   .hud-grenades { display: flex; align-items: center; gap: 6px; padding-bottom: 14px; font-weight: 800; font-size: 18px; }
   .hud-grenades.aucune { opacity: .45; }
+  .hud-soins { display: none; padding-bottom: 14px; font-weight: 800; font-size: 15px; color: #9be39b; white-space: nowrap; }
+  .hud-soins.vu { display: block; } .hud-soins.aucun { opacity: .45; }
+  /* Écran étroit (téléphone tenu droit, petite fenêtre) : la vague passe sous la santé, à gauche ; au centre, elle couvrait la santé et le score. */
+  @media (max-width: 720px) {
+    .hud-vague { left: 22px; top: 58px; transform: none; text-align: left; } .hud-ville .hud-vague { top: 82px; }
+    .hud-vague .hud-titre, .hud-score .hud-titre { font-size: 26px; line-height: 26px; } .hud-sante { width: min(220px, 48vw); }
+  }
   .hud-g { width: 14px; height: 17px; border-radius: 6px 6px 7px 7px; background: radial-gradient(circle at 35% 35%, #8fa36a, #4b5a33); box-shadow: 0 -3px 0 -1px #c8c8c8; }
   .hud-laser { position: fixed; z-index: 1; left: 50%; bottom: 104px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #ff8d84; white-space: nowrap; display: none; }
   .hud-laser::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #ff2a2a; box-shadow: 0 0 6px 1px #ff2a2a; vertical-align: 1px; }
@@ -87,6 +97,13 @@ export const toucheArme = i => String(i + 1);
 
 // Bloc « vague » : [titre, détail].
 export function texteVague(state) {
+  if (state.rogue) {                                // roguelite : la carte et son objectif, ou la horde
+    const r = state.rogue;
+    if (r.abri) return [state.map.nom, 'Dépensez, reposez-vous, puis repartez'];
+    if (r.horde) return ['LA HORDE', 'Tenez bon, ou fuyez'];
+    const nom = r.quartier > 1 ? `QUARTIER ${r.quartier} / ${QUARTIERS}` : state.map.nom || 'SUBURBS';
+    return [nom, r.cles ? 'Rejoignez le pick-up au barrage' : 'Trouvez les clés du pick-up'];
+  }
   const titre = state.wave ? `VAGUE ${state.wave}` : 'PRÉPAREZ-VOUS';
   if (state.inBreak) return [titre, Number.isFinite(state.breakT) ? `Prochaine vague dans ${Math.max(0, Math.ceil(state.breakT))} s` : ''];
   const n = state.enemies.length + state.toSpawn;
@@ -106,9 +123,9 @@ export function barreArmes(state) {
   return out;
 }
 
-// Munitions de l'arme en main : [gros, petit] ; arme à chargeur : cartouches prêtes / réserve, ou ↻ réserve pendant la recharge.
+// Munitions de l'arme en main : [gros, petit] ; mêlée qui s'use : son état ; arme à chargeur : cartouches prêtes / réserve, ou ↻ réserve pendant la recharge.
 export function texteMunitions(w, a) {
-  if (w.type === 'melee') return ['MÊLÉE', ''];
+  if (w.type === 'melee') return ['MÊLÉE', a.usure === undefined ? '' : ` ${Math.ceil(a.usure / usureMax(w.id, a) * 100)} %`];   // roguelite : état de l'arme trouvée
   if (a.ammo === Infinity) return ['∞', ''];
   if (!w.mag) return [String(a.ammo), ''];
   const reste = a.ammo === Infinity ? '' : ` / ${a.ammo - a.mag}`;
@@ -149,6 +166,7 @@ export function createHud(root, opts = {}) {
   const barre = el('hud-armes', courante);
   const cases = new Map(WEAPON_LIST.map(w => [w.id, el('hud-case', barre, 's')]));
   const grenades = el('hud-grenades', arme); el('hud-g', grenades, 'span'); const nbGrenades = texte('', grenades, 'b');
+  const soins = el('hud-soins', arme);              // roguelite : soins portés (H, croix bas)
 
   const ips = document.createElement('div'); ips.id = 'hud-ips'; document.body.appendChild(ips);
   const vignette = document.createElement('div'); vignette.id = 'hud-vignette'; document.body.appendChild(vignette);   // bords sombres, toujours là
@@ -166,6 +184,7 @@ export function createHud(root, opts = {}) {
 
   const records = opts.records || createRecords();
   function majRecord(state) {
+    if (state.rogue) { poser('recordR', recordEl, state.rogue.montre ? `MONTRE · ${texteHeure(state.rogue.heure)}` : ''); cache.record = undefined; return; }
     const r = Math.max(records.lire(state.map.id), state.score);
     if (change('record', r)) recordEl.textContent = `Record ${nombre(r)}`;
   }
@@ -174,6 +193,7 @@ export function createHud(root, opts = {}) {
   let rueT = -1;
   function majRue(state) {
     const ville = state.map.id === 'city';
+    if (change('ville', ville)) root.classList.toggle('hud-ville', ville);   // écran étroit : place du nom de la rue sous la santé
     poser('rueVue', rue.style, ville ? 'block' : 'none', 'display'); poser('mention', mention.style, ville ? 'block' : 'none', 'display');
     if (!ville || (rueT >= 0 && state.time >= rueT && state.time - rueT < RUE_S)) return;
     rueT = state.time;
@@ -214,7 +234,7 @@ export function createHud(root, opts = {}) {
     }
     const [gros, petit] = texteMunitions(w, a);
     if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
-    poser('munVide', courante, a.ammo > 0 ? 'hud-courante' : 'hud-courante vide', 'className');
+    poser('munVide', courante, a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
   }
 
   function majJ2(state) {
@@ -229,6 +249,12 @@ export function createHud(root, opts = {}) {
     poser('terre2', j2, q.aTerre ? 'hud-bloc hud-j2 coop terre' : 'hud-bloc hud-j2 coop', 'className');
     poser('nom2', nom2, w.name.toUpperCase()); poser('mun2', mun2, texteMunitions(w, a).join(''));
     poser('gren2', gren2, `${q.grenades || 0} gren.`);
+  }
+  function majSoins(state) {
+    const s = state.rogue && state.player.soins;
+    poser('soinsVu', soins, !s ? 'hud-soins' : Object.values(s).some(n => n > 0) ? 'hud-soins vu' : 'hud-soins vu aucun', 'className');
+    if (s) poser('soins', soins, `SOINS ${s.pansement + s.nourriture + s.bandage + s.trousse}`);
+    if (s) poser('soinsTitre', soins, `Pansements ${s.pansement} · nourriture ${s.nourriture} · bandages ${s.bandage} · trousses ${s.trousse} (H)`, 'title');
   }
   function majGrenades(state) {
     const n = state.player.grenades || 0;
@@ -259,7 +285,9 @@ export function createHud(root, opts = {}) {
       poser('faibleSante', sante, r < .3 ? 'hud-bloc hud-sante faible' : 'hud-bloc hud-sante', 'className');
       const [titre, detail] = texteVague(state);
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail);
-      if (change('score', state.score)) score.textContent = nombre(state.score);
+      const sc = state.rogue ? `${state.player.dollars || 0} $` : nombre(state.score);   // roguelite : les dollars
+      if (change('score', sc)) score.textContent = sc;
+      majSoins(state);
       majRue(state); majRecord(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); majJ2(state);
       poser('bords', bords.style, String(Math.round((1 - (state.echelleRalenti ?? state.echelleTemps)) / (1 - LENT) * 10) / 10), 'opacity');
       if (dernierPv !== null && p.hp < dernierPv) voileT = performance.now();

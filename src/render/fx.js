@@ -389,7 +389,8 @@ export function createFx(scene, opts = {}) {
 
   // Jets de sang : un zombie touché par balle saigne parfois par saccades de sa blessure (JET_BLESSURE) ; décapité, le cou gicle
   // (JET_COU). Le sang tombe et tache le sol là où il marche (traces). Clé : id de l'ennemi.
-  const JET_BLESSURE = { chance: .45, duree: [2.5, 5], debit: 34 }, JET_COU = { duree: 8, debit: 80 };
+  // Gorge tranchée (exécution au couteau) : JET_GORGE, devant lui, par saccades.
+  const JET_BLESSURE = { chance: .45, duree: [2.5, 5], debit: 34 }, JET_COU = { duree: 8, debit: 80 }, JET_GORGE = { duree: 4, debit: 420 };
   const jets = new Map();
   // Jets collés au corps affiché : ancre(id, os, out) place out sur l'os de ce zombie (main.js : actors) ; faux sans modèle.
   let ancre = () => false;
@@ -414,11 +415,15 @@ export function createFx(scene, opts = {}) {
       if (e.dead || (j.t -= dt) <= 0) { jets.delete(e.id); continue; }
       if (j.rel === null) j.rel = j.a - (e.ang || 0);
       const t = ETYPES[e.type], sc = t ? t.scale : 1, pouls = Math.max(0, Math.sin(horloge * (j.cou ? 7 : 10) + j.ph)) ** 2;
-      let n = (j.cou ? JET_COU.debit : JET_BLESSURE.debit) * pouls * Math.min(1, j.t / 1.5) * dt;
+      let n = (j.gorge ? JET_GORGE.debit : j.cou ? JET_COU.debit : JET_BLESSURE.debit) * pouls * Math.min(1, j.t / 1.5) * dt;
       for (; n > 0; n--) {
         if (n < 1 && alea() > n) break;
         const coul = sangDe(e.type);
-        if (j.cou) {
+        if (j.gorge) {
+          const a = (e.ang || 0) + entre(-.3, .3), v = entre(50, 150);
+          let x = e.x, h = 52 * sc + (e.z0 || 0), y = e.y; if (ancre(e.id, 'neck_01', _os)) { x = _os.x; h = _os.y; y = _os.z; }
+          parts.emettre('sang', x + Math.cos(a) * 5, h, y + Math.sin(a) * 5, Math.cos(a) * v, entre(10, 70), Math.sin(a) * v, 9, entre(1.3, 2.6), coul);
+        } else if (j.cou) {
           let x = e.x, h = (e.crawl ? HAUT_SANG_SOL : 56 * sc) + (e.z0 || 0), y = e.y;
           if (ancre(e.id, 'neck_01', _os)) { x = _os.x; h = _os.y; y = _os.z; }   // du cou tel qu'on le voit
           parts.emettre('sang', x + entre(-1, 1), h, y + entre(-1, 1), entre(-35, 35), entre(90, 160), entre(-35, 35), 9, entre(1.3, 2.4), coul);
@@ -526,6 +531,20 @@ export function createFx(scene, opts = {}) {
     n = Math.min(n, (melee ? MAX_GOUTTES_MELEE : MAX_GOUTTES + MAX_PAR_ENNEMI) - gouttes);
     if (n > 0) { gouttes += n; gerbe('sang', x, h, y, n, vMin, vMax, montee, 9, taille, couleur, ang, ouverture); }
   }
+  // Coup d'une exécution : longue giclée dans le sens du coup, traînées et flaque au sol, petite secousse.
+  function execution(e) {
+    const teinte = sangDe(e.etype), sol = solDe(e.etype), h = (e.sol ? 8 : 54) + (e.z0 || 0), cote = e.genre === 'decapite' ? .9 : 0, a = e.ang + cote;
+    eclabousser(e.x, h, e.y, e.final ? 34 : 22, 70, 330, e.sol ? 120 : 80, 2.8, teinte, a, e.sol ? 1.1 : .32);
+    if (e.sol) eclabousser(e.x, h, e.y, 12, 30, 160, 170, 2.4, teinte);
+    for (let i = 0; i < 4; i++) {                   // traînées : de plus en plus fines en s'éloignant
+      const b = a + entre(-.28, .28), d = 16 + i * 17 + entre(-5, 5);
+      if (dansUnMur(e.x + Math.cos(b) * d, e.y + Math.sin(b) * d)) break;
+      decal(decSang, e.x + Math.cos(b) * d, e.y + Math.sin(b) * d, (e.final ? 21 : 15) - i * 3, -b, sol, 2.6);
+    }
+    decal(decSang, e.x, e.y, e.final ? 52 : 30, alea() * 6.28, sol);
+    if (e.genre === 'egorge') jets.set(e.id, { t: JET_GORGE.duree, rel: 0, ph: 0, gorge: true });
+    secouer(e.final ? 9 : 5);
+  }
   // Balle sur un mur : étincelles et parfois un éclat, qui reviennent vers le tireur.
   function ricocher(e, h) {
     if (etincelles >= MAX_ETINCELLES) return;
@@ -565,6 +584,13 @@ export function createFx(scene, opts = {}) {
     for (let n = Math.floor(FEU_PAR_S * dt + alea()); n > 0; n--)
       parts.emettre('feu', e.x + entre(-1, 1) * e.r * .8, entre(z0 + 8, H), e.y + entre(-1, 1) * e.r * .8, entre(-10, 10), entre(35, 80), entre(-10, 10), entre(.25, .5), entre(4, 8), null);
     if (alea() < dt * 6) parts.emettre('fumee', e.x, H + 6, e.y, entre(-8, 8), entre(25, 45), entre(-8, 8), entre(.7, 1.1), entre(5, 8), SUIE);
+  }
+
+  // Feu de camp de l'abri (roguelite) : flammes serrées, quelques étincelles, un peu de fumée.
+  function feuDeCamp(f, dt) {
+    for (let n = Math.floor(70 * dt + alea()); n > 0; n--) { const a = alea() * Math.PI * 2, r = alea() * 9; parts.emettre('feu', f.x + Math.cos(a) * r, entre(8, 16), f.y + Math.sin(a) * r, entre(-5, 5), entre(35, 75), entre(-5, 5), entre(.3, .6), entre(4, 8.5) * (1 - r / 18), null); }
+    if (alea() < dt * 5) parts.emettre('feu', f.x, 24, f.y, entre(-14, 14), entre(70, 120), entre(-14, 14), entre(.6, 1), 2, null);
+    if (alea() < dt * 3) parts.emettre('fumee', f.x, 44, f.y, entre(-6, 6), entre(28, 45), entre(-6, 6), entre(1, 1.6), entre(2, 4), SUIE);
   }
 
   // Débits d'après ancien:737-745, plus fournis : les cubes sont plus petits que les anciens ronds. Rien hors de l'écran.
@@ -620,7 +646,8 @@ export function createFx(scene, opts = {}) {
           decal(decSang, e.x, e.y, 46 + alea() * 18, alea() * 6.28, sol);
           if (e.eclate) { decal(decSang, e.x + entre(-14, 14), e.y + entre(-14, 14), 100, alea() * 6.28, sol); eclabousser(e.x, 30 + (e.z0 || 0), e.y, 16, 50, 220, 240, 3.2, teinte); }
           else if (e.headless) eclabousser(e.x, (e.crawl ? HAUT_SANG_SOL : 56) + (e.z0 || 0), e.y, 8, 20, 90, 150, 2.6, teinte, e.ang, 1.2);
-        } else if (e.type === 'hitCadavre') {             // coup vertical sur un cadavre (ragdoll.js : frapperCadavre)
+        } else if (e.type === 'execCoup') execution(e);   // roguelite (sim/executions.js)
+        else if (e.type === 'hitCadavre') {             // coup vertical sur un cadavre (ragdoll.js : frapperCadavre)
           eclabousser(e.x, HAUT_SANG_SOL, e.y, 8, 30, 140, 160, 2.8, sangDe(e.etype)); decal(decSang, e.x, e.y, 34, alea() * 6.28, solDe(e.etype)); secouer(3);
         } else if (e.type === 'eclatCadavre') {
           const teinte = sangDe(e.etype), sol = solDe(e.etype);
@@ -692,6 +719,7 @@ export function createFx(scene, opts = {}) {
         const es = state.enemies;
         if (es && dt > 0) for (let i = 0; i < es.length; i++) if (es[i].burn > 0) brulerEnnemi(es[i], dt);
         if (state.cars && dt > 0) brulerVoitures(state, dt);
+        if (state.rogue && state.rogue.abri && dt > 0) feuDeCamp(state.map.feu, dt);
       }
       trainees.count = n;
       if (n) { trainees.instanceMatrix.needsUpdate = true; trainees.instanceColor.needsUpdate = true; }

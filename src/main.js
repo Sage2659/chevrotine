@@ -13,6 +13,7 @@ import { createRecords } from './records.js';
 import { createMenu, createPartie } from './menu.js';
 import { createTitre } from './titre.js';
 import { stepGame } from './sim/game.js';
+import { QUARTIERS, emporter } from './sim/abri.js';
 import { createInput } from './sim/input.js';
 import { createView } from './render/view.js';
 import { fermerTrou } from './render/occlusion.js';
@@ -34,8 +35,12 @@ import { createOverlay } from './render/overlay.js';
 import { createAudio } from './audio.js';
 import { createVibrations } from './vibrations.js';
 import { createTactile, estTactile, pleinEcran } from './tactile.js';
+import { createBoutique } from './boutique.js';
 import { createResolution } from './resolution.js';
 import { createHud } from './render/hud.js';
+import { createConteneurs, createLampe } from './render/conteneurs.js';
+import { createCartePlein } from './render/cartePlein.js';
+import { createAbri } from './render/abri.js';
 import { runBench } from './render/bench.js';
 import { createChronoGpu } from './render/chronoGpu.js';
 
@@ -43,7 +48,7 @@ const params = new URLSearchParams(location.search);
 const BENCH = params.get('bench') === '1', MANUEL = params.get('manuel') === '1', DIRECT = BENCH || MANUEL;
 const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
-const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
+const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
 // Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
 const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
@@ -51,6 +56,7 @@ let devManche = (() => { try { return { ...DEV_DEFAUT, ...JSON.parse(localStorag
 const CLE_RECHARGE = 'chevrotineRechargeAuto';   // recharge seule après REPOS_S s sans tirer : désactivée tant que le joueur ne l'allume pas
 let rechargeAuto = (() => { try { return localStorage.getItem(CLE_RECHARGE) === '1'; } catch { return false; } })();
 let avecPoints = (() => { try { return localStorage.getItem(CLE_POINTS) === '1'; } catch { return false; } })();
+const dureeTexte = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;   // roguelite : durée de la partie
 const FOND_IMAGE = 1 / 31, FOND_RAYON = 230, FOND_TOUR = 80;   // titre : 30 images/s ; promenade autour du départ (unités, s par tour)
 const canvas = document.getElementById('jeu'), calque = document.getElementById('calque'), avisEl = document.getElementById('avis');
 function erreur(msg) {
@@ -102,7 +108,7 @@ try {
   view.resize();
   const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
-  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
+  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee });
   const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
@@ -113,7 +119,13 @@ try {
   // mesuré, l'ordre inverse ajoute environ 1 ms de calcul par image en ville. Ni la carte graphique (même durée) ni les textures du
   // sol n'y sont pour quelque chose ; l'origine exacte n'est pas prouvée.
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
-  const chargerCarte = id => monde.charger(id).finally(carteFaite);
+  const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
+  // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
+  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene); let lampe = null;
+
+  // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
+  const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !boutique.ouverte); };
+  const boutique = createBoutique(document.body, { tactile: TACTILE, enJeu: () => partie.etat === 'play', surOuvrir: relacherTout, surFermer: relacherTout, surChoix: () => audio.play('option') });
 
   // Personnages : modèles du pack réaliste ; capsules de secours s'il n'a pas pu être chargé (le jeu continue).
   let look = loadLook(), pack = null, modelesKO = false;
@@ -135,22 +147,27 @@ try {
   let chaud = null, aRedessiner = false, bilan = {};         // chaud : carte dont les shaders sont prêts, modèles compris
   let apercu = null, apercuNeuf = false;                      // look montré dans l'écran de personnalisation
   const partie = createPartie({
-    async demarrer(id) {
+    async demarrer(voulue, suite) {                  // suite (roguelite) : { vers, sac } ; la partie continue à l'abri ou dans le quartier suivant
+      const id = suite ? suite.vers : voulue, quartier = suite ? suite.sac.quartier : 1;
       if (monde.id !== id || !actors.isReady()) await peindre();
-      await chargerCarte(id); await pret;
-      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue });   // manche sur mesure : seulement à la partie lancée
+      await chargerCarte(id, id === 'suburbs', quartier); await pret;   // suburbs : un nouveau quartier à chaque partie
+      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue && !monde.map.mode, suite: suite && suite.sac });   // manche sur mesure : seulement à la partie lancée ; roguelite : seul
+      input.roguelite = !!state.rogue;
+      if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
+      abri.preparer(monde.map, pack);                // son décor, ou rien ailleurs
       chauffer();
     },
-    abandonner() { nouvellePartie(state, monde.map, modules); fondT = 0; },
+    abandonner() { boutique.fermer(state); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
     surEtat(etat, avant) {
       input.relacher(); input2.relacher();
-      if (tactile) tactile.montrer(etat === 'play');
+      if (tactile) tactile.montrer(etat === 'play' && !boutique.ouverte);
       hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
       if (etat === 'pause') aRedessiner = true;
-      if (etat === 'over') audio.play('mort');
+      if (etat === 'over' && !(state.rogue && state.rogue.victoire)) audio.play('mort');
+      if (etat !== 'play' && etat !== 'pause') carte.fermer();
       // pas de son à l'ouverture ni à la fermeture du menu de pause
-      if (etat === 'over') bilan = { carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: records.proposer(monde.id, state.score) };
+      if (etat === 'over') bilan = { rogue: state.rogue && { victoire: state.rogue.victoire, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.id === 'suburbs' ? `SUBURBS · graine ${monde.map.seed}` : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
       menu.montrer(etat, avant);
     },
   });
@@ -168,7 +185,7 @@ try {
     surOption: () => audio.play('option'),
   });
   hud.montrer(false); overlay.montrer(false);
-  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) son.basculer(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !input.roguelite) son.basculer(); });   // roguelite : M ouvre la carte
   if (TACTILE) document.addEventListener('click', e => { if (e.target.closest('[data-action=jouer]')) pleinEcran(); }, true);
   addEventListener('resize', () => { view.resize(); overlay.resize(); aRedessiner = true; });
 
@@ -200,7 +217,7 @@ try {
     garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
     garde('Douilles', () => douilles.update(state, dtMonde));
     garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load'));
-    garde('Sons', () => { audio.handle(state.events, state.echelleTemps); if (partie.etat === 'play') audio.ambiance(state); });
+    garde('Sons', () => { audio.handle(state.events, state.echelleTemps, state); if (partie.etat === 'play' && !state.over) audio.ambiance(state); else audio.taire(); });
     garde('Vibrations', () => vibrations.handle(state.events));
     garde('Calque (événements)', () => overlay.handle(state.events, state));
     garde('Effets (événements)', () => fx.handle(state.events, bouche));
@@ -209,6 +226,7 @@ try {
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
+    garde('Conteneurs', () => { conteneurs.sync(state); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
 
     const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
@@ -218,6 +236,7 @@ try {
       zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * Math.min(1, dt * 3);
       view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
     } else { view.setZoomEnPlus(1); view.follow(p.x, p.y, dt); }
+    if (ville && state.rogue && ville.lumieres) ville.lumieres.regler(state.rogue.heure);   // l'heure se lit dans la lumière
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);
@@ -228,6 +247,7 @@ try {
     // en pause : le curseur du système, pas de viseur ; manette, arme baissée (stick de visée lâché) : pas de viseur non plus
     const vise = (partie.etat === 'play' || partie.etat === 'load') && !state.player.repos;
     const vise2 = coop && (partie.etat === 'play' || partie.etat === 'load') && !state.joueurs[1].repos;
+    garde('Carte', () => carte.draw(state, dt));
     garde('Calque', () => overlay.draw(state, view, dt, vise && !viseeBornee ? input.pointer() : null, vise ? visee : null, vise2 ? visee2 : null));
     const c = partie.etat === 'play' && !state.over ? 'none' : '';   // le viseur du calque remplace le curseur
     if (c !== curseur) canvas.style.cursor = curseur = c;
@@ -254,6 +274,13 @@ try {
     studio.image(dt, l, h, cadreLook(l, h, menu.panneauLook()));
   }
 
+  // Roguelite : le pick-up démarre. Le héros emporte son sac ; l'écran de chargement couvre le changement de carte.
+  function changerDeCarte() {
+    const vers = state.rogue.passage, sac = emporter(state);
+    partie.startGame('suburbs', { vers, sac, attente: vers === 'abri' ? 'En route vers l’abri…' : `Quartier ${sac.quartier} sur ${QUARTIERS}…` })
+      .catch(e => menu.avertir(`Impossible de continuer la partie : ${e.message}`));
+  }
+
   // Une image du jeu, quel que soit l'état. dt en secondes.
   function tick(dt) {
     if (!entree) menu.tick(dt);
@@ -270,13 +297,18 @@ try {
         visee2[0] = c2.aimX; visee2[1] = c2.aimY; visee2[2] = 36 + (J[1].z0 || 0); J[1].repos = !!c2.repos;
         entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
       }
+      if (boutique.ouverte) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
+      if (cmd.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; stepGame(state, entree, dt);
+      if (state.rogue || boutique.ouverte) boutique.sync(state, dt);   // avant les sons de l'image
       choixLaser.retenir(state.laser.actif);
       renderFrame(dt);
       if (state.over && etat === 'play') partie.finir();
+      else if (etat === 'play' && state.rogue && state.rogue.passage) changerDeCarte();
     } else if (etat === 'pause') {
+      audio.taire(); boutique.pause();
       if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms);
-    } else if (etat === 'title') { if (apercu) renderStudio(dt); else if (fondVisible) renderFond(dt); }
+    } else if (etat === 'title') { audio.taire(); if (apercu) renderStudio(dt); else if (fondVisible) renderFond(dt); }
   }
   // Attente de la fin du travail GPU : lecture d'un pixel (bloque jusqu'à la fin du rendu).
   const gl = view.renderer.getContext(), pixel = new Uint8Array(4);

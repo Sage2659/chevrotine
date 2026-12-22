@@ -1,0 +1,258 @@
+// Mode roguelite : la partie sur une carte générée (suburbs.js). Pur, aléatoire par state.rng.
+// docs/game-design/chevrotine-roguelite.md, sections 5 à 7.
+//   state.rogue : { t (s depuis l'aube), heure (6 à 24+), nuit, tapage (jauge cachée), calmeT, nerveux, horde, nuitT,
+//     abri (vrai entre deux quartiers, abri.js), quartier (1 à QUARTIERS), duree (s jouées avant cette carte), passage ('abri' ou
+//     'suburbs' : la carte est finie, main.js charge la suivante), cles, montre, victoire, proche (conteneur à portée), fouille { c, t }, alarme { x, y, t }, vus (cases découvertes),
+//     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
+//   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
+//   joueur : soins { nourriture, pansement, bandage, trousse }, dollars, accroupi, lampe, marche, soin { k, t, duree }, execT
+// Événements : horde, hordeFin, nerveux, nuit, fouille { x, y, duree }, fouilleFin, alarme { x, y }, message { texte },
+//   objectif (les clés), victoire ; et 'pickup' { x, y, textes } pour le butin (textes flottants, comme les caisses).
+import { WEAPONS, WEAPON_LIST } from './config.js';
+import { creerEnnemi, spawnPoint, MAX_VIVANTS } from './game.js';
+import { GRENADES_MAX } from './grenades.js';
+import { intriguer, PAR_METRE } from './furtif.js';
+import { isSolid } from './arena.js';
+import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
+import { reglee, usureMax } from './ameliorations.js';
+
+export const AUBE = 6, NUIT = 21;                    // heures
+export const AVANT_NUIT_S = 420;                     // 7 min de l'aube à la nuit sur la première carte
+export const HEURE_S = AVANT_NUIT_S / (NUIT - AUBE); // s de jeu par heure
+// Jauge de tapage : seuils, décroissance (/s) après CALME_S s sans bruit fort.
+export const NERVEUX = 60, HORDE = 130, DECROIT = 3, CALME_S = 4;
+export const HORDE_TAILLE = 10, HORDE_PAS = .7;      // zombies d'une horde, s entre deux
+// Bruits (m) : allures, armes (par coup ou tir), explosion.
+export const BRUIT_ALLURE = { accroupi: 0, marche: 3, course: 8 };
+export const BRUIT_ARME = { couteau: 1, bat: 6, pied: 6, barre: 6, hache: 6, katana: 3, pistol: 25, dual: 25, double: 45, shotgun: 45, autoshotgun: 45 };
+export const BRUIT_EXPLOSION = 70, ALARME_M = 60, ALARME_S = 20;
+// Vitesse du héros (part de PLAYER_SPEED) : accroupi, en marchant, en se soignant.
+export const VITESSE = { accroupi: .45, marche: .55, soin: .4 };
+export const PORTEE_FOUILLE = 46, PORTEE_VOITURE = 74;   // unités, du héros au point du conteneur
+// Soins : gain de santé et durée de la pose (s).
+export const SOINS = { pansement: { gain: 20, duree: 0, nom: 'pansement' }, nourriture: { gain: 15, duree: 1, nom: 'nourriture' }, bandage: { gain: 40, duree: 2, nom: 'bandage' }, trousse: { gain: 80, duree: 4, nom: 'trousse de soins' } };
+// Usure des armes contondantes trouvées : coups qui portent avant qu'elles cassent.
+export const USURE = { bat: 45, pied: 60, barre: 55, hache: 40, katana: 80 };
+export const DECOUVERTE = { jour: 11, nuit: 6, lampe: 9 };   // cases : rayon de ce que le héros découvre
+
+export function initRogue(state) {
+  const { map } = state, p = state.player;
+  state.rogue = {
+    t: 0, heure: AUBE, nuit: false, tapage: 0, calmeT: 0, nerveux: false, horde: null, nuitT: 0, hordes: 0,
+    cles: false, montre: false, victoire: false, proche: null, fouille: null, alarme: null, interAvant: false, soinAvant: false,
+    vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
+    abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, rayon: null, armeDuJour: null,
+  };
+  state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
+  state.chien = null;                                // il se trouve après les cinq cartes
+  state.inBreak = true; state.breakT = Infinity;
+  state.events.length = 0;
+  state.events.push({ type: 'start' });
+  if (map.abri) Object.assign(state.rogue, { heure: HEURE_ABRI, cles: true, vus: state.rogue.vus.fill(1) });
+  Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0 });
+  // armes : le couteau et le double canon (6 cartouches) ; rien ne se gagne au score
+  for (const w of WEAPON_LIST) { const a = state.arsenal[w.id]; a.unlocked = false; a.ammo = 0; a.mag = 0; a.horsJeu = true; }
+  const c = state.arsenal.couteau; c.unlocked = true; c.ammo = Infinity; c.horsJeu = false;
+  const d = state.arsenal.double; d.unlocked = true; d.ammo = 6; d.mag = 2; d.horsJeu = false;
+  p.weapon = 'couteau';
+  p.grenades = 0;
+  for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; }
+  decouvrir(state);
+}
+
+// ---------- bruit ----------
+// Un bruit de rayon `metres` en (x, y) : les zombies qui l'entendent viennent voir ; la jauge monte au-delà de 5 m.
+export function bruit(state, x, y, metres) {
+  const r = state.rogue; if (!r || r.abri || !(metres > 0)) return;
+  const R = metres * PAR_METRE;
+  for (const e of state.enemies) if (Math.hypot(e.x - x, e.y - y) < R) intriguer(state, e, x, y);
+  if (metres > 5) { r.tapage += metres - 5; r.calmeT = 0; }
+}
+
+// Les événements de ce pas qui font du bruit : tirs, coups, explosions, morts.
+export function entendre(state) {
+  const r = state.rogue, ev = state.events;
+  if (ev.length < r.evN) r.evN = 0;                  // vidés par le rendu
+  for (let i = r.evN; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
+    else if (e.type === 'explosion') bruit(state, e.x, e.y, BRUIT_EXPLOSION);
+    else if (e.type === 'death') { r.tapage += e.execution ? 1 : 5; if (e.execution) r.executions = (r.executions || 0) + 1; }
+  }
+  r.evN = ev.length;
+}
+
+// ---------- horloge, jauge, hordes, nuit ----------
+export function heureDe(t) { return AUBE + t / HEURE_S; }
+export function texteHeure(h) { const m = Math.floor(h * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+
+function renfort(state, etat) {
+  if (state.enemies.length >= MAX_VIVANTS) return null;
+  const pt = spawnPoint(state); if (!pt) return null;
+  const e = creerEnnemi(state, state.rng() < (state.rogue.nuit ? .3 : .15) ? 'runner' : 'zombie', pt[0], pt[1]);
+  e.etat = etat; if (etat === 'alerte') e.horde = true;
+  if (state.rogue.nuit) e.speed *= 1.2;
+  return e;
+}
+
+export function updateRogue(state, dt) {
+  const r = state.rogue, p = state.player;
+  r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
+  r.heure = heureDe(r.t);
+  if (!r.nuit && r.heure >= NUIT) { r.nuit = true; state.events.push({ type: 'nuit' }); }
+  // la jauge retombe doucement quand on se fait oublier
+  r.calmeT += dt;
+  if (r.calmeT > CALME_S) r.tapage = Math.max(0, r.tapage - DECROIT * dt);
+  if (!r.nerveux && r.tapage >= NERVEUX) {
+    r.nerveux = true; state.events.push({ type: 'nerveux' });
+    for (const e of state.enemies) if (Math.hypot(e.x - p.x, e.y - p.y) < 40 * PAR_METRE) intriguer(state, e, p.x, p.y);
+    for (let i = 0; i < 3; i++) { const e = renfort(state, 'intrigue'); if (e) { e.cible = { x: p.x, y: p.y }; e.intrigueT = 20; } }
+  } else if (r.nerveux && r.tapage < NERVEUX / 2 && !r.horde) r.nerveux = false;
+  if (!r.horde && r.tapage >= HORDE) {
+    r.hordes++; r.horde = { reste: HORDE_TAILLE + (r.nuit ? 6 : 0), pasT: 1.5, vivants: [] };
+    state.events.push({ type: 'horde', n: r.horde.reste });
+  }
+  if (r.horde) {
+    const h = r.horde;
+    if (h.reste > 0 && (h.pasT -= dt) <= 0) {
+      h.pasT = HORDE_PAS * (.6 + state.rng() * .8);
+      const e = renfort(state, 'alerte'); if (e) { h.reste--; h.vivants.push(e); }
+    }
+    h.vivants = h.vivants.filter(e => !e.dead);
+    if (!h.reste && !h.vivants.length) { r.horde = null; r.tapage = 0; r.nerveux = false; state.events.push({ type: 'hordeFin' }); }
+  }
+  // la nuit : il en arrive sans cesse, de plus en plus vite
+  if (r.nuit) {
+    r.nuitT -= dt;
+    if (r.nuitT <= 0) { const m = (r.heure - NUIT) * HEURE_S / 60; r.nuitT = Math.max(1.2, 7 - m * 1.5); renfort(state, 'alerte'); }
+  }
+  // alarme de voiture : un bruit qui dure
+  if (r.alarme) {
+    r.alarme.t -= dt; r.alarme.pouls = (r.alarme.pouls || 0) - dt;
+    if (r.alarme.pouls <= 0) { r.alarme.pouls = 2; bruit(state, r.alarme.x, r.alarme.y, ALARME_M); }
+    if (r.alarme.t <= 0) r.alarme = null;
+  }
+  r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
+}
+
+// ---------- le héros : allure, fouille, soins ----------
+// Avant le déplacement : accroupi, lampe, marche ; renvoie le facteur de vitesse.
+export function allureRogue(state, input, dt) {
+  const r = state.rogue, p = state.player;
+  if (input.accroupi) p.accroupi = !p.accroupi;
+  if (input.lampe) { p.lampe = !p.lampe; state.events.push({ type: 'lampe', allumee: p.lampe }); }
+  p.marche = !!input.marche;
+  if (p.exec || r.passage || r.boutique) { r.fouille = null; return 0; }
+  let k = p.accroupi ? VITESSE.accroupi : p.marche ? VITESSE.marche : 1;
+  if (p.soin) k = Math.min(k, VITESSE.soin);
+  if (r.fouille) k = 0;
+  return k;
+}
+
+// Après le déplacement : bruit de pas, conteneur à portée, fouille, soins.
+export function actionsRogue(state, input, dt) {
+  const r = state.rogue, p = state.player;
+  if (r.passage || r.boutique) return;
+  // pas : un petit bruit régulier selon l'allure
+  r.bruitT -= dt;
+  if (p.moving && r.bruitT <= 0) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course']); }
+  // conteneur le plus proche, pas encore fouillé
+  let proche = null, dmin = Infinity;
+  for (const c of state.conteneurs) {
+    if (c.fouille) continue;
+    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'pickup' ? PORTEE_VOITURE : PORTEE_FOUILLE;
+    if (d < max && d < dmin) { dmin = d; proche = c; }
+  }
+  r.proche = proche;
+  if (r.fouille) {
+    const f = r.fouille;
+    if (p.moving && (input.moveX || input.moveY) && f.t > .15) { r.fouille = null; state.events.push({ type: 'fouilleFin', annulee: true }); }
+    else if ((f.t += dt) >= f.c.duree) { r.fouille = null; finirFouille(state, f.c); }
+  } else if (input.interagir && proche) commencerFouille(state, proche);
+  if (p.soin && (p.soin.t += dt) >= p.soin.duree) { const s = SOINS[p.soin.k]; p.soin = null; soigner(state, s); }
+  if (input.soigner && !p.soin) choisirSoin(state);
+}
+
+function commencerFouille(state, c) {
+  const r = state.rogue, p = state.player;
+  if (r.abri && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
+  if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
+  if (c.sorte === 'pickup' && !r.cles) { state.events.push({ type: 'message', texte: 'Il faut les clés du pick-up' }); return; }
+  r.fouille = { c, t: 0 };
+  state.events.push({ type: 'fouille', x: c.x, y: c.y, duree: c.duree, sorte: c.sorte });
+  bruit(state, c.x, c.y, c.bruit);
+  if (c.alarme && state.rng() < c.alarme) { r.alarme = { x: c.x, y: c.y, t: ALARME_S, pouls: 0 }; state.events.push({ type: 'alarme', x: c.x, y: c.y }); }
+  p.accroupi = p.accroupi && c.sorte !== 'pickup';
+}
+
+function finirFouille(state, c) {
+  const r = state.rogue;
+  if (r.abri && c.sorte !== 'pickup') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); servir(state, c); return; }
+  c.fouille = true;
+  state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte });
+  if (c.sorte === 'pickup') {                        // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
+    if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? 'suburbs' : 'abri'; state.events.push({ type: 'depart' }); return; }
+    r.victoire = true; state.over = true; state.events.push({ type: 'victoire' }); return;
+  }
+  const textes = [];
+  for (const o of c.butin) textes.push(donner(state, o));
+  state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: textes.length ? textes : ['Rien'] });
+}
+
+// Donne un objet au héros ; renvoie le texte à afficher.
+export function donner(state, o) {
+  const p = state.player, r = state.rogue, A = state.arsenal;
+  switch (o.k) {
+    case 'cartouches': A.double.ammo = Math.min(WEAPONS.double.max, A.double.ammo + o.n); return `+${o.n} cartouche${o.n > 1 ? 's' : ''}`;
+    case 'balles': A.pistol.ammo += o.n; return `+${o.n} balles`;
+    case 'arme': {
+      const w = WEAPONS[o.id], a = A[o.id], neuve = !a.unlocked;
+      a.unlocked = true; a.horsJeu = false; a.cassee = false;
+      if (w.type === 'melee') { a.ammo = Infinity; a.usure = usureMax(o.id, a); }
+      else { a.ammo = (neuve ? 0 : a.ammo) + o.n; a.mag = Math.min(reglee(w, a).mag || 0, a.ammo); }
+      if (neuve) { p.weapon = o.id; state.events.push({ type: 'changeArme', weapon: o.id }); }
+      return neuve ? w.name : `+${o.n} ${w.short.toLowerCase()}`;
+    }
+    case 'nourriture': case 'pansement': case 'bandage': case 'trousse': p.soins[o.k] += o.n; return `+${o.n} ${SOINS[o.k].nom}`;
+    case 'dollars': p.dollars += o.n; return `+${o.n} $`;
+    case 'grenade': p.grenades = Math.min(GRENADES_MAX, (p.grenades || 0) + o.n); return '+1 grenade';
+    case 'montre': r.montre = true; return 'Une montre';
+    case 'cles': r.cles = true; state.events.push({ type: 'objectif' }); return 'Les clés du pick-up';
+    default: return '';
+  }
+}
+
+// Le soin le plus juste : le plus petit qui comble ce qui manque, sinon le plus gros qu'on ait.
+export function choisirSoin(state) {
+  const p = state.player, manque = 100 - p.hp;
+  if (manque < 3) { state.events.push({ type: 'message', texte: 'Santé pleine' }); return; }
+  const dispo = Object.keys(SOINS).filter(k => p.soins[k] > 0).sort((a, b) => SOINS[a].gain - SOINS[b].gain);
+  if (!dispo.length) { state.events.push({ type: 'message', texte: 'Aucun soin' }); return; }
+  const k = dispo.find(x => SOINS[x].gain >= manque) || dispo[dispo.length - 1];
+  p.soins[k]--;
+  if (SOINS[k].duree > 0) { p.soin = { k, t: 0, duree: SOINS[k].duree }; state.events.push({ type: 'soin', k, duree: SOINS[k].duree }); }
+  else soigner(state, SOINS[k]);
+}
+function soigner(state, s) {
+  const p = state.player;
+  p.hp = Math.min(100, p.hp + s.gain);
+  state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: [`+${s.gain} santé`] });
+}
+
+// ---------- brouillard ----------
+// Marque les cases que le héros voit : rayons qui s'arrêtent au premier mur, bâtiment ou haie (découverts eux aussi).
+export function decouvrir(state) {
+  const { map, player: p } = state, r = state.rogue, T = map.tile;
+  const R = r.nuit ? (p.lampe ? DECOUVERTE.lampe : DECOUVERTE.nuit) : DECOUVERTE.jour, c0 = p.x / T, r0 = p.y / T;
+  for (let a = 0; a < 96; a++) {
+    const ux = Math.cos(a * Math.PI / 48), uy = Math.sin(a * Math.PI / 48);
+    for (let d = 0; d <= R; d += .5) {
+      const c = Math.floor(c0 + ux * d), rr = Math.floor(r0 + uy * d);
+      if (c < 0 || rr < 0 || c >= map.cols || rr >= map.rows) break;
+      const k = rr * map.cols + c; r.vus[k] = 1;
+      const t = map.grid[k];
+      if (t === 1 || t === 6 || t === 11 || (isSolid(map, k) && t !== 8 && t !== 10 && t !== 5)) break;
+    }
+  }
+}
+export const vuCase = (state, x, y) => { const T = state.map.tile, c = Math.floor(x / T), r = Math.floor(y / T); return c >= 0 && r >= 0 && c < state.map.cols && r < state.map.rows && state.rogue.vus[r * state.map.cols + c] === 1; };

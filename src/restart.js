@@ -5,11 +5,14 @@ import { createGame } from './sim/game.js';
 import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
 import { WEAPON_LIST } from './sim/config.js';
 import { ajouterJoueur2, incarner } from './sim/coop.js';
+import { reprendre } from './sim/abri.js';
 
 // dev (menu développeur) : { actif, zombies, armes, types } : types : seulement ces ennemis ; chaque manche compte `zombies` ennemis ; armes : toutes débloquées, pleines.
 // coop : deux héros (coop.js), chacun avec sa manette.
-export function nouvellePartie(state, map, { coop = false, dev = null, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
+// suite (roguelite) : le sac du héros qui change de carte (abri.js : emporter) ; sans lui, tout repart de zéro.
+export function nouvellePartie(state, map, { coop = false, dev = null, suite = null, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
+  if (suite) reprendre(state, suite);
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
   actors.reset();                          // vivants, héros, cadavres libérés (ids réutilisés)
   capsules.clear();                        // capsules de secours (recréées à l'image suivante)
@@ -17,7 +20,7 @@ export function nouvellePartie(state, map, { coop = false, dev = null, actors, c
   props.reset(); projectiles.reset(); douilles.reset(); laser.reset();   // objets posés, suivi des balles, douilles au sol, faisceau
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
-  armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main
+  if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main (roguelite : le couteau, rogue.js)
   if (coop) {                              // le héros 2 tire la sienne au sort lui aussi
     incarner(state, ajouterJoueur2(state));
     armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);

@@ -82,11 +82,13 @@ const POSES = {
   pied: { main: [-3.2, 43, 8.8], buste: -12, garde: [52, 22] },
   hache: { main: [-3.2, 42, 8.8], buste: -16, garde: [60, 26] },
   barre: { main: [-3.2, 43, 8.8], buste: -14, garde: [56, 24] },
+  couteau: { main: [-6, 41, 12], gauche: [7, 40, 9], buste: -12, garde: [16, 14] },   // lame devant, l'autre main en garde
 };
 // Recharge du double canon, selon l'avancement (0 à 1) : canons ouverts de ouvre[0] à ouvre[1], refermés de ferme[0] à ferme[1] ;
 // la main gauche passe à la ceinture puis à la culasse.
 const OUVERTURE = 38 * Math.PI / 180, CEINTURE = [6.5, 33, 7], CULASSE = [-3.5, 47, 13];
 const REFERENCE = [0, 46, -2];                     // spine_03 dans le clip de visée, debout : point d'ancrage
+const RAD = Math.PI / 180;
 const SUIVI = .3;                                  // part du balancement des hanches gardée par le buste
 // Repos (geste.repos 0 → 1, armes à feu) : il ne met pas en joue. Arme baissée de REPOS_BAISSE (rad), mains plus bas
 // (REPOS_BAS), ramenées vers lui (REPOS_RECUL) et vers l'axe du corps (REPOS_AXE : part de l'écart gardée en moins).
@@ -119,6 +121,8 @@ export function createAimPose(object3D, clip) {
   const qPerso = new THREE.Quaternion(), qArme = new THREE.Quaternion(), qBuste = new THREE.Quaternion(), q = new THREE.Quaternion(), qDos = new THREE.Quaternion(), qDosInv = new THREE.Quaternion();
   const qGarde = new THREE.Quaternion(), main = new THREE.Vector3(), ancre = new THREE.Vector3(), prise = new THREE.Vector3(), poignet = new THREE.Vector3(), pole = new THREE.Vector3();
 
+  // Point donné depuis les pieds du personnage (execPose.js), dans le monde.
+  const depuisLesPieds = (p, taille, out) => out.set(p[0], p[1], p[2]).multiplyScalar(taille).applyQuaternion(qPerso).add(object3D.position);
   // Main sur `prise` (monde) : poignet par IK, puis main orientée comme dans le clip de visée.
   function saisir(cote, taille) {
     poignet.copy(PAUME[cote]).multiplyScalar(taille).applyQuaternion(qArme);
@@ -151,10 +155,15 @@ export function createAimPose(object3D, clip) {
       if (geste.vrille) qPerso.premultiply(q.setFromAxisAngle(Y, geste.vrille));   // jambes en retard sur la visée : le buste et l'arme, eux, y sont
       // buste : balancement des hanches réduit, puis tourné selon l'arme ; la tête regarde la cible
       os.spine_01.getWorldQuaternion(qBuste).premultiply(q.copy(qPerso).invert());
+      const ex = geste.exec, xw = ex ? ex.w : 0;        // exécution en cours (execPose.js)
       const buste = pose.buste * Math.PI / 180;
       q.copy(ref.spine_01).slerp(qBuste, SUIVI).premultiply(qBuste.setFromAxisAngle(Y, buste + (cap * .55 - buste) * coup));
       orienter(os.spine_01, q.premultiply(qPerso));
-      orienter(os.Head, q.copy(qPerso).multiply(ref.Head));
+      if (xw) {
+        _q2.copy(qPerso).multiply(q.setFromAxisAngle(X, ex.penche)).multiply(q.setFromAxisAngle(Y, ex.buste * Math.PI / 180)).multiply(ref.spine_01);
+        os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.slerp(_q2, xw));
+      }
+      orienter(os.Head, q.copy(qPerso).multiply(qDos.setFromAxisAngle(X, xw ? ex.penche * xw * .7 : 0)).multiply(ref.Head));
       lieu(os.spine_03, ancre);
       const placer = (x, y, z, out = prise) => out
         .set(x - REFERENCE[0], y - REFERENCE[1], z - REFERENCE[2] - recul * RECUL_MAX)
@@ -180,6 +189,11 @@ export function createAimPose(object3D, clip) {
       const rg = geste.range || 0, dos = AU_DOS(id);
       const ranger = (ou, k) => { if (k > 0) { placer(...ou, _rg); prise.lerp(_rg, k); } };
       if (rg > 0) { ranger(dos ? DOS : ETUI, rg); qArme.slerp(_q2.copy(qPerso).multiply(q.setFromAxisAngle(X, dos ? A_DOS : A_ETUI)), rg); }
+      if (xw) {
+        prise.lerp(depuisLesPieds(ex.main, taille, _rg), xw);
+        _q2.copy(qPerso).multiply(q.setFromAxisAngle(Y, ex.arme[0] * RAD)).multiply(q.setFromAxisAngle(X, -ex.arme[1] * RAD)).multiply(q.setFromAxisAngle(Z, ex.arme[2] * RAD));
+        qArme.slerp(_q2, xw);
+      }
       saisir('r', taille);
       const g2 = rg > .3 ? null : arme.userData.grip2;   // en rangeant, la main gauche lâche
       if (g2) {
@@ -189,7 +203,7 @@ export function createAimPose(object3D, clip) {
           g2.updateWorldMatrix(true, false); prise.lerp(lieu(g2, main), lisse(r, .72, .86));
         }
         saisir('l', taille);
-      } else if (pose.gauche) { const rp = pose.garde ? 0 : geste.repos || 0, [gx, gy, gz] = pose.gauche; placer(gx * (1 - REPOS_AXE * rp), gy - rp * REPOS_BAS, gz - rp * REPOS_RECUL); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); saisir('l', taille); }
+      } else if (pose.gauche) { const rp = pose.garde ? 0 : geste.repos || 0, [gx, gy, gz] = pose.gauche; placer(gx * (1 - REPOS_AXE * rp), gy - rp * REPOS_BAS, gz - rp * REPOS_RECUL); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); if (xw && ex.gauche) { prise.lerp(depuisLesPieds(ex.gauche, taille, _rg), xw); qArme.copy(qPerso); } saisir('l', taille); }
       else if (incline === 2 && pose.garde && coup > .05) {   // coup vertical : la main gauche saisit le manche au-dessus de la droite
         prise.addScaledVector(main.set(0, 0, 1).applyQuaternion(qArme), DEUX_MAINS * taille); saisir('l', taille);
       }

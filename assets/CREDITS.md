@@ -18,6 +18,23 @@ Colonnes : Nom (fichiers concernés) | Auteur | Version | URL | Licence | Date (
 | « 20 gauge shotgun gunshot » — `3d/assets/sons/tir.mp3` (extrait public MP3 du son 427595) : tir de l'écran d'entrée et du fusil à double canon | michorvath | son 427595, sans numéro de version | https://freesound.org/people/michorvath/sounds/427595/ | CC0 1.0 | 2026-12-21 |
 | « Shotgun Reload Sound effects » — `3d/assets/sons/armes/cartouches-1.mp3` (copie de `Shell in Chamber.mp3`) : cartouches glissées dans le double canon | zer0_sol | fichier d'origine, sans numéro de version | https://opengameart.org/content/shotgun-reload-sound-effects | CC0 1.0 | 2026-12-22 |
 | « Glock 17 Trigger Pull » — `3d/assets/sons/armes/vide-1.mp3` (extrait public MP3 du son 842748) : clic d'arme vide | qubodup | son 842748, sans numéro de version | https://freesound.org/people/qubodup/sounds/842748/ | CC0 1.0 | 2026-12-22 |
+| « Zombie Groan 0 » — `3d/assets/sons/suburbs/intrigue.mp3` (extrait public MP3 du son 754438) : zombie intrigué | OwNathan | son 754438, sans numéro de version | https://freesound.org/people/OwNathan/sounds/754438/ | CC0 1.0 | 2026-12-22 |
+| « monster scream 3 » — `3d/assets/sons/suburbs/alerte.mp3` (extrait public MP3 du son 465918) : zombie alerté | dzontra015 | son 465918, sans numéro de version | https://freesound.org/people/dzontra015/sounds/465918/ | CC0 1.0 | 2026-12-22 |
+| « Car Alarm.flac » — `3d/assets/sons/suburbs/alarme.mp3` (extrait public MP3 du son 185474) : alarme de voiture | qubodup | son 185474, sans numéro de version | https://freesound.org/people/qubodup/sounds/185474/ | CC0 1.0 | 2026-12-22 |
+| « Metal Spring Pluck (Horror/Suspense Sting) » — `3d/assets/sons/suburbs/nerveux.mp3` (extrait public MP3 du son 540213) : quartier nerveux | Za-Games | son 540213, sans numéro de version | https://freesound.org/people/Za-Games/sounds/540213/ | CC0 1.0 | 2026-12-22 |
+| « Zombie Horde.mp3 » — `3d/assets/sons/suburbs/horde.mp3` (extrait public MP3 du son 210826) : arrivée de la horde | thegreatperson | son 210826, sans numéro de version | https://freesound.org/people/thegreatperson/sounds/210826/ | CC0 1.0 | 2026-12-22 |
+| « Horror terror noise » — `3d/assets/sons/suburbs/nuit.mp3` (extrait public MP3 du son 580319) : la nuit tombe | SamsterBirdies | son 580319, sans numéro de version | https://freesound.org/people/SamsterBirdies/sounds/580319/ | CC0 1.0 | 2026-12-22 |
+| « Rummaging in a drawer.mp3 » — `3d/assets/sons/suburbs/tiroir.mp3` (extrait public MP3 du son 365532) : fouille, début du son seulement | Caitlin_100 | son 365532, sans numéro de version | https://freesound.org/people/Caitlin_100/sounds/365532/ | CC0 1.0 | 2026-12-22 |
+| « Searching in a purse » — `3d/assets/sons/suburbs/sac.mp3` (extrait public MP3 du son 785688) : fouille d'un corps, début du son seulement | emainta | son 785688, sans numéro de version | https://freesound.org/people/emainta/sounds/785688/ | CC0 1.0 | 2026-12-22 |
+| « opening_Car_door.wav » — `3d/assets/sons/suburbs/portiere.mp3` (extrait public MP3 du son 335102) : portière avant la fouille d'une voiture | rnl | son 335102, sans numéro de version | https://freesound.org/people/rnl/sounds/335102/ | CC0 1.0 | 2026-12-22 |
+| « Wrapping cloth » — `3d/assets/sons/suburbs/bandage.mp3` (extrait public MP3 du son 718668) : bandage et trousse de soins | ChuckleNutsDev | son 718668, sans numéro de version | https://freesound.org/people/ChuckleNutsDev/sounds/718668/ | CC0 1.0 | 2026-12-22 |
+| « Eating Biscuit » — `3d/assets/sons/suburbs/manger.mp3` (extrait public MP3 du son 334210) : nourriture | WasabiWielder | son 334210, sans numéro de version | https://freesound.org/people/WasabiWielder/sounds/334210/ | CC0 1.0 | 2026-12-22 |
+| « snapped wood » — `3d/assets/sons/suburbs/casse.mp3` (extrait public MP3 du son 624150) : arme cassée | markdalderup | son 624150, sans numéro de version | https://freesound.org/people/markdalderup/sounds/624150/ | CC0 1.0 | 2026-12-22 |
+| « Flashlight Switch Click » — `3d/assets/sons/suburbs/lampe.mp3` (extrait public MP3 du son 690300) : lampe torche | Ralph0o7 | son 690300, sans numéro de version | https://freesound.org/people/Ralph0o7/sounds/690300/ | CC0 1.0 | 2026-12-22 |
+| « Keys jingling » — `3d/assets/sons/suburbs/cles.mp3` (extrait public MP3 du son 390324) : clés du pick-up trouvées | Lightnessko | son 390324, sans numéro de version | https://freesound.org/people/Lightnessko/sounds/390324/ | CC0 1.0 | 2026-12-22 |
+| « Truck starting.wav » — `3d/assets/sons/suburbs/depart.mp3` (extrait public MP3 du son 328224) : départ en pick-up | danshousestudio | son 328224, sans numéro de version | https://freesound.org/people/danshousestudio/sounds/328224/ | CC0 1.0 | 2026-12-22 |
+| « Male_Fast_Breathing_01 » — `3d/assets/sons/suburbs/souffle.mp3` (extrait public MP3 du son 345435) : plus d'endurance pour frapper | Artmasterrich | son 345435, sans numéro de version | https://freesound.org/people/Artmasterrich/sounds/345435/ | CC0 1.0 | 2026-12-22 |
+| « crickets residential night suburbs10 cu nice looped.flac » — `3d/assets/sons/suburbs/grillons.mp3` (extrait public MP3 du son 451570) : fond de nuit, début du son seulement | kyles | son 451570, sans numéro de version | https://freesound.org/people/kyles/sounds/451570/ | CC0 1.0 | 2026-12-22 |
 
 ## Banque de sons du joueur (origine non confirm�e)
 
@@ -52,6 +69,7 @@ Sons tir�s de la banque fournie par le joueur (dossier `Sons`, hors projet), ven
 
 - **Pixelta** (`polices/Pixelta.ttf`), par Blankids, téléchargée sur dafont.com : titres et chiffres du HUD et des bannières.
   Licence de l'auteur : usage personnel seulement, pas d'usage commercial (la licence est gérée par le propriétaire du projet).
+  Lettres accentuées, œ, æ, apostrophe, point médian et dollar ajoutés pour le jeu (`3d/outils/accents-pixelta.ps1`, le 2026-12-22) : l'original n'en a pas.
 - **Rubik** (`polices/Rubik.ttf`, copie de `Rubik[wght].ttf`, version 2.300, graisses 300 à 900) : textes du HUD et des bannières.
   © 2015 The Rubik Project Authors (Hubert & Fischer), https://github.com/googlefonts/rubik — SIL Open Font License 1.1
   (https://openfontlicense.org). Source : https://github.com/google/fonts/tree/main/ofl/rubik, copiée le 2026-12-21.

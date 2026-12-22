@@ -34,6 +34,9 @@ import { prechargerSilhouette, poseFromPoints, figerPose, fondrePose } from './r
 import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
 import { VERTICAL, ELAN_S } from '../sim/weapons.js';
+import { GENRES } from '../sim/executions.js';
+import { reglee } from '../sim/ameliorations.js';
+import { poseExecution } from './execPose.js';
 
 export const SEUIL_COURSE = 90;            // px/s
 export const SEUIL_COURSE_HEROS = 172;     // px/s : le héros ne court que le stick poussé à fond (≥ 84 % de sa vitesse), sinon il marche
@@ -55,6 +58,7 @@ export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
+const ACCROUPI = 13;                       // unités : le bassin descend quand il est accroupi (roguelite)
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -178,7 +182,10 @@ export function createActors(scene, packId, opts = {}) {
       a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? (e ? -1 : -PAS_RECUL) : 1));
     }
     if (e) {
-      if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
+      if (e.enExec && !e.crawl && !e.chute) {         // il se fait exécuter
+        a.execT = (a.execT || 0) + dt; const g = e.enExec, t = a.execT - (g === 'egorge' ? .08 : GENRES[g].coups[0]);
+        if (t > 0 && (g === 'egorge' || g === 'fend')) a.character.setReaction(g === 'egorge' ? 'saisi' : 'crane', Math.min(.06, t * .7) * (.9 + .1 * Math.sin(a.execT * 45)));
+      } else if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
       else if (a.reacT !== undefined && a.character.reaction()) { a.reacT += dt; a.character.setReaction(e.reac, a.reacT); }
       if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
       const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
@@ -233,7 +240,7 @@ export function createActors(scene, packId, opts = {}) {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
       for (let i = 0; i < state.events.length; i++) if (mien(state.events[i])) animerTir(c, state.events[i], p);
       const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal ? arsenal[p.weapon].reloadT : 0;
-      c.setReload(reste > 0 ? 1 - reste / w.reload : -1);
+      c.setReload(reste > 0 ? 1 - reste / reglee(w, arsenal[p.weapon]).reload : -1);
     }
     let anim = mort ? 'death' : p.moving ? 'run' : 'idle';
     // pas chassé : déplacement de côté par rapport à la visée (avec hystérésis, pour ne pas hésiter en diagonale)
@@ -252,6 +259,9 @@ export function createActors(scene, packId, opts = {}) {
     if (hero.cap === undefined || mort) hero.cap = p.angle;
     else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
+    // roguelite : accroupi, genoux pliés ; pendant une exécution, ses gestes à lui (execPose.js)
+    const ex = p.exec && !mort ? poseExecution(p.exec.genre, p.exec.t, p.exec.arme) : null;
+    c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.accroupi ? ACCROUPI : 0);
     animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
     if (hero.saut !== undefined && hero.saut < ELAN_S) {   // coup vertical : il saute, et retombe quand le coup part
       hero.saut += dt; const u = Math.min(1, hero.saut / ELAN_S); c.object3D.position.y += 4 * u * (1 - u) * SAUT_H;
@@ -318,7 +328,7 @@ export function createActors(scene, packId, opts = {}) {
         if (a.stamp === stamp) continue;
         vivants.delete(id);
         const c = findCorpse(state, id);
-        if (c && !corpses.has(c)) { applyMissing(a.character, lossesOf(c)); corpses.add(c, a.character); }
+        if (c && !corpses.has(c)) { applyMissing(a.character, lossesOf(c)); corpses.add(c, a.character, a.chute ? 0 : undefined); }   // déjà à terre : il est déjà dans la pose de son corps, sans fondu
         else a.character.dispose();
       }
       adopterCadavres(state);

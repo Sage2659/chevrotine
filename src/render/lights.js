@@ -17,10 +17,10 @@ export function eclairerArene(scene, map, quality) {
 }
 
 export function createLights(scene, quality = 'haute', portee = 1000) {
-  const g = new THREE.Group(), soleil = new THREE.DirectionalLight(0xfff2dd, 2.2), s = soleil.shadow, px = quality === 'basse' ? 1024 : 2048;
+  const g = new THREE.Group(), soleil = new THREE.DirectionalLight(0xfff2dd, 2.2), s = soleil.shadow, px = quality === 'basse' ? 1024 : 2048, ambiance = new THREE.AmbientLight(0xffffff, .9);
   g.name = 'lumieres'; soleil.name = 'soleil'; soleil.castShadow = true;
   s.mapSize.set(px, px); s.bias = -0.0005; s.camera.near = 100;
-  g.add(new THREE.AmbientLight(0xffffff, .9), soleil, soleil.target);
+  g.add(ambiance, soleil, soleil.target);
   scene.add(g);
   const cible = new THREE.Vector3();
   let dernier = [0, 0], recul = RECUL;
@@ -37,8 +37,26 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
       c.left = c.bottom = -p; c.right = c.top = p; c.far = 2500 * k; c.updateProjectionMatrix();
       api.follow(...dernier);
     },
+    // Mode roguelite : lumière de l'heure h (6 = aube, 21 = nuit ; voir AMBIANCES).
+    regler(h) { ambianceDe(h, _a); ambiance.color.copy(_a.ac); ambiance.intensity = _a.ai; soleil.color.copy(_a.sc); soleil.intensity = _a.si; },
     dispose() { scene.remove(g); soleil.dispose(); },
   };
   api.setPortee(portee);
   return api;
+}
+
+// Ambiances du mode roguelite, par heure : [heure, couleur ambiante, intensité, couleur du soleil, intensité]. Aube rosée, plein
+// jour (celui des autres modes), ombres qui s'allongent, crépuscule orange, nuit bleue.
+export const AMBIANCES = [
+  [6, '#c7a3b6', .5, '#ffb08f', .9], [8, '#ffffff', .9, '#fff2dd', 2.2], [16.5, '#ffffff', .9, '#fff2dd', 2.2],
+  [19.5, '#e3a77c', .7, '#ff9248', 1.5], [21, '#33447a', .24, '#6f86c4', .32],
+];
+const _a = { ac: new THREE.Color(), sc: new THREE.Color(), ai: 1, si: 1 }, _c0 = new THREE.Color(), _c1 = new THREE.Color();
+export function ambianceDe(h, out = { ac: new THREE.Color(), sc: new THREE.Color(), ai: 1, si: 1 }) {
+  const A = AMBIANCES; let i = 0;
+  while (i < A.length - 1 && h >= A[i + 1][0]) i++;
+  const a = A[i], b = A[Math.min(A.length - 1, i + 1)], t = b === a ? 0 : Math.max(0, Math.min(1, (h - a[0]) / (b[0] - a[0])));
+  out.ac.copy(_c0.set(a[1])).lerp(_c1.set(b[1]), t); out.ai = a[2] + (b[2] - a[2]) * t;
+  out.sc.copy(_c0.set(a[3])).lerp(_c1.set(b[3]), t); out.si = a[4] + (b[4] - a[4]) * t;
+  return out;
 }

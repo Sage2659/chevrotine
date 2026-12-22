@@ -14,6 +14,9 @@ import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGr
 import { createChien, updateChien } from './chien.js';
 import { geantLance, updateLancers } from './lancer.js';
 import { incarner, plusProche, tomber, reanimer, retenir } from './coop.js';
+import { initRogue, updateRogue, allureRogue, actionsRogue, entendre } from './rogue.js';
+import { percevoir, alerter } from './furtif.js';
+import { avancerExecution } from './executions.js';
 
 export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
@@ -70,7 +73,9 @@ export function createGame(map, rng = Math.random) {
     corpses: [], tas: createTas(map), corpsT: 0,   // corps physiques et leur relief (ragdoll.js)
     events: ville ? [{ type: 'start' }] : [],
     wave: 0, toSpawn: 0, inBreak: true, breakT: ville ? 4 : 2.2, spawnTimer: 0, spawnInterval: 1.2,
-    score: 0, kills: 0, over: false,
+    score: 0, kills: 0, over: false, arret: 0,
+    // Absents d'une partie ordinaire, écrits exprès : nouvellePartie (restart.js) recopie cet état par-dessus l'ancien.
+    rogue: null, conteneurs: null, dev: null,   // mode roguelite (rogue.js) ; manche sur mesure (menu développeur)
     laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
     echelleTemps: 1, ralentiT: -1,       // ralenti du dernier ennemi (ralenti.js)
     arsenal: createArsenal(), combo: 0, comboT: 0, maxCombo: 0,
@@ -82,6 +87,7 @@ export function createGame(map, rng = Math.random) {
   state.joueurs = [state.player];                   // coopération : coop.js
   refreshField(state);
   state.chien = createChien(state); collideWalls(map, state.chien);   // berger allemand (chien.js)
+  if (map.mode === 'roguelite') initRogue(state);   // carte générée, discrétion, fouille (rogue.js)
   return state;
 }
 
@@ -207,23 +213,30 @@ export function spawnPoint(state) {
 
 // false : aucun point d'apparition, l'ennemi reste à venir.
 function spawnEnemy(state) {
-  const { rng, wave } = state;
+  const { rng } = state;
   const p = spawnPoint(state);
   if (!p) return false;
   const types = typesVague(state);
   let pick = rng() * types.reduce((s, t) => s + t[1], 0), type = 'zombie';
   for (const [t, w] of types) { pick -= w; if (pick <= 0) { type = t; break; } }
+  creerEnnemi(state, type, p[0], p[1]);
+  return true;
+}
+// Nouvel ennemi de type `type` en (x, y), ajouté à state.enemies ; renvoyé.
+export function creerEnnemi(state, type, x, y) {
+  const { rng, wave } = state;
   // seule la brute durcit avec les vagues : le reste de la difficulté vient du nombre
   const T = ETYPES[type], hp = T.hp * (type === 'brute' ? 1 + .1 * Math.max(0, wave - 5) : 1);
-  state.enemies.push({
-    id: state.nextId++, type, x: p[0], y: p[1], r: T.r,
+  const e = {
+    id: state.nextId++, type, x, y, r: T.r,
     hp, max: hp,
     speed: T.speed * (.9 + rng() * .2) * (1 + Math.min(.25, wave * .015)),
     ang: 0, atkCd: .5, kvx: 0, kvy: 0, stagger: 0, burn: 0, dead: false, deathT: 0, anim: 'walk', atkAnim: 0,
     armL: T.arms, armR: T.arms, legL: true, legR: true, headless: false, crawl: false, z0: 0,
     shootCd: 1.5 + rng() * 1.5, perduT: 0,
-  });
-  return true;
+  };
+  state.enemies.push(e);
+  return e;
 }
 
 function updateWaves(state, dt) {
@@ -316,7 +329,7 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
   e.souleve = (cause === 'melee' || cause === 'blade') && incline < 0;   // uppercut : le corps décolle (ragdoll.js)
   if (cause === 'melee') e.coupe = sens || 0;   // la lame file vers la gauche du héros si sens = 1
   state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx), zone: e.reac && (cause === 'bullet' || cause === 'heavy') ? e.reac : null });
-  if (e.hp <= 0) killEnemy(state, e, cause, arme); else { rollLimbs(state, e, cause); tomberRampant(state, e); }
+  if (e.hp <= 0) killEnemy(state, e, cause, arme); else { rollLimbs(state, e, cause); tomberRampant(state, e); if (state.rogue) alerter(state, e); }
   e.coupe = 0; e.coupeBas = 0; e.souleve = false;
 }
 
@@ -353,18 +366,21 @@ function eclaboussure(state, s) {
     hurtEnemy(state, e, ACIDE_DMG * f, (e.x - s.x) * k, (e.y - s.y) * k, 'explosion');
   }
 }
-function killEnemy(state, e, cause, arme = null) {
+// e.execute (executions.js) : ni membres au hasard ni mort lente tirée au sort ; e.mortMode : comment il s'effondre
+export function killEnemy(state, e, cause, arme = null) {
   e.dead = true; e.anim = 'death'; e.deathT = 0;
   state.kills++;
   registerKill(state); addScore(state, ETYPES[e.type].score, e.x, e.y);
   const i = state.enemies.indexOf(e);
   if (i >= 0) state.enemies.splice(i, 1);
-  const eclate = dismemberDead(state, e, cause);
+  const execute = !!e.enExec && e.type !== 'spitter';
+  const eclate = !execute && dismemberDead(state, e, cause);
   if (e.chute) { if (eclate) relever(state, e); else mourirAuSol(state, e, cause); }   // tué à terre : son corps tombé reste
-  else if (!eclate && !agoniser(state, e, cause)) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
-  state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate });
+  else if (execute && e.mortMode) mourirEnMarionnette(state, e, cause, e.mortMode);
+  else if (!eclate && (execute || !agoniser(state, e, cause))) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
+  state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate, execution: !!e.execute });
   if (e.type === 'spitter') eclaboussure(state, e);
-  if (state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);
+  if (!state.rogue && state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);   // roguelite : on fouille, rien ne tombe
 }
 
 // ---------- caisses (ancien:1537-1540, 1827-1846, 1879-1890) ----------
@@ -483,13 +499,14 @@ export function allure(c) {
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map;
+  const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
   const ml = Math.hypot(mx, my);
-  p.moving = ml > .01;
+  p.moving = ml > .01 && vitesse > 0;
   if (p.moving) {
     // selon sa visée : en avant, pleine vitesse ; de côté (pas chassés), CHASSE_LENT moins vite ; à reculons, RECUL_LENT
     const c = (mx * Math.cos(p.angle) + my * Math.sin(p.angle)) / ml;
-    const k = PLAYER_SPEED * allure(c) * Math.min(1, ml) / ml * dt;
+    const k = PLAYER_SPEED * vitesse * allure(c) * Math.min(1, ml) / ml * dt;
     p.x += mx * k; p.y += my * k; p.walk += dt * 13;
   }
   if (p.rvx || p.rvy) {                              // recul des armes lourdes (config.js : recul, unités/s), vite amorti
@@ -497,16 +514,20 @@ function updatePlayer(state, input, dt) {
     const k = Math.exp(-AMORTI_RECUL * dt); p.rvx *= k; p.rvy *= k;
     if (Math.hypot(p.rvx, p.rvy) < 2) p.rvx = p.rvy = 0;
   }
+  if (p.exec) avancerExecution(state, p, dt);        // roguelite : il se place et frappe, sans rien pouvoir faire d'autre
   collideWalls(map, p); collideBarrels(state, p); collideWalls(map, p);
+  if (p.exec) { tickWeapons(state, dt); return; }
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
   if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
   if (input.weaponStep) cycleWeapon(state, input.weaponStep);
-  if (input.reload) recharger(state);
+  if (input.reload && !(state.rogue && input.interagir && state.rogue.proche)) recharger(state);   // roguelite : X fouille s'il y a de quoi
   reglerLaser(state, input.laser);
   tickWeapons(state, dt);
-  if (input.fire) fire(state, !!input.vertical);
-  if (input.grenade) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
+  const range = state.rogue && (state.rogue.abri || state.rogue.passage);   // à l'abri, on ne tire pas
+  if (input.fire && !range && !(p.execT > 0)) fire(state, !!input.vertical);
+  if (input.grenade && !range) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
+  if (state.rogue) actionsRogue(state, input, dt);
 }
 
 // Si la case pleine que touche la balle est une voiture, elle l'abîme (vrai).
@@ -636,6 +657,10 @@ function updateEnemies(state, dt) {
       if (e.hp <= 0) { killEnemy(state, e, 'fire'); continue; }
     }
     if (e.tenu) { e.anim = 'crawl'; continue; }   // plaqué par le chien (chien.js)
+    if (e.enExec) {                                 // roguelite : tenu par le héros qui l'exécute (executions.js)
+      if (e.chute) { e.x = e.chute.pts[2].x; e.y = e.chute.pts[2].y; }
+      e.kvx = e.kvy = 0; e.anim = e.crawl ? 'crawl' : e.chute ? 'auSol' : 'idle'; continue;
+    }
     if (e.auSol > 0) {                              // renversé : glisse, reste au sol, se relève
       e.auSol -= dt;
       if (e.chute) { e.x = e.chute.pts[2].x; e.y = e.chute.pts[2].y; e.kvx = e.kvy = 0; /* il est là où son corps est tombé */ if (e.auSol <= RELEVE_S && !e.crawl) seRelever(state, e); } else moveEnemy(state, e, dt, 0, 0);
@@ -645,7 +670,17 @@ function updateEnemies(state, dt) {
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
     if (e.type === 'brute' && geantLance(state, e, dt, d)) continue;   // il ramasse un corps et le lance (rare)
-    if (estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
+    if ((!state.rogue || e.etat === 'alerte') && estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
+    if (state.rogue) {                              // roguelite : calme ou intrigué, il erre ou va voir (furtif.js)
+      const m = percevoir(state, e, p, dt);
+      if (m) {
+        const px = e.x, py = e.y, v = e.speed;
+        e.speed = v * m.k; moveEnemy(state, e, dt, m.ux, m.uy); e.speed = v;
+        if (m.ux || m.uy) e.ang = Math.atan2(m.uy, m.ux);
+        e.anim = e.crawl ? 'crawl' : Math.hypot(e.x - px, e.y - py) / dt < 5 ? 'idle' : 'walk';
+        continue;
+      }
+    }
     let ux = 0, uy = 0, recule = false, face = null;
     const cracheur = e.type === 'spitter', vu = d < (cracheur ? 340 : 170) && lineClear(state, e.x, e.y, p.x, p.y);
     if (cracheur && vu) {   // garde ses distances et crache, toujours face au joueur
@@ -674,10 +709,10 @@ function updateEnemies(state, dt) {
   // séparation ennemis / ennemis et ennemis / joueur
   const list = state.enemies;
   for (let i = 0; i < list.length; i++) {
-    const a = list[i];
+    const a = list[i]; if (a.enExec) continue;      // le héros est collé à lui
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
-      if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute) {   // un corps à terre (ou porté par un géant) ne pousse personne
+      if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute && !b.enExec) {   // un corps à terre (ou porté par un géant) ne pousse personne
         const d = Math.sqrt(d2), pen = (rr - d) / 2, ux = dx / d, uy = dy / d, wa = b.r / rr, wb = a.r / rr;
         a.x -= ux * pen * wa * 2; a.y -= uy * pen * wa * 2; b.x += ux * pen * wb * 2; b.y += uy * pen * wb * 2;
       }
@@ -745,7 +780,7 @@ export function stepGame(state, input = {}, dt = 0) {
   }
   state.time += dt;
   if (input.vueL > 0 && input.vueH > 0) { state.vueL = input.vueL; state.vueH = input.vueH; }
-  updateWaves(state, dt);
+  if (state.rogue) updateRogue(state, dt); else updateWaves(state, dt);
   // chaque héros debout, avec ses commandes (input.joueurs : une par héros, à deux) ; ses événements portent son numéro (j)
   const entrees = input.joueurs || [input];
   for (let i = 0; i < state.joueurs.length; i++) {
@@ -755,13 +790,13 @@ export function stepGame(state, input = {}, dt = 0) {
     const n0 = state.events.length;
     updatePlayer(state, entrees[i] || {}, dt);
     if (i) for (let k = n0; k < state.events.length; k++) state.events[k].j = i;
-    if (state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
+    if (!state.rogue && state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
   }
   incarner(state, state.joueurs[0]);
   if (state.joueurs.length > 1) { retenir(state); for (const p of state.joueurs) collideWalls(state.map, p); reanimer(state, dt, PLAYER_HP); }
   suivreChamp(state, dt);
   updateCombo(state);
-  updatePickups(state, dt);
+  if (!state.rogue) updatePickups(state, dt);
   updateEnemies(state, dt);
   updateChien(state, dt);
   updateBullets(state, dt);
@@ -773,6 +808,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateRagdolls(state, dt);
   updateLancers(state, dt);                         // corps levés par un géant, impacts des corps lancés
   monterSurLesTas(state, dt);
+  if (state.rogue) entendre(state);                 // tirs, coups, explosions et morts de ce pas : bruit et jauge (rogue.js)
   incarner(state, state.joueurs[0]);
   // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
   if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) {

@@ -1,9 +1,14 @@
 // Carte affichée : données de simulation et décor. Une seule à la fois ; en changer libère tout le décor de la précédente.
-//   createMonde(view) → { charger(id) → Promise (vrai si la carte a changé), liberer(), id, map, ville }
-//   ville : décor de Bressuire à mettre à jour à chaque image (cityMesh.js), null dans l'arène.
-// Les données de la ville (180 Ko, lues une fois, jamais modifiées par une partie) restent en mémoire ; le décor, non.
+//   createMonde(view) → { charger(id, neuve, quartier) → Promise (vrai si la carte a changé), liberer(), id, map, ville }
+//   ville : décor de la ville à mettre à jour à chaque image (cityMesh.js), null dans l'arène.
+//   neuve : recharger même si c'est déjà la carte affichée (suburbs : une nouvelle carte à chaque partie).
+// Les données de Bressuire (180 Ko, lues une fois, jamais modifiées par une partie) restent en mémoire ; le décor, non.
+// Les suburbs (sim/suburbs.js) sont générés à chaque chargement, avec une nouvelle graine (?graine=n : imposée).
+// quartier : rang dans la partie roguelite (avec ?graine=n, la graine n + quartier - 1). L'abri (sim/abri.js) est toujours le même.
 import { buildArena } from './sim/arena.js';
 import { buildCity } from './sim/city.js';
+import { buildSuburbs } from './sim/suburbs.js';
+import { buildAbri } from './sim/abri.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
 import { eclairerArene } from './render/lights.js';
@@ -14,7 +19,13 @@ function mesureur() {
   return (texte, px) => { c.font = `700 ${px}px "Segoe UI",system-ui,sans-serif`; return c.measureText(texte).width; };
 }
 const cartes = {};
-async function lireCarte(id) {
+function graineVoulue() {
+  const g = parseInt(new URLSearchParams(location.search).get('graine'), 10);
+  return Number.isFinite(g) ? g : Math.floor(Math.random() * 2 ** 31);
+}
+async function lireCarte(id, quartier) {
+  if (id === 'suburbs') return buildSuburbs(graineVoulue() + quartier - 1, mesureur(), quartier);
+  if (id === 'abri') return buildAbri();
   if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : buildArena();
   return cartes[id];
 }
@@ -31,14 +42,14 @@ export function createMonde(view) {
     get id() { return id; }, get map() { return map; }, get ville() { return ville; },
     liberer() { if (oter) oter(); id = map = ville = oter = null; },
     // Demandes traitées l'une après l'autre. En cas d'échec, plus aucune carte n'est chargée si l'ancienne était déjà partie.
-    charger(voulu) {
+    charger(voulu, neuve = false, quartier = 1) {
       const travail = async () => {
-        if (id === voulu) return false;
-        const m = await lireCarte(voulu);          // un échec de lecture laisse la carte actuelle en place
+        if (id === voulu && !neuve) return false;
+        const m = await lireCarte(voulu, quartier);          // un échec de lecture laisse la carte actuelle en place
         api.liberer();
         const { scene } = view, avant = new Set(scene.children);
         try {
-          if (voulu === 'city') { const v = createCityMesh(scene, m, view); ville = v; oter = () => v.dispose(); }
+          if (voulu !== 'arena') { const v = createCityMesh(scene, m, view); ville = v; oter = () => v.dispose(); }
           else {
             const g = buildArenaMesh(m), l = eclairerArene(scene, m, view.quality); scene.add(g);
             oter = () => { libererArene(g); l.dispose(); };

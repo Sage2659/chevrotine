@@ -21,6 +21,8 @@ export const WEAPON_LIST = [
   { id:'pied',        name:'Pied de biche',        short:'PIED DE BICHE', unlock:Infinity, type:'melee', rate:.45, dmg:50, reach:56, arc:95,  kb:3,   start:Infinity },
   { id:'hache',       name:'Hache de pompier',     short:'HACHE',       unlock:Infinity, type:'melee', rate:.62, dmg:85, reach:60, arc:110, kb:2,   cut:true, start:Infinity },
   { id:'barre',       name:'Barre de fer',         short:'BARRE',       unlock:Infinity, type:'melee', rate:.55, dmg:60, reach:64, arc:100, kb:3.8, start:Infinity },
+  // mode roguelite : l'arme de secours, silencieuse, qui ne s'use pas ; jamais gagnée dans les autres modes
+  { id:'couteau',     name:'Couteau',              short:'COUTEAU',     unlock:Infinity, type:'melee', rate:.32, dmg:24, reach:44, arc:70,  kb:.6,  cut:true, start:Infinity },
 ];
 export const WEAPONS = Object.fromEntries(WEAPON_LIST.map(w => [w.id, w]));
 

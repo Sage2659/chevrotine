@@ -10,16 +10,18 @@ import { LOOK_OPTS, LOOK_DEFAUT, TENUES } from './render/look.js';
 import { ATTRIBUTION } from './render/hud.js';
 
 export function createPartie({ demarrer, abandonner = () => {}, surEtat = () => {} }) {
-  let etat = 'title', carte = null, pauseDue = false;
+  let etat = 'title', carte = null, suite = null, pauseDue = false;
   const passer = e => { const avant = etat; etat = e; surEtat(e, avant); };
   return {
     get etat() { return etat; },
     get carte() { return carte; },
+    get suite() { return suite; },
     // Renvoie vrai quand la partie est lancée, faux si une autre se prépare déjà. Un échec ramène au titre et rejette.
-    async startGame(id) {
+    // suite : la partie continue sur une autre carte (roguelite) ; { attente } : texte de l'écran de chargement. Rejouer repart de zéro.
+    async startGame(id, enCours = null) {
       if (etat === 'load') return false;
-      carte = id; pauseDue = false; passer('load');
-      try { await demarrer(id); } catch (e) { passer('title'); throw e; }
+      carte = id; suite = enCours; pauseDue = false; passer('load');
+      try { await demarrer(id, suite); } catch (e) { passer('title'); throw e; }
       passer('play');
       if (pauseDue) passer('pause');
       return true;
@@ -77,11 +79,15 @@ const DELAI_FIN = .9, GARDE = .4, DELAI_CHARGE = 15, DELAI_CHARGE_MOBILE = 60;
 const CARTES = [
   { id: 'city', nom: 'BRESSUIRE', type: 'VILLE', detail: 'Centre-ville · départ 28 rue Duguesclin', attente: 'Construction des rues de Bressuire…' },
   { id: 'arena', nom: 'ARÈNE', type: 'BUNKER', detail: 'Bunker fermé, 4 portes', attente: 'Ouverture de l’arène…' },
+  { id: 'suburbs', nom: 'SUBURBS', type: 'ROGUELITE', detail: 'Nouveau quartier à chaque partie · discrétion', attente: 'Génération du quartier…' },
 ];
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['Clic droit'], 'Coup vertical : achève, écrase les cadavres'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
   ['Manette', [[['Stick G', 'Croix'], 'Se déplacer'], [['Stick D'], 'Viser'], [['RT'], 'Tirer, frapper'], [['LT'], 'Coup vertical : achève, écrase les cadavres'], [['RB', 'Y'], 'Changer d’arme'], [['LB'], 'Lancer une grenade'], [['X'], 'Recharger'], [['Clic stick D'], 'Visée laser'], [['Start'], 'Pause']]],
 ];
+// Mode roguelite : ce qui s'ajoute aux commandes ci-dessus.
+const COMMANDES_SUBURBS = ['Suburbs', [[['E', 'X'], 'Fouiller, acheter, partir'], [['C', 'Clic stick G'], 'S’accroupir : presque aucun bruit'], [['Maj', 'Stick à moitié'], 'Marcher : moins de bruit'], [['H', 'Croix ↓'], 'Se soigner'], [['F', 'Croix ↑'], 'Lampe'], [['Tab', 'M', 'Select'], 'Carte']]];
+const COMMANDES_SUBURBS_TACTILES = ['Suburbs', [[['Bouton doré'], 'Fouiller, acheter, partir'], [['SE BAISSER'], 'Presque aucun bruit'], [['Pouce gauche'], 'À moitié : marcher, moins de bruit'], [['SOIN'], 'Se soigner'], [['LAMPE'], 'Lampe torche'], [['CARTE'], 'Ouvrir ; toucher pour fermer']]];
 const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
 const fichier = chemin => new URL('../assets/' + chemin, import.meta.url).href;
 const POLICE_TITRES = fichier('polices/Pixelta.ttf'), POLICE_TEXTE = fichier('polices/Rubik.ttf'), LOGO = fichier('logo/titre.png'), ZOMBIE = fichier('logo/zombie_intact.png');
@@ -89,6 +95,7 @@ const POLICE_TITRES = fichier('polices/Pixelta.ttf'), POLICE_TEXTE = fichier('po
 const APERCUS = {
   city: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#2a2523"/><g fill="#3c3532"><rect x="8" y="8" width="44" height="30"/><rect x="60" y="6" width="34" height="22"/><rect x="104" y="10" width="52" height="26"/><rect x="164" y="6" width="30" height="34"/><rect x="10" y="52" width="36" height="30"/><rect x="58" y="48" width="56" height="34"/><rect x="126" y="54" width="34" height="28"/><rect x="168" y="50" width="28" height="34"/></g><path d="M0 43h200M54 0v90M120 0v90M162 0v90" stroke="#4d4642" stroke-width="7"/><circle cx="118" cy="43" r="4" fill="#e8473b"/><circle cx="118" cy="43" r="9" fill="none" stroke="#e8473b" stroke-width="1.5" opacity=".6"/></svg>',
   arena: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#1f2024"/><rect x="14" y="8" width="172" height="74" fill="none" stroke="#45464d" stroke-width="6"/><g fill="#3a3b42"><rect x="44" y="26" width="22" height="14"/><rect x="128" y="22" width="26" height="12"/><rect x="88" y="50" width="26" height="16"/><rect x="40" y="58" width="16" height="12"/><rect x="146" y="54" width="18" height="16"/></g><g fill="#e8473b"><rect x="94" y="5" width="12" height="6"/><rect x="94" y="79" width="12" height="6"/><rect x="11" y="40" width="6" height="10"/><rect x="183" y="40" width="6" height="10"/></g></svg>',
+  suburbs: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#3f5530"/><path d="M0 45h200M70 0v90M140 45v45" stroke="#8d8a82" stroke-width="13"/><path d="M0 45h200M70 0v90M140 45v45" stroke="#3a3d42" stroke-width="9"/><circle cx="140" cy="80" r="11" fill="#3a3d42"/><g fill="#a1714f"><rect x="14" y="10" width="20" height="16"/><rect x="40" y="8" width="16" height="18"/><rect x="90" y="10" width="22" height="16"/><rect x="120" y="8" width="18" height="18"/><rect x="160" y="12" width="20" height="14"/><rect x="16" y="60" width="20" height="16"/><rect x="92" y="62" width="18" height="16"/><rect x="164" y="58" width="18" height="16"/></g><g fill="#2f4a24"><circle cx="60" cy="70" r="6"/><circle cx="150" cy="22" r="6"/><circle cx="185" cy="80" r="5"/></g><circle cx="70" cy="45" r="4" fill="#e8473b"/><circle cx="70" cy="45" r="9" fill="none" stroke="#e8473b" stroke-width="1.5" opacity=".6"/></svg>',
 };
 // En dessous de ce rapport largeur / hauteur, le personnage passe au-dessus du menu de personnalisation (studio.js : cadreLook).
 export const EMPILE = 4 / 3;
@@ -115,7 +122,7 @@ const STYLE = `
   .m-mot:focus::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; height: .5em; margin-top: -.3em; background: var(--accent); clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 25% 50%); }
   .m-mot.m-jouer { font-size: 3em !important; color: var(--accent) !important; } .m-mot.m-jouer:focus, .m-mot.m-jouer:hover { color: #ff6a5e !important; }
   .m-cartes { position: absolute; right: 3.2em; bottom: 3.2em; display: flex; gap: 1em; }
-  .m-carte { width: 15.5em; padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
+  .m-carte { width: clamp(10.5em, calc((100vw - 41em) / 3), 15.5em);   /* trois cartes à droite du menu, sans le chevaucher */ padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
   .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; }
   .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent), 0 .6em 2em rgba(0,0,0,.6); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
   .m-apercu { position: relative; height: 7.2em; background: #1c1d22; } .m-apercu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -133,11 +140,12 @@ const STYLE = `
   .m-dev-nb { display: flex; align-items: center; justify-content: center; flex: 2 1 0 !important; letter-spacing: .05em; } .m-bouton.choisi { outline: 2px solid currentColor; }
   .m-panneau { position: relative; box-sizing: border-box; background: linear-gradient(180deg, rgba(26,20,20,.92), rgba(14,12,13,.94)); border-radius: .9em; padding: 2em 2.4em; box-shadow: 0 0 0 1px var(--trait), 0 1.4em 4em rgba(0,0,0,.7); }
   .m-panneau::before { content: ''; position: absolute; left: 2.4em; right: 2.4em; top: 0; height: .22em; background: var(--accent); border-radius: 0 0 .2em .2em; }
-  .m-centre { align-items: center; justify-content: center; background: rgba(6,5,6,.74); }
+  .m-centre { align-items: safe center; justify-content: safe center; background: rgba(6,5,6,.74); }
   .m-centre h2, .m-look h2, .m-seul h2 { margin: 0 0 .1em; font: 3em/1 Pixelta, monospace; letter-spacing: .05em; color: var(--accent); }
   .m-centre .m-sous { margin: .3em 0 0; }
   .m-colonne { display: flex; flex-direction: column; gap: .55em; margin-top: 1.3em; min-width: 22em; }
-  .m-commandes h3 { margin: 1em 0 .5em; font-size: .82em; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--doux); } .m-commandes h3:first-child { margin-top: 0; }
+  .m-commandes h3 { margin: 1em 0 .5em; font-size: .82em; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--doux); } .m-blocs > div { break-inside: avoid; padding-bottom: .9em; } .m-commandes h3 { margin-top: 0; }
+  @media (min-width: 620px) { .m-seul .m-blocs { columns: 2; column-gap: 2.6em; } .doigt .m-seul .m-blocs dl { grid-template-columns: 8em auto; } .doigt .m-seul .m-colonne { margin-top: 0; } }
   .m-commandes dl { display: grid; grid-template-columns: 11.2em auto; gap: .42em 1.1em; margin: 0; align-items: baseline; }
   .m-commandes dt { white-space: nowrap; } .m-commandes dd { margin: 0; color: var(--doux); }
   .menu kbd { display: inline-block; min-width: 1.4em; margin-right: .3em; padding: .05em .4em; text-align: center; border: 1px solid rgba(244,236,228,.3); border-bottom-width: 2px; border-radius: .3em; font: 700 .86em Rubik, sans-serif; color: var(--texte); } .menu kbd.nu { border: 0; padding: 0; min-width: 0; }
@@ -193,9 +201,9 @@ export function createMenu(racine, opts) {
   }
   const bouton = (action, texte, classe = '') => el('button.m-bouton' + classe, { action }, texte);
   const commandes = () => {
-    const d = el('div.m-panneau.m-commandes');
-    for (const [titre, lignes] of opts.tactile ? [COMMANDES_TACTILES] : COMMANDES) {
-      const l = el('dl'); d.append(el('h3', {}, titre), l);
+    const d = el('div.m-panneau.m-commandes'), blocs = el('div.m-blocs'); d.append(blocs);
+    for (const [titre, lignes] of opts.tactile ? [COMMANDES_TACTILES, COMMANDES_SUBURBS_TACTILES] : [...COMMANDES, COMMANDES_SUBURBS]) {
+      const l = el('dl'); blocs.append(el('div', {}, el('h3', {}, titre), l));
       for (const [touches, effet] of lignes) l.append(el('dt', {}, ...touches.map(t => el(t === '…' ? 'kbd.nu' : 'kbd', {}, t))), el('dd', {}, effet));
     }
     return d;
@@ -236,7 +244,8 @@ export function createMenu(racine, opts) {
   const pause = [bouton('reprendre', 'REPRENDRE', '.fort'), bouton('commandes', 'COMMANDES'), sons[1], pointsB[1], rechargeB[1], bouton('quitter', 'QUITTER LA PARTIE')];
   const ecranPause = el('section.m-centre', { ecran: 'pause' }, el('div.m-panneau', {}, el('h2', {}, 'PAUSE'), el('p.m-sous', {}, 'La partie est figée. Quitter la partie perd le score en cours.'), el('div.m-colonne', {}, ...pause)));
   const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), fin = [bouton('jouer', 'REJOUER', '.fort'), bouton('quitter', 'MENU')];
-  const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, el('h2', {}, 'VOUS ÊTES TOMBÉ'), finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
+  const finTitre = el('h2', {}, 'VOUS ÊTES TOMBÉ');
+  const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, finTitre, finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
   const attente = el('p'), reessayer = bouton('reessayer', 'RÉESSAYER', '.fort'), tard = el('div.m-tard', {}, el('p', {}, 'Le chargement est plus long que prévu.'), reessayer);
   const ecranCharge = el('section.m-charge', { ecran: 'load' }, attente, el('div.m-barre', {}, el('i')), tard); ecranCharge.setAttribute('role', 'status');
   // Développeur : manche sur mesure (zombies par manche, ◀ ▶ de 10 en 10, ou 50 / 100 / 150) et toutes les armes.
@@ -276,7 +285,7 @@ export function createMenu(racine, opts) {
     carte = id;
     for (const c of cartes) { c.n.setAttribute('aria-checked', String(c.id === id)); c.n.tabIndex = c.id === id ? 0 : -1; }
   }
-  const autreCarte = () => choisirCarte(carte === 'city' ? 'arena' : 'city');
+  const autreCarte = (sens = 1) => { const i = CARTES.findIndex(c => c.id === carte); choisirCarte(CARTES[(i + sens + CARTES.length) % CARTES.length].id); };
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
   const majRecharge = () => { const t = recharge.lire() ? 'RECHARGE AUTO : OUI' : 'RECHARGE AUTO : NON'; for (const b of rechargeB) ecrire(b, t); };
   const majPoints = () => { const t = points.lire() ? 'POINTS : AFFICHÉS' : 'POINTS : MASQUÉS'; for (const b of pointsB) ecrire(b, t); };
@@ -299,8 +308,12 @@ export function createMenu(racine, opts) {
   function majFin() {
     const b = bilan();
     finLieu.textContent = `${b.nomCarte || ''}${b.rue ? ` · ${b.rue}` : ''}`;
-    finStats.replaceChildren(...[['Score', nombre(b.score)], [b.vague > 1 ? 'Vagues' : 'Vague', b.vague], ['Éliminés', nombre(b.tues)], ['Meilleur combo', b.combo]].map(([t, v]) => el('span', {}, el('b', {}, String(v)), t)));
+    finTitre.textContent = b.rogue ? (b.rogue.victoire ? 'SORTI D’AFFAIRE' : 'VOUS ÊTES TOMBÉ') : 'VOUS ÊTES TOMBÉ';
+    const stats = b.rogue ? [['Dollars', nombre(b.rogue.dollars)], ['Éliminés', nombre(b.tues)], ['Exécutions', b.rogue.executions], ['Durée', b.rogue.duree]]
+      : [['Score', nombre(b.score)], [b.vague > 1 ? 'Vagues' : 'Vague', b.vague], ['Éliminés', nombre(b.tues)], ['Meilleur combo', b.combo]];
+    finStats.replaceChildren(...stats.map(([t, v]) => el('span', {}, el('b', {}, String(v)), t)));
     finRecord.className = b.nouveau ? 'm-nouveau' : 'm-sous'; finRecord.textContent = b.nouveau ? 'NOUVEAU RECORD !' : `Record ${nombre(records.lire(b.carte))}`;
+    if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars sont perdus.`; }
   }
 
   // --- écrans ---
@@ -313,7 +326,7 @@ export function createMenu(racine, opts) {
     if (nom === 'look') { essai = look; majLook(); }
     if (nom === 'over') { majFin(); garde = GARDE; }
     if (nom === 'commandes') mentionCom.hidden = etat === 'pause';   // en pause, celle du HUD reste visible
-    if (nom === 'load') { charge = 0; tard.hidden = true; attente.textContent = (CARTES.find(c => c.id === partie.carte) || CARTES[0]).attente; }
+    if (nom === 'load') { charge = 0; tard.hidden = true; attente.textContent = partie.suite ? partie.suite.attente : (CARTES.find(c => c.id === partie.carte) || CARTES[0]).attente; }
     const f = nom && nom !== 'load' && (foyer || ecrans[nom].defaut);
     if (f) f.focus({ preventScroll: true }); else if (racine.contains(document.activeElement)) document.activeElement.blur();
   }
@@ -361,7 +374,7 @@ export function createMenu(racine, opts) {
       const l = rangs[(r + pas + rangs.length) % rangs.length];
       (l.find(x => x.dataset.carte === carte) || l[Math.min(c, l.length - 1)]).focus({ preventScroll: true });
     } else if (n.dataset.cle) changerOption(n.dataset.cle, pas);
-    else if (ecran === 'title' && r < 2) { autreCarte(); if (r === 0) cartes.find(x => x.id === carte).n.focus({ preventScroll: true }); }
+    else if (ecran === 'title' && r < 2) { autreCarte(pas); if (r === 0) cartes.find(x => x.id === carte).n.focus({ preventScroll: true }); }
     else rangs[r][(c + pas + rangs[r].length) % rangs[r].length].focus({ preventScroll: true });
   }
   function retour() {
@@ -430,7 +443,7 @@ export function createMenu(racine, opts) {
         if (a === 'ok') valide();
         else if (a === 'retour') retour();
         else if (a === 'start') { if (ecran === 'pause') partie.setPause(false); else if (garde <= 0 && (ecran === 'title' || ecran === 'over')) lancer(ecran === 'over' ? partie.carte : carte); }
-        else if (a === 'lb' || a === 'rb') { if (ecran === 'title') autreCarte(); }
+        else if (a === 'lb' || a === 'rb') { if (ecran === 'title') autreCarte(a === 'lb' ? -1 : 1); }
         else bouger(a);
       }
     },

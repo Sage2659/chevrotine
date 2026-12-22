@@ -11,6 +11,8 @@ import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { toucheArme, THEME } from './hud.js';
 import { VERTICAL } from '../sim/weapons.js';
 import { REANIME_S } from '../sim/coop.js';
+import { invite } from '../sim/abri.js';
+import { reglee } from '../sim/ameliorations.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -18,7 +20,7 @@ const BORD = 34, HAUT_REPERE = 30;
 const VIE_TEXTE = 1.1, MONTEE = 32, MAX_TEXTES = 40, REUNION = 130;
 const ORANGE = THEME.accent, VERT = '#7fe07f', JAUNE = '#ffd24a', BLEU = '#8fd0ff', ROUGE = '#ff5a4a';
 export const COULEUR_J1 = '#ffb347', COULEUR_J2 = '#5fd0ff';   // coopération : viseur et repère de chaque héros
-const estVille = map => map.id === 'city';
+const estVille = map => map.id === 'city' || map.mode === 'roguelite';
 const parMetre = map => (estVille(map) ? 24 : TILE);  // unités de jeu par mètre affiché
 
 // Repères des derniers ennemis de la vague (5 au plus, quand plus aucun ne doit arriver).
@@ -40,6 +42,7 @@ export function lastZombieMarkers(state, view, w, h) {
 }
 
 // opts.manette() : la manette est le dernier appareil utilisé (touches nommées dans les bannières). opts.tactile : téléphone, panneaux plus petits.
+// opts.auDoigt() : on joue au doigt (tactile.js) : invites sans nom de touche, le bouton d'action est à l'écran.
 export function createOverlay(canvas, opts = {}) {
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, dpr = 1, temps = 0;
@@ -116,7 +119,7 @@ export function createOverlay(canvas, opts = {}) {
     ctx.moveTo(x, y - g - 7); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + g + 7);
     ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = couleur; ctx.stroke();
     ctx.fillStyle = '#ff9f2e'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-    if (w.mag) chargeur(x, y, w, a);
+    if (w.mag) chargeur(x, y, reglee(w, a), a);
   }
   // Chargeur : un anneau autour du viseur, une section par coup (double canon : deux moitiés). Pleine : orange ; tirée : grise.
   // En recharge, les sections se remplissent dans l'ordre (cartouche par cartouche : à mesure qu'elles entrent).
@@ -132,12 +135,65 @@ export function createOverlay(canvas, opts = {}) {
     }
   }
 
+  // ---------- mode roguelite (sim/rogue.js) ----------
+  // Vrai si l'événement est traité ici (les autres suivent leur chemin habituel).
+  function evenementRogue(e, state) {
+    const p = state.player;
+    switch (e.type) {
+      case 'start':
+        if (state.rogue.abri) banniere(state.map.nom, 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4);
+        else banniere(state.rogue.quartier > 1 ? `QUARTIER ${state.rogue.quartier}` : state.map.nom || 'SUBURBS', 'Trouvez les clés du pick-up · le bruit les attire', ORANGE, 4);
+        return true;
+      case 'horde': banniere('LA HORDE', 'Tenez bon, ou fuyez vers la sortie', ROUGE, 3); return true;
+      case 'hordeFin': banniere('LA HORDE EST PASSÉE', '', VERT, 2.2); return true;
+      case 'nuit': banniere('LA NUIT TOMBE', 'Ils arrivent de partout', BLEU, 3.5); return true;
+      case 'objectif': banniere('LES CLÉS DU PICK-UP', 'Rejoignez le pick-up au barrage', VERT, 3.5); return true;
+      case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
+      case 'alarme': texteFlottant(e.x, e.y, 'ALARME !', ROUGE, 18, 0); return true;
+      case 'alerte': texteFlottant(e.x, e.y, '!', ROUGE, 24, 1.6); return true;
+      case 'intrigue': texteFlottant(e.x, e.y, '?', JAUNE, 22, 1.6); return true;
+      case 'casse': texteFlottant(e.x, e.y, 'Arme cassée · réparable à l’abri', ROUGE, 15, 1); return true;
+      case 'fouilleFin': if (e.annulee) texteFlottant(p.x, p.y, 'Fouille interrompue', '#ccc', 13, 1); return true;
+      default: return false;
+    }
+  }
+  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…' };
+  const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
+  // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
+  function rogue(state, view) {
+    const r = state.rogue, p = state.player, touche = opts.auDoigt && opts.auDoigt() ? '' : opts.manette && opts.manette() ? 'X · ' : 'E · ';
+    const [sx, sy] = view.groundToScreen(p.x, p.y, 0);
+    const anneau = (f, couleur) => {
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(sx, sy, 26, 13, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = couleur; ctx.beginPath(); ctx.ellipse(sx, sy, 26, 13, 0, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, f)); ctx.stroke();
+    };
+    const etiquette = (texte, x, y, couleur = '#fff') => {
+      ctx.font = `700 14px ${POLICE}`; const demi = ctx.measureText(texte).width / 2 + 8; x = Math.max(demi, Math.min(W - demi, x));   // jamais hors de l'écran
+      ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillText(texte, x + 1.5, y + 1.5); ctx.fillStyle = couleur; ctx.fillText(texte, x, y);
+    };
+    if (r.fouille) { anneau(r.fouille.t / r.fouille.c.duree, JAUNE); etiquette(ACTIONS[r.fouille.c.sorte] || `Fouille de ${r.fouille.c.nom}…`, sx, sy + 30); }
+    else if (p.soin) { anneau(p.soin.t / p.soin.duree, VERT); etiquette(`${NOM_SOIN[p.soin.k]}…`, sx, sy + 30); }
+    else if (r.proche) {
+      const c = r.proche, [x, y] = view.groundToScreen(c.x, c.y, c.sorte === 'voiture' || c.sorte === 'pickup' ? 60 : 40);
+      if (r.abri) { const i = invite(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, !i.ok ? '#ccc' : c.sorte === 'pickup' ? VERT : JAUNE); }
+      else {
+      const verbe = c.sorte === 'pickup' ? (r.cles ? 'Forcer le barrage avec' : 'Les clés manquent :') : 'Fouiller';
+      etiquette(`${touche}${verbe} ${c.nom}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : JAUNE);
+      }
+    }
+    if (p.accroupi) etiquette('ACCROUPI', sx, sy + (r.fouille || p.soin ? 50 : 30), '#9fb3c8');
+  }
+
   function dessinerBanniere(b) {
     const p = 1 - b.t / b.duree, a = Math.max(0, Math.min(1, p * 6, b.t * 2.5)), y = H * .28 - (1 - Math.min(1, p * 6)) * 20;
     ctx.globalAlpha = a;
     const k = Math.min(1, W / 640);
     ctx.font = `${52 * k}px ${TITRE}`; ctx.fillStyle = '#000'; ctx.fillText(b.texte, W / 2 + 3, y + 3); ctx.fillStyle = b.couleur; ctx.fillText(b.texte, W / 2, y);
-    if (b.sous) { ctx.font = `700 ${Math.max(13, 20 * k)}px ${POLICE}`; ctx.fillStyle = '#000'; ctx.fillText(b.sous, W / 2 + 2, y + 40 * k + 2); ctx.fillStyle = '#fff'; ctx.fillText(b.sous, W / 2, y + 40 * k); }
+    if (!b.sous) { ctx.globalAlpha = 1; return; }
+    // Sous-titre : rétréci s'il dépasse un peu, sur deux lignes (coupé au « · ») s'il dépasse trop.
+    const place = W - 32, police = t => { ctx.font = `700 ${t}px ${POLICE}`; }, t0 = Math.max(13, 20 * k); let t = t0, lignes = [b.sous]; police(t);
+    if (ctx.measureText(b.sous).width > place) { lignes = b.sous.split(' · '); const l = Math.max(...lignes.map(s => ctx.measureText(s).width)); if (l > place) police(t = t0 * place / l); }
+    lignes.forEach((s, i) => { const yy = y + Math.max(40 * k, 26 * k + t * .8) + i * t * 1.3; ctx.fillStyle = '#000'; ctx.fillText(s, W / 2 + 2, yy + 2); ctx.fillStyle = '#fff'; ctx.fillText(s, W / 2, yy); });
     ctx.globalAlpha = 1;
   }
 
@@ -149,6 +205,7 @@ export function createOverlay(canvas, opts = {}) {
       let melee = false; for (let i = 0; i < events.length; i++) if (events[i].type === 'swing') melee = true;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
+        if (state.rogue && evenementRogue(e, state)) continue;
         if (e.type === 'score' && (!opts.points || opts.points())) textePoints(e, melee);   // points au-dessus des zombies : réglage du menu
         else if (e.type === 'pickup') e.textes.forEach((t, k) => texteFlottant(e.x, e.y, t, /santé/.test(t) ? VERT : /[a-z]/i.test(t) ? BLEU : JAUNE, 16, k));
         else if (e.type === 'wave' && e.nuee) banniere(`VAGUE ${e.n} · NUÉE`, `${state.toSpawn} ennemis, deux fois plus de zombies`, ROUGE);
@@ -171,6 +228,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
+      if (state.rogue && !state.over) rogue(state, view);
       const J = state.joueurs || [state.player], coop = J.length > 1;
       for (const p of J) {
         const cdv = p.cdVertical, w = WEAPONS[p.weapon];

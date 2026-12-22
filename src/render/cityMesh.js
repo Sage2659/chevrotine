@@ -138,6 +138,7 @@ export function createCityMesh(scene, map, view) {
   }
 
   const api = {
+    lumieres,                                        // ambiance du jour et de la nuit (mode roguelite : lights.js, regler)
     update(x, y, z0 = 0, ennemis = AUCUN, dt = 1 / 60, voitures = map.cars) {
       const [w, h] = view.visibleSize(), pt = Math.ceil(Math.hypot(w / 2, h) / 100) * 100;   // ombres jusqu'aux coins de l'écran
       if (pt !== portee) lumieres.setPortee(portee = pt);

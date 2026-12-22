@@ -17,6 +17,8 @@ import { isWall } from './arena.js';
 import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
 import { frapperCadavre } from './ragdoll.js';
+import { commencerExecution, executable } from './executions.js';
+import { reglee } from './ameliorations.js';
 
 export { WEAPON_LIST, WEAPONS };
 
@@ -72,7 +74,7 @@ function commencerRecharge(state, w, st) {
 }
 // Recharge l'arme en main ; sans effet si elle n'a pas de chargeur, s'il est plein ou si la recharge est en cours.
 export function recharger(state) {
-  const w = WEAPONS[state.player.weapon], st = state.arsenal[w.id];
+  const st = state.arsenal[state.player.weapon], w = reglee(WEAPONS[state.player.weapon], st);
   if (entame(w, st) && st.reloadT <= 0) commencerRecharge(state, w, st);
 }
 function etape(state, w, nom, n) {
@@ -88,10 +90,10 @@ export function tickWeapons(state, dt) {
   if (p.cdVertical > 0) p.cdVertical = Math.max(0, p.cdVertical - dt);
   if (p.elan > 0 && (p.elan -= dt) <= 0) {         // il retombe : le coup s'abat
     p.elan = 0; const w = WEAPONS[p.weapon];
-    if (w && w.type === 'melee' && !state.over) fireMelee(state, w, state.arsenal[p.weapon], true);
+    if (w && w.type === 'melee' && !state.over) fireMelee(state, reglee(w, state.arsenal[p.weapon]), state.arsenal[p.weapon], true);
   }
-  for (const w of WEAPON_LIST) {
-    const st = state.arsenal[w.id];
+  for (const base of WEAPON_LIST) {
+    const st = state.arsenal[base.id], w = reglee(base, st);
     if (st.cd > 0) st.cd -= dt;
     if (!w.mag || !st.unlocked) continue;
     if (st.reloadT > 0 && w.parCartouche) {          // une cartouche à la fois ; tant qu'il en manque, la suivante
@@ -190,15 +192,35 @@ export const VERTICAL = { arc: 50, portee: 10, cd: 1.3, attente: 3 }, ELAN_S = .
 // Trop basse pour le coup : il ne part pas (événement 'essouffle').
 export const ENDURANCE = { max: 100, coup: 12, vertical: 28, regen: 32, attente: .6 };
 export const ARRET_COUP = .06, ARRET_VERTICAL = .16;
+// Le coup, donné du héros vers p.angle (demi-ouverture en rad), atteint-il o ?
+function aPortee(state, o, reach, demi) {
+  const p = state.player, dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+  if (d >= reach + o.r) return false;
+  if (d > o.r && ecartAngle(Math.atan2(dy, dx), p.angle) > demi + Math.asin(o.r / d)) return false;
+  return cheminLibre(state.map, p.x, p.y, o.x, o.y);
+}
+// Roguelite : l'arme trouvée s'use d'un cran (coup qui porte, exécution) et finit par casser ; le couteau reste.
+export function user(state, arme) {
+  const p = state.player, st = state.arsenal[arme];
+  if (st.usure === undefined || (st.usure -= 1) > 0) return;
+  st.unlocked = false; st.ammo = 0; st.usure = undefined; st.cassee = st.horsJeu = true;   // gardée : l'armurier de l'abri peut la refaire (abri.js)
+  state.events.push({ type: 'casse', x: p.x, y: p.y, weapon: arme });
+  p.weapon = armeDeSecours(state); state.events.push({ type: 'changeArme', weapon: p.weapon });
+}
+// Roguelite : le zombie le plus proche à portée peut-il être exécuté (executions.js) ? Sinon null : le coup part normalement.
+function victime(state, w) {
+  let v = null, dmin = Infinity;
+  for (const e of state.enemies) {
+    if (e.dead || !aPortee(state, e, w.reach, w.arc * Math.PI / 360)) continue;
+    const d = Math.hypot(e.x - state.player.x, e.y - state.player.y);
+    if (d < dmin) { v = e; dmin = d; }
+  }
+  return v && executable(state, v, state.player) ? v : null;
+}
 function fireMelee(state, w, st, vertical = false) {
   if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
   const p = state.player, { map } = state, demi = (vertical ? VERTICAL.arc : w.arc) * Math.PI / 360, cause = w.cut ? 'blade' : 'melee', reach = w.reach + (vertical ? VERTICAL.portee : 0);
-  const atteint = o => {
-    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    if (d >= reach + o.r) return false;
-    if (d > o.r && ecartAngle(Math.atan2(dy, dx), p.angle) > demi + Math.asin(o.r / d)) return false;
-    return cheminLibre(map, p.x, p.y, o.x, o.y);
-  };
+  const atteint = o => aPortee(state, o, reach, demi);
   let hits = 0; touches.length = 0;
   for (const e of state.enemies.slice()) {          // copie : les morts quittent la liste
     if (e.dead || !atteint(e)) continue;
@@ -228,10 +250,13 @@ function fireMelee(state, w, st, vertical = false) {
   }
   state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
   if (hits) state.arret = Math.max(state.arret || 0, vertical ? ARRET_VERTICAL : ARRET_COUP);
+  if (hits && state.rogue) user(state, w.id);
 }
+// Arme prise quand celle en main est vide ou cassée : le couteau en roguelite, le pistolet ailleurs.
+const armeDeSecours = state => (state.rogue ? 'couteau' : 'pistol');
 
 export function fire(state, vertical = false) {
-  const p = state.player, w = WEAPONS[p.weapon], st = state.arsenal[p.weapon];
+  const p = state.player, st = state.arsenal[p.weapon], w = reglee(WEAPONS[p.weapon], st);
   if (st.cd > 0) return;
   if (vertical && w.type === 'melee' && p.cdVertical > 0) return;   // coup vertical pas encore prêt
   if (p.elan > 0) return;                           // en l'air : il ne fait que retomber et frapper
@@ -243,12 +268,14 @@ export function fire(state, vertical = false) {
   }
   if (st.ammo <= 0) {
     state.events.push({ type: 'empty' });
-    st.cd = .3; p.weapon = 'pistol';
+    st.cd = .3; p.weapon = armeDeSecours(state);
     return;
   }
   if (w.parCartouche && st.reloadT > 0 && st.mag > 0) { st.reloadT = 0; etape(state, w, 'ferme'); }   // il tire : la recharge s'arrête là
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
+  const v = state.rogue && w.type === 'melee' ? victime(state, w) : null;
+  if (v) { commencerExecution(state, v, w.id); return; }
   if (w.type === 'melee' && vertical) {             // élan d'abord, coup à l'atterrissage (tickWeapons)
     st.cd = w.rate * VERTICAL.cd + ELAN_S; p.cdVertical = VERTICAL.attente; p.elan = ELAN_S;
     state.events.push({ type: 'elan', x: p.x, y: p.y, ang: p.angle, weapon: w.id }); return;
@@ -257,6 +284,6 @@ export function fire(state, vertical = false) {
   fireBullets(state, w, st);
   if (w.mag) st.mag--;
   st.ammo--;                                        // Infinity le reste
-  if (st.ammo <= 0) p.weapon = 'pistol';
+  if (st.ammo <= 0) p.weapon = armeDeSecours(state);
   else if (w.mag && st.mag <= 0) commencerRecharge(state, w, st);
 }
