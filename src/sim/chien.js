@@ -10,6 +10,9 @@ export const CHIEN_R = 9, VITESSE_CHIEN = 245, VITESSE_CHASSE = 275;     // le j
 export const PORTEE_CHASSE = 300, TROP_LOIN = 520;                      // unités
 export const MANGER_S = 5, CADENCE_MORSURE = .45;                        // s
 // Balade : de temps en temps (tous les BALADE_ATTENTE s, au hasard), il s'écarte un peu du joueur et y reste un moment.
+// Au pied : il reste où il est entre LAISSE[0] et LAISSE[1] du joueur, hors de sa ligne de tir (±LIGNE_TIR rad, jusqu'à
+// LIGNE_TIR_PORTEE) ; sinon il rejoint un point à PLACE du joueur. ACCEL_CHIEN : /s, il prend sa vitesse en ~0,3 s.
+export const LAISSE = [26, 95], LIGNE_TIR = .55, LIGNE_TIR_PORTEE = 240, PLACE = 52, ACCEL_CHIEN = 4;
 export const BALADE_ATTENTE = [4, 9], BALADE_S = [1.6, 3.2], BALADE_DIST = [60, 140], VITESSE_BALADE = 95;
 const hasard = (n, k) => ((Math.imul(n + 11, 2654435761) ^ Math.imul(k + 3, 40503)) >>> 0) % 1000 / 1000;   // sans state.rng
 const entre = ([a, b], u) => a + (b - a) * u;
@@ -38,7 +41,7 @@ function choisirCible(state, c) {
   const p = state.player;
   let mieux = null, dm = Infinity;
   for (const e of state.enemies) {
-    if (!e.crawl || e.dead || e.tenu || Math.hypot(e.x - p.x, e.y - p.y) > PORTEE_CHASSE) continue;
+    if (!e.crawl || e.dead || e.tenu || e.type === 'brute' || Math.hypot(e.x - p.x, e.y - p.y) > PORTEE_CHASSE) continue;   // un géant à terre est trop gros pour lui
     const d = Math.hypot(e.x - c.x, e.y - c.y);
     if (d < dm && lineClear(state, c.x, c.y, e.x, e.y)) { dm = d; mieux = e; }
   }
@@ -95,12 +98,20 @@ export function updateChien(state, dt) {
     }
   } else if (balader(state, c, dt)) parcouru = c.dernierPas;
   else {
-    // au pied : un peu derrière le joueur, du côté opposé à la visée
-    const tx = p.x - Math.cos(p.angle) * 34 + Math.sin(p.angle) * 18, ty = p.y - Math.sin(p.angle) * 34 - Math.cos(p.angle) * 18;
-    const d = Math.hypot(tx - c.x, ty - c.y);
-    // hystérésis : il repart au-delà de 16, s'arrête en deçà de 6 ; sans elle, à petite vitesse, il part et s'arrête à chaque image
-    if (d > (c.anim === 'run' ? 6 : 16)) { parcouru = avancer(state, c, tx, ty, VITESSE_CHIEN * Math.min(1, .35 + d / 40), dt); c.anim = 'run'; }
-    else { c.anim = 'idle'; c.ang = p.angle; }
+    // en laisse lâche : il reste où il est tant qu'il est assez près du joueur et hors de sa ligne de tir. Sinon il rejoint
+    // le point le plus proche de lui sur un cercle autour du joueur, en contournant la ligne de tir, et accélère peu à peu.
+    const dx = c.x - p.x, dy = c.y - p.y, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const da = Math.atan2(Math.sin(a - p.angle), Math.cos(a - p.angle)), dansTir = Math.abs(da) < LIGNE_TIR && d < LIGNE_TIR_PORTEE;
+    if (!c.rejoint && d >= LAISSE[0] && d <= LAISSE[1] && !dansTir) { c.anim = 'idle'; c.v = 0; }
+    else {
+      const b = Math.abs(da) < LIGNE_TIR + .4 && d < LIGNE_TIR_PORTEE ? p.angle + (da < 0 ? -1 : 1) * (LIGNE_TIR + .5) : a;   // il passe à côté, pas devant
+      const tx = p.x + Math.cos(b) * PLACE, ty = p.y + Math.sin(b) * PLACE, dt_ = Math.hypot(tx - c.x, ty - c.y);
+      c.rejoint = dt_ > 8;
+      if (c.rejoint) {
+        c.v = (c.v || 0) + (VITESSE_CHIEN * Math.min(1, .3 + dt_ / 70) - (c.v || 0)) * Math.min(1, dt * ACCEL_CHIEN);
+        parcouru = avancer(state, c, tx, ty, c.v, dt); c.anim = 'run';
+      } else { c.anim = 'idle'; c.v = 0; }
+    }
   }
   c.pas += parcouru;
 }

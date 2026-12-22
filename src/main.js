@@ -208,7 +208,8 @@ try {
     const ms = performance.now() - t0;
     perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
     hud.update(state, perf.fps, perf.ms);
-    const vise = partie.etat === 'play' || partie.etat === 'load';   // en pause : le curseur du système, pas de viseur
+    // en pause : le curseur du système, pas de viseur ; manette, arme baissée (stick de visée lâché) : pas de viseur non plus
+    const vise = (partie.etat === 'play' || partie.etat === 'load') && !state.player.repos;
     garde('Calque', () => overlay.draw(state, view, dt, vise && !viseeBornee ? input.pointer() : null, vise ? visee : null));
     const c = partie.etat === 'play' && !state.over ? 'none' : '';   // le viseur du calque remplace le curseur
     if (c !== curseur) canvas.style.cursor = curseur = c;

@@ -25,7 +25,10 @@ const VITESSE_POSTURE = 10;                        // 1/s
 // Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24, RANGE_S = .2;   // RANGE_S : ranger l'arme, puis sortir l'autre
 const lisse01 = u => u * u * (3 - 2 * u);
-const REPOS_VITESSE = 12;                          // /s : passage repos ↔ visée
+const REPOS_VITESSE = 12;
+// Pas chassé : un cycle (un pas de côté et l'autre pied qui rejoint) tous les CHASSE_CYCLE unités ; écart des jambes (rad),
+// genou levé (rad), descente du corps jambes écartées (unités de jeu).
+export const CHASSE_CYCLE = 52, CHASSE_ECART = .42, CHASSE_GENOU = .32, CHASSE_BAISSE = 2.2;                          // /s : passage repos ↔ visée
 const DEPASSE = 28 * Math.PI / 180;                // le mouvement déborde largement l'arc touché, des deux côtés : un geste ample
 
 // Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
@@ -82,6 +85,31 @@ export function createCharacter(loadedPack, role, outfit) {
   const osReac = new Map();
   const osDe = nom => { if (!osReac.has(nom)) osReac.set(nom, body.getObjectByName(nom) || null); return osReac.get(nom); };
   let rampe = -1;                                  // phase du crawl (0 à 1), −1 : debout
+  const chasse = { s: 1, w: 0, p: 0 };             // pas chassé : côté (+1 : vers sa gauche), poids 0 à 1, phase 0 à 1
+  // Pas chassé, par-dessus un clip immobile : les jambes s'écartent (celle du côté du pas part, genou levé) puis se rassemblent
+  // (l'autre la rejoint, genou levé à son tour) ; le corps descend un peu jambes écartées.
+  function tournerOs(nom, axe, angle) {
+    const os = osDe(nom);
+    if (!os || !os.parent || !angle) return;
+    os.getWorldQuaternion(_q);
+    _qd.setFromAxisAngle(_ax.copy(axe).applyQuaternion(_qPerso), angle);
+    os.parent.getWorldQuaternion(_qp);
+    os.quaternion.copy(_qp.invert().multiply(_q.premultiply(_qd)));
+    os.updateMatrixWorld(true);
+  }
+  function appliquerChasse() {
+    const { s, w, p } = chasse, u = p * Math.PI * 2, sin = Math.sin(u);
+    const ecart = CHASSE_ECART * (.5 - .5 * Math.cos(u)) * w;      // 0 : rassemblées, 1 à mi-cycle : écartées
+    const leveA = Math.max(0, sin) * w, leveB = Math.max(0, -sin) * w;  // A : la jambe du côté du pas, qui part ; B : l'autre, qui suit
+    const A = s > 0 ? 'l' : 'r', B = s > 0 ? 'r' : 'l';
+    object3D.updateMatrixWorld(true);
+    object3D.getWorldQuaternion(_qPerso);
+    // autour de l'avant (Z) : + amène le pied vers sa gauche ; autour de X : − lève le genou devant, + replie le mollet
+    tournerOs('thigh_' + A, AZ, s * ecart * .55); tournerOs('thigh_' + B, AZ, -s * ecart * .45);
+    tournerOs('thigh_' + A, AX, -CHASSE_GENOU * leveA); tournerOs('calf_' + A, AX, 2 * CHASSE_GENOU * leveA);
+    tournerOs('thigh_' + B, AX, -CHASSE_GENOU * leveB); tournerOs('calf_' + B, AX, 2 * CHASSE_GENOU * leveB);
+    tournerOs('foot_' + A, AZ, -s * ecart * .5); tournerOs('foot_' + B, AZ, s * ecart * .4);   // pieds à plat
+  }
   function appliquerRampe() {
     object3D.updateMatrixWorld(true);
     _f.set(0, 0, 1).applyQuaternion(object3D.quaternion); _f.y = 0; _f.normalize();
@@ -331,12 +359,17 @@ export function createCharacter(loadedPack, role, outfit) {
       body.rotation.x = post.bascule + elan.bascule;
       if (reac) appliquerReaction();
       const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
-      body.position.set(base.x, base.y + (post.haut - baisse) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      const plie = chasse.w > 0 ? CHASSE_BAISSE * chasse.w * (.5 - .5 * Math.cos(chasse.p * Math.PI * 2)) : 0;
+      body.position.set(base.x, base.y + (post.haut - baisse - plie) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
       if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
+      if (chasse.w > 0) appliquerChasse();
       if (perso.apresPose) perso.apresPose();
     },
     // Crawl des bras par-dessus le clip (rampants) ; false : bras laissés au clip.
     setRampe(oui) { rampe = oui ? Math.max(0, rampe) : -1; },
+    // Pas chassé : côté (+1 vers sa gauche, −1 vers sa droite), poids (0 : aucun, 1 : plein), distance parcourue cette image.
+    setChasse(cote, poids, dist = 0) { chasse.s = cote < 0 ? -1 : 1; chasse.w = poids; if (poids > 0) chasse.p = (chasse.p + dist / CHASSE_CYCLE) % 1; else chasse.p = 0; },
+    chasse() { return { ...chasse }; },
     dispose() {
       mixer.stopAllAction();
       mixer.uncacheRoot(body);

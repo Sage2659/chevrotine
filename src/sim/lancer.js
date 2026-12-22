@@ -53,7 +53,8 @@ export function geantLance(state, g, dt, d) {
   else decrocher(state, c);
   c.porte = g.id;
   const m = centre(c);
-  g.lancer = { c, t: 0, x0: m[0], y0: m[1], z0: m[2] };
+  g.lancer = { c, t: 0, x0: m[0], y0: m[1], z0: m[2], gx: g.x, gy: g.y };   // gx, gy : il ne bouge plus d'ici jusqu'au lancer
+  g.kvx = g.kvy = 0;
   state.events.push({ type: 'geantRamasse', x: g.x, y: g.y, id: g.id });
   return true;
 }
@@ -93,6 +94,7 @@ function jeter(state, g, c) {
 export function updateLancers(state, dt) {
   for (const g of state.enemies) {
     const L = g.lancer; if (!L) continue;
+    g.x = L.gx; g.y = L.gy; g.kvx = g.kvy = 0;          // planté : ni les autres ni le corps qu'il porte ne le poussent
     const u = lisse(Math.min(1, L.t / LANCER.lever)), [hx, hy, hz] = auDessus(g);
     placer(L.c, L.x0 + (hx - L.x0) * u, L.y0 + (hy - L.y0) * u, L.z0 + (hz - L.z0) * u);
   }

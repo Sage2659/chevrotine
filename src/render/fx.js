@@ -396,6 +396,15 @@ export function createFx(scene, opts = {}) {
   const _os = new THREE.Vector3();
   // os de la blessure selon la hauteur touchée (non mise à l'échelle) : poitrine, ventre, bassin
   const osBlessure = h => h >= 40 ? 'spine_03' : h >= 28 ? 'spine_01' : 'pelvis';
+  // Éclats de chair du géant : quelques cubes qui sautent de l'endroit touché.
+  const CHAIR_GEANT = [new THREE.Color('#c23a2e'), new THREE.Color('#d64c3c'), new THREE.Color('#b03026')];   // chair à vif
+  function ecailler(e) {
+    const h = HAUT_SANG * 1.5 + (e.z0 || 0) + entre(-14, 16), a0 = (e.ang ?? 0) + Math.PI;
+    for (let i = 0, n = 3 + Math.floor(alea() * 4); i < n; i++) {
+      const a = a0 + entre(-1, 1), v = entre(40, 120);
+      parts.emettre('sang', e.x + Math.cos(a) * 10, h, e.y + Math.sin(a) * 10, Math.cos(a) * v, entre(60, 150), Math.sin(a) * v, 9, entre(2.2, 3.6), CHAIR_GEANT[i % 3]);
+    }
+  }
   function saigner(state, dt) {
     if (!jets.size || !state.enemies) return;
     const vus = new Set();
@@ -601,6 +610,7 @@ export function createFx(scene, opts = {}) {
         } else if (e.type === 'impact') ricocher(e, bouche ? bouche.y : HAUT_DEFAUT);
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);
+          if (e.etype === 'brute') ecailler(e);   // le géant se défait voxel par voxel
           if ((e.cause === 'bullet' || e.cause === 'heavy') && !jets.has(e.id) && alea() < JET_BLESSURE.chance)
             jets.set(e.id, { t: entre(...JET_BLESSURE.duree), h: HAUT_SANG + entre(-8, 10), a: e.ang + Math.PI + entre(-.7, .7), rel: null, ph: alea() * 6, cou: false });
         } else if (e.type === 'death') {

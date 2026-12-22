@@ -457,6 +457,13 @@ export function explode(state, x, y, radius, dmg, echelleVoitures = 1, rampants 
 
 // ---------- joueur / tirs ----------
 export const ARRET_LENT = .08;                      // part du temps qui passe pendant l'arrêt sur un coup (state.arret)
+export const RECUL_LENT = .3, CHASSE_LENT = .1;     // à reculons : 30 % moins vite ; de côté : 10 %
+// Part de la vitesse gardée selon c, cosinus entre la marche et la visée : 1 devant (c > .75), 1 − CHASSE_LENT de côté
+// (|c| < .55), 1 − RECUL_LENT dos à la visée (c < −.75) ; en douceur entre les deux.
+export function allure(c) {
+  const t = u => Math.max(0, Math.min(1, u)), cote = 1 - CHASSE_LENT;
+  return c >= 0 ? cote + (1 - cote) * t((c - .55) / .2) : cote + (1 - RECUL_LENT - cote) * t((-c - .55) / .2);
+}
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map;
@@ -464,7 +471,9 @@ function updatePlayer(state, input, dt) {
   const ml = Math.hypot(mx, my);
   p.moving = ml > .01;
   if (p.moving) {
-    const k = PLAYER_SPEED * Math.min(1, ml) / ml * dt;
+    // selon sa visée : en avant, pleine vitesse ; de côté (pas chassés), CHASSE_LENT moins vite ; à reculons, RECUL_LENT
+    const c = (mx * Math.cos(p.angle) + my * Math.sin(p.angle)) / ml;
+    const k = PLAYER_SPEED * allure(c) * Math.min(1, ml) / ml * dt;
     p.x += mx * k; p.y += my * k; p.walk += dt * 13;
   }
   if (p.rvx || p.rvy) {                              // recul des armes lourdes (config.js : recul, unités/s), vite amorti
@@ -651,7 +660,7 @@ function updateEnemies(state, dt) {
     const a = list[i];
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
-      if (d2 < rr * rr && d2 > 1e-4) {
+      if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute) {   // un corps à terre (ou porté par un géant) ne pousse personne
         const d = Math.sqrt(d2), pen = (rr - d) / 2, ux = dx / d, uy = dy / d, wa = b.r / rr, wb = a.r / rr;
         a.x -= ux * pen * wa * 2; a.y -= uy * pen * wa * 2; b.x += ux * pen * wb * 2; b.y += uy * pen * wb * 2;
       }

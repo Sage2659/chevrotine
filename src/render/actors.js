@@ -36,6 +36,7 @@ import { ETYPES, WEAPONS } from '../sim/config.js';
 import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 
 export const SEUIL_COURSE = 90;            // px/s
+export const SEUIL_COURSE_HEROS = 172;     // px/s : le héros ne court que le stick poussé à fond (≥ 84 % de sa vitesse), sinon il marche
 const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
 const LISSAGE = 10;                        // 1/s, lissage de la vitesse mesurée
 const ADOPTIONS = 2;                       // personnages créés par image pour des cadavres qui n'en ont pas
@@ -46,15 +47,19 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
-const TOURNE = 16;                         // 1/s : vitesse à laquelle le héros se tourne vers sa visée
+const TOURNE = 7;                          // 1/s : ses jambes rattrapent la visée en ~0,3 s (le buste et l'arme y sont tout de suite)
+const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de direction tourne en ~0,4 s
+// Pas chassés : le héros qui se déplace de côté par rapport à sa visée (|cos| < CHASSE_ENTREE, il en sort au-delà de
+// CHASSE_SORTIE) garde les jambes face à la visée et fait des pas de côté ; le poids passe de 0 à 1 en ~1/CHASSE_FONDU s.
+export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
-export function clipFor(anim, speed) {
-  if (anim === 'walk' || anim === 'run') return speed < SEUIL_COURSE ? 'walk' : 'run';
+export function clipFor(anim, speed, seuil = SEUIL_COURSE) {
+  if (anim === 'walk' || anim === 'run') return speed < seuil ? 'walk' : 'run';
   return anim || 'idle';
 }
 
@@ -162,7 +167,7 @@ export function createActors(scene, packId, opts = {}) {
     if (e && e.crawl) ramper(a, e, dt);
     else {
       if (anim === 'auSol' || anim === 'releve') anim = 'idle';   // sans corps tombé (capsules, tests) : debout
-      const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v);
+      const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v, a === hero ? SEUIL_COURSE_HEROS : SEUIL_COURSE);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
         a.clip = clip;
@@ -227,9 +232,20 @@ export function createActors(scene, packId, opts = {}) {
       const w = WEAPONS[p.weapon], reste = w && w.mag && state.arsenal ? state.arsenal[p.weapon].reloadT : 0;
       c.setReload(reste > 0 ? 1 - reste / w.reload : -1);
     }
-    const anim = state.over ? 'death' : p.moving ? 'run' : 'idle';
+    let anim = state.over ? 'death' : p.moving ? 'run' : 'idle';
+    // pas chassé : déplacement de côté par rapport à la visée (avec hystérésis, pour ne pas hésiter en diagonale)
+    const mx = p.x - hero.x, my = p.y - hero.y, dist = Math.hypot(mx, my);
+    if (anim === 'run' && dist > 1e-6) {
+      const c = Math.abs((mx * Math.cos(p.angle) + my * Math.sin(p.angle)) / dist);
+      hero.chasse = hero.chasse ? c < CHASSE_SORTIE : c < CHASSE_ENTREE;
+      if (hero.chasse) hero.cote = (my * Math.cos(p.angle) - mx * Math.sin(p.angle)) > 0 ? -1 : 1;   // +1 : vers sa gauche
+    } else if (anim !== 'run') hero.chasse = false;
+    hero.poidsChasse = (hero.poidsChasse || 0) + ((hero.chasse ? 1 : 0) - (hero.poidsChasse || 0)) * Math.min(1, dt * CHASSE_FONDU);
+    if (hero.poidsChasse < .02 && !hero.chasse) hero.poidsChasse = 0;
+    c.setChasse(hero.cote || 1, hero.poidsChasse, dist);
+    if (hero.chasse && anim === 'run') anim = 'idle';   // les jambes : celles du pas chassé, sur un clip immobile
     for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'elan') hero.saut = 0;
-    // il se tourne : l'angle affiché rattrape la visée en ~0,1 s (TOURNE /s), d'un coup au premier appel
+    // il se tourne : l'angle affiché (ses jambes) rattrape la visée (TOURNE /s), d'un coup au premier appel
     if (hero.cap === undefined || state.over) hero.cap = p.angle;
     else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
@@ -283,7 +299,10 @@ export function createActors(scene, packId, opts = {}) {
         let a = vivants.get(e.id);
         if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
         a.stamp = stamp;
-        animate(a, e.x, e.y, e.z0, e.ang, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
+        // il tourne pour de vrai, pas d'un coup : l'angle affiché rattrape le sien (à terre : celui de son corps)
+        if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;
+        else { const d = Math.atan2(Math.sin(e.ang - a.cap), Math.cos(e.ang - a.cap)); a.cap += d * (1 - Math.exp(-TOURNE_ZOMBIE * dt)); }
+        animate(a, e.x, e.y, e.z0, a.cap, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
       }
       for (const [id, a] of vivants) {
         if (a.stamp === stamp) continue;
