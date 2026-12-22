@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { poseFromPoints } from './ragdollPose.js';
 import { RD_PAS } from '../sim/ragdoll.js';
 
-export const MAX_CORPS_VUS = 40;
+export const MAX_CORPS_VUS = 100;
 const BAKES_PAR_IMAGE = 1;       // lisse le coût quand une explosion tue beaucoup d'ennemis
 const LIBERES_PAR_IMAGE = 2;     // personnages de corps retirés, libérés peu à peu (0,6 ms chacun)
 const FONDU_S = .15;             // s : de la dernière image d'animation au corps physique

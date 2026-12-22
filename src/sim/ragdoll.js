@@ -21,7 +21,7 @@ import { solidCell } from './game.js';
 import { eclater } from './gibs.js';
 import { lancerJeu, tirerFils } from './marionnette.js';
 
-export const MAX_CORPSES = 40;
+export const MAX_CORPSES = 100;
 export const HMC = 8, HAUTEUR_PERSO = 65;
 export const RD_PAS = 1 / 60;
 const K = 1.95, KH = 1.5;

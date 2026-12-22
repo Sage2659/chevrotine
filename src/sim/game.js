@@ -18,7 +18,7 @@ export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
 export const BARREL_R = 12, EXPLOSION_R = 125, EXPLOSION_DMG = 150;
 export const REGEN_DELAY = 4, REGEN_RATE = 3;
-export const MAX_VIVANTS = 30, KV_MAX = 1100;       // vivants en même temps ; les autres ennemis de la vague attendent
+export const MAX_VIVANTS = 50, KV_MAX = 1100;       // vivants en même temps ; les autres ennemis de la vague attendent
 export const BRULURE_S = 2.5;
 export const MAX_PICKUPS = 6, PICKUP_LIFE = 20, ATTACK_DELAY = .9, CRAWL_ATTACK_DELAY = 1.2;
 // Ville (map.spawnMode 'roam') : un ennemi hors de l'écran, à plus de LOIN_CASES (davantage sur un très grand écran, où l'on
