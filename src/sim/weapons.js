@@ -22,7 +22,7 @@ export { WEAPON_LIST, WEAPONS };
 
 const BOUCHE = 22;                                  // distance du joueur au départ des balles
 const HASARD = .5;                                  // écart d'un plomb dans son secteur (0 : au milieu, 1 : tout le secteur)
-const REPOS_S = 2;                                  // assez pour placer le second coup
+export const REPOS_S = 3;                           // option « recharge auto » (state.rechargeAuto) : après tant de s sans tirer
 export const ECART_DUAL = 7;                        // unités, de l'axe du héros à la ligne de tir de chaque pistolet akimbo
 // Par niveau de laser : portée du trait (unités, depuis le canon), ouverture des tirs, et vague où il est atteint.
 export const PORTEES_LASER = [0, 260, 420, 700], DISPERSIONS_LASER = [1, .85, .7, .55], VAGUES_LASER = [0, 3, 6, 10];
@@ -52,7 +52,7 @@ export function armeDepart(state, id) {
 const utilisable = (state, id) => state.arsenal[id].unlocked && state.arsenal[id].ammo > 0;
 
 export function selectWeapon(state, id) {
-  if (WEAPONS[id] && utilisable(state, id)) state.player.weapon = id;
+  if (WEAPONS[id] && utilisable(state, id) && state.player.weapon !== id) { state.player.weapon = id; state.events.push({ type: 'changeArme', weapon: id }); }
 }
 
 // dir : +1 suivante, −1 précédente ; saute les armes verrouillées ou vides.
@@ -60,7 +60,7 @@ export function cycleWeapon(state, dir) {
   const n = WEAPON_LIST.length, cur = WEAPON_LIST.findIndex(w => w.id === state.player.weapon);
   for (let k = 1; k <= n; k++) {
     const w = WEAPON_LIST[(cur + dir * k + n * 2) % n];
-    if (utilisable(state, w.id)) { state.player.weapon = w.id; return; }
+    if (utilisable(state, w.id)) { if (w.id !== state.player.weapon) state.events.push({ type: 'changeArme', weapon: w.id }); state.player.weapon = w.id; return; }
   }
 }
 
@@ -82,11 +82,26 @@ function etape(state, w, nom, n) {
 
 // Délais et recharges de toutes les armes, en main ou non.
 export function tickWeapons(state, dt) {
-  if (state.player.cdVertical > 0) state.player.cdVertical = Math.max(0, state.player.cdVertical - dt);
+  const p = state.player;
+  p.endurance ??= ENDURANCE.max; p.reposEndurance = (p.reposEndurance || 0) + dt;
+  if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * dt);
+  if (p.cdVertical > 0) p.cdVertical = Math.max(0, p.cdVertical - dt);
+  if (p.elan > 0 && (p.elan -= dt) <= 0) {         // il retombe : le coup s'abat
+    p.elan = 0; const w = WEAPONS[p.weapon];
+    if (w && w.type === 'melee' && !state.over) fireMelee(state, w, state.arsenal[p.weapon], true);
+  }
   for (const w of WEAPON_LIST) {
     const st = state.arsenal[w.id];
     if (st.cd > 0) st.cd -= dt;
     if (!w.mag || !st.unlocked) continue;
+    if (st.reloadT > 0 && w.parCartouche) {          // une cartouche à la fois ; tant qu'il en manque, la suivante
+      st.reloadT -= dt;
+      if (st.reloadT <= 0) {
+        st.mag = Math.min(w.mag, st.ammo, st.mag + 1); etape(state, w, 'cartouche');
+        if (entame(w, st)) st.reloadT += w.reload; else { st.reloadT = 0; etape(state, w, 'ferme'); }
+      }
+      continue;
+    }
     if (st.reloadT > 0) {
       const avant = 1 - st.reloadT / w.reload, k = avant + dt / w.reload;
       st.reloadT -= dt;
@@ -96,7 +111,7 @@ export function tickWeapons(state, dt) {
       continue;
     }
     st.repos += dt;
-    if (entame(w, st) && (st.mag <= 0 || st.repos >= REPOS_S)) commencerRecharge(state, w, st);
+    if (entame(w, st) && (st.mag <= 0 || (state.rechargeAuto && st.repos >= REPOS_S))) commencerRecharge(state, w, st);
   }
 }
 
@@ -168,9 +183,13 @@ function choisirCoup(st) {
 // Coup vertical (gâchette gauche, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
 // frappe le cadavre le plus proche devant soi, qui éclate au COUPS_CADAVRE-ième coup (ragdoll.js).
 // Coup vertical : arc (°), portée en plus, cadence × cd ; attente : s avant d'en refaire un (state.player.cdVertical).
-export const VERTICAL = { arc: 50, portee: 10, cd: 1.3, attente: 3 };
+// Il saute d'abord (élan : ELAN_S s, événement 'elan'), les bras montent avec lui ; le coup part quand il retombe (player.elan).
+export const VERTICAL = { arc: 50, portee: 10, cd: 1.3, attente: 3 }, ELAN_S = .42;
 // Coup qui porte : le monde se fige un instant (state.arret, s réelles ; game.js), plus longtemps au coup vertical.
-export const ARRET_COUP = .06, ARRET_VERTICAL = .13;
+// Endurance (player.endurance, 0 à max) : chaque coup de mêlée en coûte ; elle revient (regen /s) après `attente` s sans frapper.
+// Trop basse pour le coup : il ne part pas (événement 'essouffle').
+export const ENDURANCE = { max: 100, coup: 12, vertical: 28, regen: 32, attente: .6 };
+export const ARRET_COUP = .06, ARRET_VERTICAL = .16;
 function fireMelee(state, w, st, vertical = false) {
   if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
   const p = state.player, { map } = state, demi = (vertical ? VERTICAL.arc : w.arc) * Math.PI / 360, cause = w.cut ? 'blade' : 'melee', reach = w.reach + (vertical ? VERTICAL.portee : 0);
@@ -215,14 +234,26 @@ export function fire(state, vertical = false) {
   const p = state.player, w = WEAPONS[p.weapon], st = state.arsenal[p.weapon];
   if (st.cd > 0) return;
   if (vertical && w.type === 'melee' && p.cdVertical > 0) return;   // coup vertical pas encore prêt
+  if (p.elan > 0) return;                           // en l'air : il ne fait que retomber et frapper
+  if (w.type === 'melee') {
+    const cout = vertical ? ENDURANCE.vertical : ENDURANCE.coup;
+    p.endurance ??= ENDURANCE.max;
+    if (p.endurance < cout) { if (!p.essouffle) state.events.push({ type: 'essouffle' }); p.essouffle = true; return; }
+    p.essouffle = false; p.endurance -= cout; p.reposEndurance = 0;
+  }
   if (st.ammo <= 0) {
     state.events.push({ type: 'empty' });
     st.cd = .3; p.weapon = 'pistol';
     return;
   }
+  if (w.parCartouche && st.reloadT > 0 && st.mag > 0) { st.reloadT = 0; etape(state, w, 'ferme'); }   // il tire : la recharge s'arrête là
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
-  if (w.type === 'melee') { fireMelee(state, w, st, vertical); if (vertical) { st.cd *= VERTICAL.cd; p.cdVertical = VERTICAL.attente; } return; }
+  if (w.type === 'melee' && vertical) {             // élan d'abord, coup à l'atterrissage (tickWeapons)
+    st.cd = w.rate * VERTICAL.cd + ELAN_S; p.cdVertical = VERTICAL.attente; p.elan = ELAN_S;
+    state.events.push({ type: 'elan', x: p.x, y: p.y, ang: p.angle, weapon: w.id }); return;
+  }
+  if (w.type === 'melee') { fireMelee(state, w, st); return; }
   fireBullets(state, w, st);
   if (w.mag) st.mag--;
   st.ammo--;                                        // Infinity le reste

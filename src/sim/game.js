@@ -278,7 +278,7 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
       if (cause === 'melee' && !e.crawl) {
         const a = e.hitAng + (incline ? 0 : sens * -DEVIE), k = Math.hypot(kx, ky) * (incline < 0 ? .7 : 1);
         kx = Math.cos(a) * k; ky = Math.sin(a) * k; e.hitAng = a;
-        e.auSol = AU_SOL_S; e.ang = a + Math.PI;      // tombe sur le dos, dans le sens où il part
+        e.auSol = AU_SOL_S;                           // part dans le sens du coup ; son corps garde l'orientation qu'il avait (pas de saut)
         if (e.chute) e.chute.jeu = null;              // frappé en se relevant : il retombe
       }
       e.kvx += kx * m; e.kvy += ky * m;

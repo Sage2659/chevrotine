@@ -45,6 +45,8 @@ const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
+const CLE_RECHARGE = 'chevrotineRechargeAuto';   // recharge seule après REPOS_S s sans tirer : désactivée tant que le joueur ne l'allume pas
+let rechargeAuto = (() => { try { return localStorage.getItem(CLE_RECHARGE) === '1'; } catch { return false; } })();
 let avecPoints = (() => { try { return localStorage.getItem(CLE_POINTS) === '1'; } catch { return false; } })();
 const FOND_IMAGE = 1 / 31, FOND_RAYON = 230, FOND_TOUR = 80;   // titre : 30 images/s ; promenade autour du départ (unités, s par tour)
 const canvas = document.getElementById('jeu'), calque = document.getElementById('calque'), avisEl = document.getElementById('avis');
@@ -132,9 +134,10 @@ try {
     },
   });
   const points = { lire: () => avecPoints, basculer() { avecPoints = !avecPoints; try { localStorage.setItem(CLE_POINTS, avecPoints ? '1' : '0'); } catch { /* stockage refusé */ } } };
+  const recharge = { lire: () => rechargeAuto, basculer() { rechargeAuto = !rechargeAuto; try { localStorage.setItem(CLE_RECHARGE, rechargeAuto ? '1' : '0'); } catch { /* stockage refusé */ } } };
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
-    partie, records, carte: CARTE, look, son, points, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
+    partie, records, carte: CARTE, look, son, points, recharge, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
@@ -229,7 +232,7 @@ try {
       if (tactile) { tactile.maj(state); tactile.viser(state, cmd); }
       visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state);
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
-      stepGame(state, cmd, dt);
+      state.rechargeAuto = rechargeAuto; stepGame(state, cmd, dt);
       choixLaser.retenir(state.laser.actif);
       renderFrame(dt);
       if (state.over && etat === 'play') partie.finir();

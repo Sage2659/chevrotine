@@ -65,6 +65,11 @@ export const PAUME = { r: new THREE.Vector3(.2, 2.6, 5), l: new THREE.Vector3(-1
 const FUSIL = { main: [-5.5, 46.5, 8.5], buste: -34 };
 const COUP = { y: 43, rayon: 13, montee: 4 };
 const INCLINE = .55, HAUT_DIAG = 11, UPPERCUT = 2.3;               // coup en diagonale : plan penché (rad), mains de +HAUT_DIAG à −HAUT_DIAG unités
+// Changement d'arme (geste.range 0 → 1) : la main droite range l'arme à l'étui de la hanche (pistolets), sinon dans le dos,
+// au-dessus de l'épaule ; la gauche fait de même pour le 2e pistolet. Unités du personnage, comme POSES.
+const ETUI = [-11, 31, 1], DOS = [-7, 60, -9], A_ETUI = 1.4, A_DOS = -2.5;
+export const AU_DOS = id => id !== 'pistol' && id !== 'dual';
+const _rg = new THREE.Vector3();
 const DEUX_MAINS = 7;                               // coup vertical : la main gauche, à tant d'unités au-dessus de la droite sur le manche
 const POSES = {
   pistol: { main: [-2, 50, 15.5], buste: 0 },
@@ -162,8 +167,11 @@ export function createAimPose(object3D, clip) {
         qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3));
         placer(pose.main[0], pose.main[1] - ouvert * 5, pose.main[2] + ouvert * 1.5);
       }
+      const rg = geste.range || 0, dos = AU_DOS(id);
+      const ranger = (ou, k) => { if (k > 0) { placer(...ou, _rg); prise.lerp(_rg, k); } };
+      if (rg > 0) { ranger(dos ? DOS : ETUI, rg); qArme.slerp(_q2.copy(qPerso).multiply(q.setFromAxisAngle(X, dos ? A_DOS : A_ETUI)), rg); }
       saisir('r', taille);
-      const g2 = arme.userData.grip2;
+      const g2 = rg > .3 ? null : arme.userData.grip2;   // en rangeant, la main gauche lâche
       if (g2) {
         g2.updateWorldMatrix(true, false); lieu(g2, prise);
         if (ouvert > 0) {
@@ -171,7 +179,7 @@ export function createAimPose(object3D, clip) {
           g2.updateWorldMatrix(true, false); prise.lerp(lieu(g2, main), lisse(r, .72, .86));
         }
         saisir('l', taille);
-      } else if (pose.gauche) { placer(...pose.gauche); saisir('l', taille); }
+      } else if (pose.gauche) { placer(...pose.gauche); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); saisir('l', taille); }
       else if (incline === 2 && pose.garde && coup > .05) {   // coup vertical : la main gauche saisit le manche au-dessus de la droite
         prise.addScaledVector(main.set(0, 0, 1).applyQuaternion(qArme), DEUX_MAINS * taille); saisir('l', taille);
       }

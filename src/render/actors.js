@@ -33,7 +33,7 @@ import { applyMissing, lossesOf, createGibs } from './limbs.js';
 import { prechargerSilhouette, poseFromPoints, figerPose, fondrePose } from './ragdollPose.js';
 import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
-import { VERTICAL } from '../sim/weapons.js';
+import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 
 export const SEUIL_COURSE = 90;            // px/s
 const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
@@ -47,8 +47,8 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
 const TOURNE = 16;                         // 1/s : vitesse à laquelle le héros se tourne vers sa visée
-const SAUT_S = .34, SAUT_H = 11;           // coup vertical : durée (s) et hauteur du petit saut du héros
-const FONDU_S = .3;                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
+const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
+const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -133,9 +133,15 @@ export function createActors(scene, packId, opts = {}) {
   function animate(a, x, y, z0, ang, anim, dt, e = null) {
     const o = a.character.object3D;
     if (e && e.chute) {
-      a.x = x; a.y = y; a.chute = true; a.clip = null;
+      if (!a.chute) a.entree = { f: figerPose(a.character), p: o.position.clone(), r: o.rotation.y, t: 0 };   // part de sa pose animée
+      a.x = x; a.y = y; a.chute = true; a.clip = null; a.fondu = null;
       o.rotation.y = Math.PI / 2 - ang;
       if (!poseFromPoints(a.character, e.chute.pts, { alpha: 1, poids: 1 })) o.position.set(x, z0 || 0, y);
+      const n = a.entree;
+      if (n && (n.t += dt) < ENTREE_S) {           // les premiers instants : de la pose animée au corps physique, sans saut
+        const k = n.t / ENTREE_S, w = 1 - k * k * (3 - 2 * k), r = o.rotation.y, d = Math.atan2(Math.sin(n.r - r), Math.cos(n.r - r));
+        fondrePose(n.f, w); o.position.lerp(n.p, w); o.rotation.y = r + d * w;
+      } else a.entree = null;
       return;
     }
     if (a.chute) {
@@ -195,6 +201,7 @@ export function createActors(scene, packId, opts = {}) {
   function animerTir(c, e, p) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
+    if (e.type === 'elan') c.armer(VERTICAL.arc * Math.PI / 180, ELAN_S);
     if (e.type === 'swing') c.swing(e.side, (e.incline === 2 ? VERTICAL.arc : w.arc) * Math.PI / 180, w.rate * (e.incline === 2 ? VERTICAL.cd : 1) + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
     // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
@@ -207,7 +214,7 @@ export function createActors(scene, packId, opts = {}) {
     const p = state.player;
     if (!hero) hero = newActor('hero', null, p.x, p.y);
     const c = hero.character;
-    c.holdWeapon(armeAffichee(state));
+    c.holdWeapon(armeAffichee(state), state.events.some(e => e.type === 'changeArme'));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!state.over);
     if (state.over) c.setUpperClip(null);
     else {
@@ -217,14 +224,14 @@ export function createActors(scene, packId, opts = {}) {
       c.setReload(reste > 0 ? 1 - reste / w.reload : -1);
     }
     const anim = state.over ? 'death' : p.moving ? 'run' : 'idle';
-    for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'swing' && state.events[i].incline === 2) hero.saut = 0;
+    for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'elan') hero.saut = 0;
     // il se tourne : l'angle affiché rattrape la visée en ~0,1 s (TOURNE /s), d'un coup au premier appel
     if (hero.cap === undefined || state.over) hero.cap = p.angle;
     else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
     animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
-    if (hero.saut !== undefined && hero.saut < SAUT_S) {   // coup vertical : petit saut sur place
-      hero.saut += dt; c.object3D.position.y += Math.sin(Math.min(1, hero.saut / SAUT_S) * Math.PI) * SAUT_H;
+    if (hero.saut !== undefined && hero.saut < ELAN_S) {   // coup vertical : il saute, et retombe quand le coup part
+      hero.saut += dt; const u = Math.min(1, hero.saut / ELAN_S); c.object3D.position.y += 4 * u * (1 - u) * SAUT_H;
     }
   }
 

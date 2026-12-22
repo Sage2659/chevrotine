@@ -176,7 +176,7 @@ const STYLE = `
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
-  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, autoPause = true } = opts;
+  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, autoPause = true } = opts;
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -211,8 +211,9 @@ export function createMenu(racine, opts) {
   const groupe = el('div.m-cartes', {}, ...cartes.map(c => c.n)); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Carte');
   const mot = (action, texte, detail, classe = '') => el('button.m-mot' + classe, { action }, texte, el('small', {}, detail));
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
+  const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0]];
+  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0]];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
@@ -229,7 +230,7 @@ export function createMenu(racine, opts) {
   const ecranLook = el('section.m-look', { ecran: 'look' }, el('div.m-panneau', {}, el('h2', {}, 'PERSONNAGE'), ...options.map(o => o.n), note, el('div.m-rangee', {}, valider, hasard, annuler)), el('div.m-pied', {}, aide()));
   const retourCom = bouton('retour', 'RETOUR', '.fort'), panneauCom = commandes(); panneauCom.prepend(el('h2', {}, 'COMMANDES')); panneauCom.append(el('div.m-colonne', {}, retourCom)); panneauCom.classList.add('m-seul');
   const mentionCom = el('span', {}, ATTRIBUTION), ecranCom = el('section.m-centre', { ecran: 'commandes' }, panneauCom, el('div.m-pied', {}, aide(), mentionCom));
-  const pause = [bouton('reprendre', 'REPRENDRE', '.fort'), bouton('commandes', 'COMMANDES'), sons[1], pointsB[1], bouton('quitter', 'QUITTER LA PARTIE')];
+  const pause = [bouton('reprendre', 'REPRENDRE', '.fort'), bouton('commandes', 'COMMANDES'), sons[1], pointsB[1], rechargeB[1], bouton('quitter', 'QUITTER LA PARTIE')];
   const ecranPause = el('section.m-centre', { ecran: 'pause' }, el('div.m-panneau', {}, el('h2', {}, 'PAUSE'), el('p.m-sous', {}, 'La partie est figée. Quitter la partie perd le score en cours.'), el('div.m-colonne', {}, ...pause)));
   const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), fin = [bouton('jouer', 'REJOUER', '.fort'), bouton('quitter', 'MENU')];
   const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, el('h2', {}, 'VOUS ÊTES TOMBÉ'), finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
@@ -252,6 +253,7 @@ export function createMenu(racine, opts) {
   }
   const autreCarte = () => choisirCarte(carte === 'city' ? 'arena' : 'city');
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
+  const majRecharge = () => { const t = recharge.lire() ? 'RECHARGE AUTO : OUI' : 'RECHARGE AUTO : NON'; for (const b of rechargeB) ecrire(b, t); };
   const majPoints = () => { const t = points.lire() ? 'POINTS : AFFICHÉS' : 'POINTS : MASQUÉS'; for (const b of pointsB) ecrire(b, t); };
   const majSon = () => { const t = son.lire() ? 'SON : COUPÉ' : 'SON : ACTIVÉ'; for (const b of sons) if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
   function majAide(avecManette) {
@@ -300,6 +302,7 @@ export function createMenu(racine, opts) {
     else if (a === 'look' || a === 'commandes') { foyerAvant = n; ouvrir(a); }
     else if (a === 'son') { son.basculer(); majSon(); }
     else if (a === 'points') { points.basculer(); majPoints(); }
+    else if (a === 'rechargeAuto') { recharge.basculer(); majRecharge(); }
     else if (a === 'reessayer') surReessayer(partie.carte);
     else if (a === 'reprendre') partie.setPause(false);
     else if (a === 'quitter') partie.toMenu();
@@ -399,6 +402,6 @@ export function createMenu(racine, opts) {
     avertir(t) { erreurEl.textContent = t; erreurEl.hidden = false; },
     majSon,
   };
-  choisirCarte(carte); majSon(); majPoints(); majAide(false); ouvrir('title');
+  choisirCarte(carte); majSon(); majPoints(); majRecharge(); majAide(false); ouvrir('title');
   return api;
 }

@@ -23,7 +23,7 @@ const RACINE_HAUT = 'spine_01';
 const RETOUR_RECUL = 11;                           // 1/s
 const VITESSE_POSTURE = 10;                        // 1/s
 // Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
-export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24;
+export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24, RANGE_S = .2;   // RANGE_S : ranger l'arme, puis sortir l'autre
 const DEPASSE = 28 * Math.PI / 180;                // le mouvement déborde largement l'arc touché, des deux côtés : un geste ample
 
 // Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
@@ -72,7 +72,7 @@ export function createCharacter(loadedPack, role, outfit) {
   let armeId = null, modeles = [], tireur = null;  // modèles accrochés ; tireur : celui du dernier tir
   let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
   const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0, vrille: 0 };   // voir aimPose.js
-  let coupT = Infinity, coupDemi = 0, coupTenu = 0;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
+  let coupT = Infinity, coupDemi = 0, coupTenu = 0, armeT = Infinity, armeD = 1;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
   // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
   const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
   let reac = null, reacF = 0;                      // réaction en cours { zone, t } ; reacF : son intensité à cette image, 0 à 1
@@ -150,6 +150,17 @@ export function createCharacter(loadedPack, role, outfit) {
     return pose;
   }
 
+  let rangeVers, rangeT = 0;
+  function monter(id) { perso._ancienHold(id); }
+  // geste.range : 0 en main → 1 rangée ; à mi-chemin, l'arme change (sortie de la nouvelle, au même endroit)
+  function changer(dt) {
+    if (rangeVers === undefined) return;
+    rangeT += dt;
+    if (rangeT >= RANGE_S && rangeVers !== null) { const id = rangeVers; rangeVers = null; monter(id); geste.range = 1; }
+    const u = rangeT < RANGE_S ? rangeT / RANGE_S : Math.max(0, 2 - rangeT / RANGE_S);
+    geste.range = u * u * (3 - 2 * u);
+    if (rangeT >= 2 * RANGE_S) { rangeVers = undefined; geste.range = 0; }
+  }
   const perso = {
     object3D,
     outfit,
@@ -212,9 +223,18 @@ export function createCharacter(loadedPack, role, outfit) {
 
     // Met une arme en main (null : aucune). Sans effet si elle y est déjà ; rien n'est affiché si le
     // squelette n'a pas de mains (faux packs des tests).
-    holdWeapon(id) {
+    // En visée, un changement passe par un geste : l'arme tenue part à l'étui ou dans le dos (RANGE_S), la nouvelle en sort.
+    holdWeapon(id, geste_ = false) {
       id = id || null;
+      if (rangeVers !== undefined) {                 // déjà en train de ranger : la dernière demande l'emporte
+        if (id === armeId && rangeT < RANGE_S) { rangeT = 2 * RANGE_S - rangeT; rangeVers = null; } else if (rangeT < RANGE_S) rangeVers = id;
+        return;
+      }
       if (id === armeId) return;
+      if (geste_ && vise && armeId && id && modeles.length) { rangeVers = id; rangeT = 0; return; }
+      monter(id);
+    },
+    _ancienHold(id) {
       const arme = id && buildWeaponModel(id);      // id inconnu : erreur avant tout changement
       for (const m of modeles) m.removeFromParent();
       modeles = []; tireur = null; armeId = id; coupT = Infinity; geste.coup = 0; geste.recharge = -1;
@@ -234,7 +254,9 @@ export function createCharacter(loadedPack, role, outfit) {
     },
     // Coup de mêlée : sens 1, de la droite du héros vers sa gauche ; −1, l'inverse. arc : ouverture totale (rad). tenue : s avant
     // que l'arme revienne en garde ; un nouveau coup avant ce temps repart d'où elle est restée.
-    swing(sens, arc, tenue, incline = 0) { geste.sens = sens; geste.incline = incline; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
+    // Élan du coup vertical : l'arme part d'en bas et monte au-dessus de la tête en `duree` s ; swing(…, 2) l'abat ensuite.
+    armer(arc, duree) { armeT = 0; armeD = duree; coupDemi = arc / 2 + DEPASSE; coupT = Infinity; geste.sens = 1; geste.incline = 2; },
+    swing(sens, arc, tenue, incline = 0) { armeT = Infinity; geste.sens = sens; geste.incline = incline; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
     // Avancement de la recharge, de 0 à 1 ; −1 : aucune.
     setReload(avancement) { geste.recharge = avancement; },
     // Le corps se tourne moins vite que la visée : vrille (rad, autour de la verticale) à ajouter pour le buste, les bras et l'arme.
@@ -277,8 +299,12 @@ export function createCharacter(loadedPack, role, outfit) {
     update(dt) {
       if (pose) pose.restore();
       mixer.update(dt);
+      changer(dt);
       if (vise && modeles.length) {
-        if (coupT < Infinity) {
+        if (armeT < armeD) {                       // élan : du bas (fin d'un coup vertical) vers le haut (son départ)
+          armeT += dt; const u = Math.min(1, armeT / armeD), s = u * u * (3 - 2 * u);
+          geste.cap = coupDemi * (1 - 2 * s); geste.avance = 1 - s; geste.coup = Math.min(1, geste.coup + dt / .1);
+        } else if (coupT < Infinity) {
           coupT += dt;
           const x = Math.min(1, Math.max(0, (coupT - DEPART_S) / BALAYAGE_S));
           geste.cap = geste.sens * coupDemi * (1 - 2 * (1 - x) * (1 - x));   // part vite, ralentit au bout

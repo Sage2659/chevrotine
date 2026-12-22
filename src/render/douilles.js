@@ -59,7 +59,7 @@ export function createDouilles(scene, { surSol = null } = {}) {
     for (let k = 0; k < state.events.length; k++) {
       const e = state.events[k];
       if (e.type === 'shot') {
-        const w = WEAPONS[e.weapon]; if (!w || w.mag) continue;           // le double canon garde ses étuis jusqu'à la recharge
+        const w = WEAPONS[e.weapon]; if (!w || w.casse) continue;           // le double canon garde ses étuis jusqu'à la recharge
         const t = w.pellets > 1 ? 1 : 0; ejecter(state, e.x, e.y, e.ang, t, GENRES[t].avant - DEPART);
       } else if (e.type === 'recharge' && e.etape === 'ejecte') for (let n = 0; n < e.n; n++) ejecter(state, e.x, e.y, e.ang, 1, 24);
     }

@@ -62,7 +62,7 @@ const SHEETS = {
 const ECLAT_DOUBLE = [5.5, 44], ECLAT_PLOMBS = [4, 34], ECLAT_LEGER = [2.5, 24];   // constantes : aucune allocation par tir
 export function eclatTir(weaponId) {
   const w = WEAPONS[weaponId];
-  if (w && w.pellets > 1) return w.mag ? ECLAT_DOUBLE : ECLAT_PLOMBS;
+  if (w && w.pellets > 1) return w.casse ? ECLAT_DOUBLE : ECLAT_PLOMBS;
   return ECLAT_LEGER;
 }
 
@@ -70,7 +70,7 @@ export function eclatTir(weaponId) {
 export function secousseTir(weaponId) {
   const w = WEAPONS[weaponId];
   if (!w || !(w.pellets > 1)) return 2;
-  return w.mag ? 7 : w.rate < .3 ? 3.5 : 5;
+  return w.casse ? 7 : w.rate < .3 ? 3.5 : 5;
 }
 
 // Image `frame` d'une planche cols×rows → [offsetX, offsetY, repeatX, repeatY] (texture flipY : ligne 0 en haut).
@@ -254,6 +254,16 @@ export function createFx(scene, opts = {}) {
     }
     trGeo.setDrawRange(0, (n - 1) * 6); trGeo.attributes.position.needsUpdate = trGeo.attributes.color.needsUpdate = true;
   }
+  // Coup vertical qui s'abat : poussière et éclats du sol en couronne, à l'endroit où l'arme frappe.
+  function fracas(e) {
+    const x = e.x + Math.cos(e.ang) * 22, y = e.y + Math.sin(e.ang) * 22, h = 2 + (e.z0 || 0);
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * 6.28 + entre(-.2, .2), v = entre(60, 120);
+      parts.emettre('fumee', x, h, y, Math.cos(a) * v, entre(8, 30), Math.sin(a) * v, entre(.4, .7), entre(5, 9), GRIS);
+    }
+    for (let i = 0; i < 10; i++) { const a = entre(0, 6.28), v = entre(40, 110); parts.emettre('debris', x, h + 2, y, Math.cos(a) * v, entre(60, 130), Math.sin(a) * v, entre(.5, .8), entre(1.6, 2.8), SUIE); }
+  }
+
   function lancerArc(e) {
     if (armeVue.connue) {                             // l'arme réelle trace le coup
       echantillons.length = 0; trActif = DEPART_S + BALAYAGE_S + .04; trTeinte = WEAPONS[e.weapon] && WEAPONS[e.weapon].cut ? [.82, .93, 1] : [1, .93, .8];
@@ -502,7 +512,7 @@ export function createFx(scene, opts = {}) {
         if (e.type === 'shot') {
           const ec = eclatTir(e.weapon);
           tir(e, bouche, ec[0], ec[1], ECLAIR); secouer(secousseTir(e.weapon));
-        } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) secouer(e.hits > 0 ? 12 : 7); else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
+        } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) { secouer(e.hits > 0 ? 18 : 12); fracas(e); } else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
         } else if (e.type === 'impact') ricocher(e, bouche ? bouche.y : HAUT_DEFAUT);
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);

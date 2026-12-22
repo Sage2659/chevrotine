@@ -8,6 +8,7 @@ import { WEAPONS, WEAPON_LIST } from '../sim/config.js';
 import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
+import { ENDURANCE } from '../sim/weapons.js';
 import { createRecords } from '../records.js';
 
 // Mention exigée par les licences des données : toujours lisible en ville, au-dessus des écrans de pause et de fin.
@@ -35,6 +36,8 @@ const STYLE = `
   .hud-coeur { flex: none; width: 16px; height: 14px; background: var(--hud-sante-basse); clip-path: polygon(50% 100%, 0 35%, 15% 5%, 35% 0, 50% 18%, 65% 0, 85% 5%, 100% 35%); filter: drop-shadow(0 1px 0 #000); }
   .hud-jauge { position: relative; flex: 1; height: ${THEME.santeH}px; background: rgba(0,0,0,.55); border-radius: 2px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); overflow: hidden; }
   .hud-jauge > i { position: absolute; inset: 0 auto 0 0; background: var(--hud-sante); box-shadow: inset 0 -4px 0 rgba(0,0,0,.2); transition: width .15s; }
+  .hud-endurance { margin-top: 5px; padding-left: 24px; } .hud-endurance .hud-jauge { height: 6px; } .hud-endurance .hud-jauge > i { background: #e8c547; transition: width .08s; }
+  .hud-endurance.vide .hud-jauge > i { background: #8a7a3a; }
   .hud-sante.faible .hud-jauge > i { background: var(--hud-sante-basse); } .hud-sante.faible .hud-pv { color: var(--hud-sante-basse); }
   .hud-pv { min-width: 26px; text-align: right; }
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -102,7 +105,8 @@ export function texteMunitions(w, a) {
   if (w.type === 'melee') return ['MÊLÉE', ''];
   if (a.ammo === Infinity) return ['∞', ''];
   if (!w.mag) return [String(a.ammo), ''];
-  return a.reloadT > 0 ? ['↻', ` ${a.ammo}`] : [String(a.mag), ` / ${a.ammo - a.mag}`];
+  const reste = a.ammo === Infinity ? '' : ` / ${a.ammo - a.mag}`;
+  return a.reloadT > 0 && !w.parCartouche ? ['↻', a.ammo === Infinity ? '' : ` ${a.ammo}`] : [String(a.mag), reste];
 }
 
 // opts.records : meilleurs scores (records.js), lus seulement. manette() : la manette est le dernier appareil utilisé.
@@ -118,6 +122,7 @@ export function createHud(root, opts = {}) {
   const sante = el('hud-bloc hud-sante'), ligne = el('hud-ligne', sante);
   el('hud-coeur', ligne, 'span').setAttribute('aria-label', 'Santé');
   const jauge = el('', el('hud-jauge', ligne, 'span'), 'i'), pv = texte('', ligne, 'b', 'hud-pv');
+  const ligneEnd = el('hud-ligne hud-endurance', sante), jaugeEnd = el('', el('hud-jauge', ligneEnd, 'span'), 'i');   // endurance : sous la santé
   const rue = el('hud-rue', sante), mention = el('hud-mention'); mention.textContent = ATTRIBUTION;
   const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), vagueDetail = texte('', vague, 'span');
   const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore);
@@ -220,6 +225,9 @@ export function createHud(root, opts = {}) {
       const p = state.player, r = Math.max(0, Math.min(1, p.hp / 100));
       poser('pv', pv, Math.max(0, Math.ceil(p.hp)));
       poser('jauge', jauge.style, `${Math.round(r * 100)}%`, 'width');
+      const en = Math.max(0, Math.min(1, (p.endurance ?? ENDURANCE.max) / ENDURANCE.max));
+      poser('endurance', jaugeEnd.style, `${Math.round(en * 100)}%`, 'width');
+      poser('enduranceVide', ligneEnd, en < ENDURANCE.coup / ENDURANCE.max ? 'hud-ligne hud-endurance vide' : 'hud-ligne hud-endurance', 'className');
       poser('faibleSante', sante, r < .3 ? 'hud-bloc hud-sante faible' : 'hud-bloc hud-sante', 'className');
       const [titre, detail] = texteVague(state);
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail);

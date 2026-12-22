@@ -39,7 +39,7 @@ const SONS = {
   spit: 'spit', explosion: 'boom', playerHurt: 'hurt', pickup: 'pickup', unlock: 'unlock', wave: 'wave', empty: 'empty', carFuse: 'hit', reload: 'reload', laserNiveau: 'laser',
   grenadeThrow: 'lancer', grenadeSol: 'tombe', grenadeVide: 'empty', chienMord: 'aboie', chienMange: 'devore',
 };
-const RECHARGE = { charge: 'cartouches', ferme: 'refermer' };   // étapes de `recharge`
+const RECHARGE = { charge: 'cartouches', cartouche: 'cartouches', ferme: 'refermer' };   // étapes de `recharge`
 const ECARTS = { douille: 110, vitre: 120, debris: 300, coeur: 1150, feu: 1400 };   // coeur et feu : joués à chaque image, un par cycle                    // ms : en rafale, pas un tintement par douille
 const IMPACTS = { melee: 'choc', blade: 'tranche' };
 
