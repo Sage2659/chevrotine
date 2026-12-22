@@ -6,7 +6,8 @@ import { createField, computeField, fieldStep } from './field.js';
 import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons } from './weapons.js';
 import { addScore, checkUnlocks, registerKill, updateCombo } from './score.js';
 import { rollLimbs, dismemberDead, blastGibs, updateGibs, loseLeg, loseHead } from './gibs.js';
-import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt, chuter, relever, mourirAuSol } from './ragdoll.js';
+import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt, chuter, relever, mourirAuSol, seRelever, mourirEnMarionnette } from './ragdoll.js';
+import { DUREES } from './marionnette.js';
 import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
 import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
 import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGrenades } from './grenades.js';
@@ -49,9 +50,9 @@ export function createGame(map, rng = Math.random) {
   const ville = map.spawnMode === 'roam';
   const state = {
     map, rng, time: 0,
-    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0 },   // dispersion : weapons.js ; grenades : grenades.js
+    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0, cdVertical: 0, rvx: 0, rvy: 0 },   // dispersion : weapons.js ; grenades : grenades.js
     grenades: [],
-    enemies: [], agonies: [], chutes: [], bullets: [], eshots: [], gibs: [],   // agonies : morts lentes (AGONIE)   // eshots : crachats acides ; gibs : morceaux (gibs.js)
+    enemies: [], chutes: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
     // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
     // (exploded: true). fuse < 0 : éteint ; sinon secondes avant l'explosion.
     barrels: map.barrels.map(([x, y]) => ({ x, y, r: BARREL_R, fuse: -1, exploded: false })),
@@ -208,6 +209,7 @@ function spawnEnemy(state) {
 
 function updateWaves(state, dt) {
   if (state.inBreak) {
+    if (state.sauterPause) { state.sauterPause = false; state.breakT = 0; }   // ralenti coupé d'un bouton : la vague suivante tout de suite
     state.breakT -= dt;
     if (state.breakT <= 0) {
       state.inBreak = false; state.wave++;
@@ -246,7 +248,8 @@ const ZONES = [['torse', .3], ['epauleG', .2], ['epauleD', .2], ['tete', .14], [
 const REACTION = { tete: [.42, 0], epauleG: [.32, .35], epauleD: [.32, .35], torse: [.38, .3], jambes: [.6, .4] };   // s, part de la vitesse gardée
 // Batte : renversé (pas un rampant), il glisse, reste au sol puis se relève (RELEVE_S, à la fin de AU_SOL_S) ; coup à plat : projeté
 // sur le côté, dans le sens du coup ; en diagonale : en arrière.
-export const AU_SOL_S = 2.4, RELEVE_S = 1.1;
+export const RELEVE_S = DUREES.releve, AU_SOL_S = .9 + RELEVE_S;   // au sol, puis relevé en poupée de chiffon (marionnette.js)
+export const TOMBE_RAMPANT_S = .9;                  // jambes perdues : il tombe (ragdoll), puis rampe
 const TETE_ARRACHEE = 2;                            // sur 8 balles dans la tête
 const DEVIE = 1.1;                                  // rad : coup à plat, projeté sur le côté
 // Tirages tirés de l'id et du nombre de coups, pas de state.rng : la suite des autres tirages (membres, caisses) ne change pas.
@@ -277,6 +280,7 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
         const a = e.hitAng + (incline ? 0 : sens * -DEVIE), k = Math.hypot(kx, ky) * (incline < 0 ? .7 : 1);
         kx = Math.cos(a) * k; ky = Math.sin(a) * k; e.hitAng = a;
         e.auSol = AU_SOL_S; e.ang = a + Math.PI;      // tombe sur le dos, dans le sens où il part
+        if (e.chute) e.chute.jeu = null;              // frappé en se relevant : il retombe
       }
       e.kvx += kx * m; e.kvy += ky * m;
       const kv = Math.hypot(e.kvx, e.kvy);
@@ -291,35 +295,29 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
   e.souleve = (cause === 'melee' || cause === 'blade') && incline < 0;   // uppercut : le corps décolle (ragdoll.js)
   if (cause === 'melee') e.coupe = sens || 0;   // la lame file vers la gauche du héros si sens = 1
   state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx), zone: e.reac && (cause === 'bullet' || cause === 'heavy') ? e.reac : null });
-  if (e.hp <= 0) killEnemy(state, e, cause, arme); else rollLimbs(state, e, cause);
+  if (e.hp <= 0) killEnemy(state, e, cause, arme); else { rollLimbs(state, e, cause); tomberRampant(state, e); }
   e.coupe = 0; e.coupeBas = 0; e.souleve = false;
 }
 
 // Mort lente, parfois (AGONIE), au lieu de tomber tout de suite : à genoux puis s'effondre, quelques pas puis tombe, ou à terre en
-// rampant un peu. Compté mort dès le début (score, vague) ; state.agonies : { e, mode, t, duree }, puis le corps (spawnRagdoll).
+// rampant un peu. Compté mort dès le début (score, vague) : le cadavre est un ragdoll tenu par des fils (marionnette.js), qui lâchent.
 export const AGONIE = .3;
-const MODES_AGONIE = [['genoux', 1.7], ['pas', 1.5], ['rampe', 2.2]];
+const MODES_AGONIE = ['genoux', 'pas', 'rampe'];
+// Vient de perdre ses jambes (gibs.js : e.tombe) : il s'effondre pour de vrai (ragdoll), puis rampe.
+function tomberRampant(state, e) {
+  if (!e.tombe) return; e.tombe = false;
+  if (e.dead || e.tenu) return;
+  if (e.chute) { e.chute.jeu = null; e.auSol = TOMBE_RAMPANT_S; return; }   // déjà à terre : il y reste, et rampera
+  chuter(state, e, true); e.auSol = TOMBE_RAMPANT_S; e.kvx = e.kvy = 0;
+}
 function agoniser(state, e, cause) {
   if (state.sansAgonie || !['bullet', 'heavy', 'blade', 'melee'].includes(cause) || e.crawl || e.auSol > 0 || e.tenu) return false;
   const h = hacher(e.id, 977);
   if (h / 1024 >= AGONIE) return false;
-  const [mode, duree] = MODES_AGONIE[(h >>> 2) % MODES_AGONIE.length];
-  e.anim = mode; e.kvx = e.kvy = 0;
-  state.agonies.push({ e, mode, t: 0, duree, cause });
+  const mode = MODES_AGONIE[(h >>> 2) % MODES_AGONIE.length];
+  e.kvx = e.kvy = 0; e.hitAng = e.ang;
+  mourirEnMarionnette(state, e, cause, mode);
   return true;
-}
-function updateAgonies(state, dt) {
-  for (let i = state.agonies.length - 1; i >= 0; i--) {
-    const m = state.agonies[i], e = m.e;
-    m.t += dt;
-    const v = m.mode === 'pas' ? Math.min(45, e.speed * .5 + 12) : m.mode === 'rampe' && m.t > .55 ? 10 : 0;
-    if (v) { e.x += Math.cos(e.ang) * v * dt; e.y += Math.sin(e.ang) * v * dt; collideWalls(state.map, e); }
-    if (m.t < m.duree) continue;
-    state.agonies.splice(i, 1);
-    if (m.mode === 'rampe') e.crawl = true;
-    e.hitAng = e.ang; e.kvx = e.kvy = 0;
-    spawnRagdoll(state, e, 'fire');                   // élan minimal : il s'effondre sur place
-  }
 }
 
 // Cracheur qui éclate : une gerbe d'acide qui blesse les zombies autour (jamais le héros ni le chien), en chaîne s'il y a d'autres cracheurs.
@@ -448,6 +446,7 @@ export function explode(state, x, y, radius, dmg, echelleVoitures = 1, rampants 
 }
 
 // ---------- joueur / tirs ----------
+export const ARRET_LENT = .08;                      // part du temps qui passe pendant l'arrêt sur un coup (state.arret)
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map;
@@ -603,9 +602,9 @@ function updateEnemies(state, dt) {
     if (e.tenu) { e.anim = 'crawl'; continue; }   // plaqué par le chien (chien.js)
     if (e.auSol > 0) {                              // renversé : glisse, reste au sol, se relève
       e.auSol -= dt;
-      if (e.chute) { e.x = e.chute.x; e.y = e.chute.y; if (e.auSol <= RELEVE_S) relever(state, e); } else moveEnemy(state, e, dt, 0, 0);
-      e.anim = e.auSol > RELEVE_S ? 'auSol' : 'releve';
-      if (e.auSol <= 0) { e.auSol = 0; e.anim = 'idle'; }
+      if (e.chute) { e.x = e.chute.x; e.y = e.chute.y; if (e.auSol <= RELEVE_S && !e.crawl) seRelever(state, e); } else moveEnemy(state, e, dt, 0, 0);
+      e.anim = e.crawl ? 'crawl' : e.auSol > RELEVE_S ? 'auSol' : 'releve';
+      if (e.auSol <= 0) { e.auSol = 0; e.anim = e.crawl ? 'crawl' : 'idle'; if (e.chute) relever(state, e); }
       continue;
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
@@ -694,10 +693,14 @@ function finirLesTirs(state, dt) {
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
+  if (input.passer && state.ralentiT >= 0 && !state.over) { arreterRalenti(state); state.sauterPause = true; }   // un bouton : fin du ralenti, vague suivante
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
+  if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
+    state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;
+  }
   const tues = state.kills;
   if (state.over) {   // les derniers tirs, membres et corps finissent leur course
-    finirLesTirs(state, dt); updateGibs(state, dt); updateAgonies(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
+    finirLesTirs(state, dt); updateGibs(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
     return state;
   }
   state.time += dt;
@@ -717,7 +720,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateGrenades(state, dt, explode);
   updateCars(state, dt);
   updateGibs(state, dt);
-  updateAgonies(state, dt); updateRagdolls(state, dt);
+  updateRagdolls(state, dt);
   monterSurLesTas(state, dt);
   // à la fin du pas : une seule fois pour plusieurs morts, et jamais si le héros est mort dans le même pas
   if (state.kills > tues && !state.over && !state.inBreak && !state.toSpawn && !state.enemies.length) {

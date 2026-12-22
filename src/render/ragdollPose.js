@@ -167,3 +167,12 @@ export function poseFromPoints(ch, pts, { alpha = 1, poids = 1 } = {}) {
   if (ch.apresPose) ch.apresPose();
   return true;
 }
+
+// Fin d'un ragdoll de vivant (relevé, chute d'un rampant) : figerPose garde la pose de chaque os ; fondrePose(f, w), après
+// l'animation de l'image, en remet la part w (1 : la pose gardée, 0 : l'animation seule).
+export function figerPose(ch) {
+  const f = [];
+  ch.object3D.traverse(o => { if (o.isBone) f.push({ o, q: o.quaternion.clone(), p: o.position.clone() }); });
+  return f;
+}
+export function fondrePose(f, w) { for (const b of f) { b.o.quaternion.slerp(b.q, w); b.o.position.lerp(b.p, w); } }

@@ -82,6 +82,7 @@ function etape(state, w, nom, n) {
 
 // Délais et recharges de toutes les armes, en main ou non.
 export function tickWeapons(state, dt) {
+  if (state.player.cdVertical > 0) state.player.cdVertical = Math.max(0, state.player.cdVertical - dt);
   for (const w of WEAPON_LIST) {
     const st = state.arsenal[w.id];
     if (st.cd > 0) st.cd -= dt;
@@ -166,7 +167,10 @@ function choisirCoup(st) {
 }
 // Coup vertical (gâchette gauche, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
 // frappe le cadavre le plus proche devant soi, qui éclate au COUPS_CADAVRE-ième coup (ragdoll.js).
-export const VERTICAL = { arc: 50, portee: 10, cd: 1.3 };
+// Coup vertical : arc (°), portée en plus, cadence × cd ; attente : s avant d'en refaire un (state.player.cdVertical).
+export const VERTICAL = { arc: 50, portee: 10, cd: 1.3, attente: 3 };
+// Coup qui porte : le monde se fige un instant (state.arret, s réelles ; game.js), plus longtemps au coup vertical.
+export const ARRET_COUP = .06, ARRET_VERTICAL = .13;
 function fireMelee(state, w, st, vertical = false) {
   if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
   const p = state.player, { map } = state, demi = (vertical ? VERTICAL.arc : w.arc) * Math.PI / 360, cause = w.cut ? 'blade' : 'melee', reach = w.reach + (vertical ? VERTICAL.portee : 0);
@@ -204,11 +208,13 @@ function fireMelee(state, w, st, vertical = false) {
     frappees.push(n); state.events.push({ type: 'carHit', x: x - c * 3, y: y - s * 3, n, melee: true });
   }
   state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
+  if (hits) state.arret = Math.max(state.arret || 0, vertical ? ARRET_VERTICAL : ARRET_COUP);
 }
 
 export function fire(state, vertical = false) {
   const p = state.player, w = WEAPONS[p.weapon], st = state.arsenal[p.weapon];
   if (st.cd > 0) return;
+  if (vertical && w.type === 'melee' && p.cdVertical > 0) return;   // coup vertical pas encore prêt
   if (st.ammo <= 0) {
     state.events.push({ type: 'empty' });
     st.cd = .3; p.weapon = 'pistol';
@@ -216,7 +222,7 @@ export function fire(state, vertical = false) {
   }
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
-  if (w.type === 'melee') { fireMelee(state, w, st, vertical); if (vertical) st.cd *= VERTICAL.cd; return; }
+  if (w.type === 'melee') { fireMelee(state, w, st, vertical); if (vertical) { st.cd *= VERTICAL.cd; p.cdVertical = VERTICAL.attente; } return; }
   fireBullets(state, w, st);
   if (w.mag) st.mag--;
   st.ammo--;                                        // Infinity le reste

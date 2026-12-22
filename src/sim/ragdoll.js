@@ -19,6 +19,7 @@
 import { ETYPES } from './config.js';
 import { solidCell } from './game.js';
 import { eclater } from './gibs.js';
+import { lancerJeu, tirerFils } from './marionnette.js';
 
 export const MAX_CORPSES = 40;
 export const HMC = 8, HAUTEUR_PERSO = 65;
@@ -161,16 +162,28 @@ export function spawnRagdoll(state, e, cause) {
 }
 // Renversé vivant (game.js : coup de batte) : son corps tombe pour de vrai (state.chutes, e.chute), sans entrer dans le tas ;
 // relever : il le quitte pour se remettre debout ; mourirAuSol : tué à terre, ce corps devient son cadavre.
-export function chuter(state, e) { const c = corps(state, e, 'melee'); c.vivant = true; (state.chutes ||= []).push(c); e.chute = c; return c; }
+// debout : le corps part de la pose debout même si e.crawl est déjà vrai (il vient de perdre ses jambes : il tombe).
+export function chuter(state, e, debout = false) { const c = corps(state, debout ? { ...e, crawl: false } : e, 'melee'); c.vivant = true; (state.chutes ||= []).push(c); e.chute = c; return c; }
+// Se relève en poupée de chiffon : des fils tirent son corps tombé vers le haut (marionnette.js) ; relever() à la fin.
+export function seRelever(state, e) { if (e.chute && !e.chute.jeu) lancerJeu(e.chute, 'releve'); }
+// Mort lente : le cadavre est tout de suite un ragdoll, tenu un moment par des fils (marionnette.js : genoux, pas, rampe).
+export function mourirEnMarionnette(state, e, cause, mode) {
+  e.doux = true; const c = spawnRagdoll(state, e, cause); e.doux = false;
+  lancerJeu(c, mode);
+  return c;
+}
 function oter(state, e) { const i = state.chutes.indexOf(e.chute); if (i >= 0) state.chutes.splice(i, 1); const c = e.chute; e.chute = null; return c; }
 export function relever(state, e) {
   const c = oter(state, e); if (!c) return;
   const [t, b] = [c.pts[0], c.pts[2]];
-  e.x = b.x; e.y = b.y; e.ang = Math.atan2(b.y - t.y, b.x - t.x);   // se relève face à ses pieds
+  e.x = b.x; e.y = b.y;
+  if (c.jeu && c.jeu.mode === 'releve') e.ang = Math.atan2(c.jeu.fy, c.jeu.fx);   // face où il s'est relevé
+  else e.ang = e.crawl ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.y - t.y, b.x - t.x);   // rampant : tête devant ; sinon face à ses pieds
+  c.jeu = null;
 }
 export function mourirAuSol(state, e, cause) {
   const c = oter(state, e);
-  Object.assign(c, { vivant: false, cause, armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, burnt: cause === 'fire' || e.burn > 0, settled: false, still: 0, life: 0, deathT: 0 });
+  Object.assign(c, { vivant: false, jeu: null, cause, armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, burnt: cause === 'fire' || e.burn > 0, settled: false, still: 0, life: 0, deathT: 0 });
   state.corpses.push(c);
   while (state.corpses.length > MAX_CORPSES) aplatir(state);
   return c;
@@ -184,8 +197,8 @@ function corps(state, e, cause) {
   const L = Float64Array.from(TIGES, ([a, b]) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y, pts[a].z - pts[b].z));
   // élan : dans le sens du coup reçu ; sans coup, il tombe en arrière
   const ha = e.hitAng !== undefined ? e.hitAng : ang + Math.PI, expl = cause === 'explosion';
-  const M = ((expl ? rand(state, 260, 420) : cause === 'heavy' ? rand(state, 170, 260) : cause === 'fire' ? 25 : rand(state, 70, 130)) + Math.hypot(e.kvx || 0, e.kvy || 0) * .45) * (expl ? 1 : KH);
-  const haut = (expl ? rand(state, 220, 380) : e.souleve ? rand(state, 230, 320) : cause === 'heavy' ? rand(state, 40, 90) : 0) * K;   // souleve : uppercut
+  const M = e.doux ? 8 : ((expl ? rand(state, 260, 420) : cause === 'heavy' ? rand(state, 170, 260) : cause === 'fire' ? 25 : rand(state, 70, 130)) + Math.hypot(e.kvx || 0, e.kvy || 0) * .45) * (expl ? 1 : KH);
+  const haut = e.doux ? 0 : (expl ? rand(state, 220, 380) : e.souleve ? rand(state, 230, 320) : cause === 'heavy' ? rand(state, 40, 90) : 0) * K;   // souleve : uppercut
   pts.forEach((p, i) => {
     const m = M * (expl ? rand(state, .8, 1.2) : ELAN[i]) * rand(state, .85, 1.15), a = ha + rand(state, -.35, .35);
     const vz = haut * (expl || e.souleve ? rand(state, .8, 1.2) : ELAN[i]), marge = RAYONS[i] * H;
@@ -245,6 +258,7 @@ function pas(state, c) {
     if (bloque(state, p.x, p.y, m)) p.y = p.py - vy * .3;
     if (poser(state, p, m, p.pz)) { p.oz = p.z + Math.min(0, vz) * .15; p.ox = p.x - vx * .55; p.oy = p.y - vy * .55; }
   }
+  if (c.jeu) tirerFils(c, RD_PAS);                  // marionnette : des fils le tiennent (relevé, mort lente)
   for (let it = 0; it < ITERATIONS; it++) for (let t = 0; t < TIGES.length; t++) {
     const A = pts[TIGES[t][0]], B = pts[TIGES[t][1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - L[t]) / d * .5;
@@ -261,8 +275,8 @@ function pas(state, c) {
     }
     poser(state, p, m, p.pz);
   }
-  if (c.life < .6 && state.rng() < .3) state.events.push({ type: 'goutte', x: pts[1].x, y: pts[1].y, z: pts[1].z, etype: c.type });
-  c.still += RD_PAS;
+  if (c.life < .6 && !c.jeu && state.rng() < .3) state.events.push({ type: 'goutte', x: pts[1].x, y: pts[1].y, z: pts[1].z, etype: c.type });
+  c.still = c.jeu ? 0 : c.still + RD_PAS;           // tenu par des fils : jamais figé
   for (const p of pts) if (Math.abs(p.x - p.rx) + Math.abs(p.y - p.ry) + Math.abs(p.z - p.rz) > BOUGE * H) {
     c.still = 0; for (const q of pts) { q.rx = q.x; q.ry = q.y; q.rz = q.z; }
     break;

@@ -30,10 +30,9 @@ import { applyLook, preparerLook } from './look.js';
 import { createCorpses } from './corpses.js';
 import { voxeliserPersonnage } from './voxel.js';
 import { applyMissing, lossesOf, createGibs } from './limbs.js';
-import { prechargerSilhouette, poseFromPoints } from './ragdollPose.js';
+import { prechargerSilhouette, poseFromPoints, figerPose, fondrePose } from './ragdollPose.js';
 import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
-import { RELEVE_S } from '../sim/game.js';
 import { VERTICAL } from '../sim/weapons.js';
 
 export const SEUIL_COURSE = 90;            // px/s
@@ -47,7 +46,9 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
-const RENVERSE = [-80 * Math.PI / 180, 5, 0];     // renversé par la batte : sur le dos (bascule en arrière, hauteur, avance)
+const TOURNE = 16;                         // 1/s : vitesse à laquelle le héros se tourne vers sa visée
+const SAUT_S = .34, SAUT_H = 11;           // coup vertical : durée (s) et hauteur du petit saut du héros
+const FONDU_S = .3;                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -127,24 +128,19 @@ export function createActors(scene, packId, opts = {}) {
     a.coup = Math.max(0, a.coup - dt);
   }
 
-  // Renversé (game.js : e.chute) : le personnage suit son corps qui tombe ; puis il se relève (RELEVER, sinon debout d'un coup).
-  const RELEVER = 'LayToIdle';
+  // À terre (game.js : e.chute) : renversé, en train de se relever ou de tomber sans jambes, le personnage EST son corps physique
+  // (ragdoll.js, tiré par des fils pour se relever : marionnette.js). Rendu à l'animation, il part de la dernière pose du ragdoll.
   function animate(a, x, y, z0, ang, anim, dt, e = null) {
     const o = a.character.object3D;
-    if (e && e.chute && anim === 'auSol') {
+    if (e && e.chute) {
       a.x = x; a.y = y; a.chute = true; a.clip = null;
       o.rotation.y = Math.PI / 2 - ang;
       if (!poseFromPoints(a.character, e.chute.pts, { alpha: 1, poids: 1 })) o.position.set(x, z0 || 0, y);
       return;
     }
     if (a.chute) {
-      a.chute = false; a.renverse = false; a.character.setPosture(0, 0, 0);
-      const c = a.character, debout = c.hasClip(RELEVER);
-      c.play(debout ? RELEVER : 'idle', { loop: false, fade: .08 }); a.clip = debout ? RELEVER : 'idle'; a.releve = !debout;
-    }
-    if (a.releve) {                                  // sans clip : du dos à debout, posture menée image par image
-      if (e && e.anim === 'releve') { const f = Math.min(1, Math.max(0, 1 - e.auSol / RELEVE_S)), k = 1 - f * f * (3 - 2 * f); a.character.poserPosture(RENVERSE[0] * k, RENVERSE[1] * k, 0); }
-      else { a.releve = false; a.character.poserPosture(0, 0, 0); }
+      a.chute = false; a.sol = false; a.character.setPosture(0, 0, 0);
+      a.fondu = figerPose(a.character); a.fonduT = 0; a.fonduRot = o.rotation.y;
     }
     const recule = e && e.type === 'spitter' && (x - a.x) * Math.cos(ang) + (y - a.y) * Math.sin(ang) < 0;   // marche en arrière
     if (dt > 0) {
@@ -156,18 +152,16 @@ export function createActors(scene, packId, opts = {}) {
     o.rotation.y = Math.PI / 2 - ang;
     if (e && e.crawl) ramper(a, e, dt);
     else {
-      const auSol = anim === 'auSol';                 // renversé (game.js : AU_SOL_S) ; « releve » : la posture revient à debout
-      if (auSol !== !!a.renverse && e && !a.releve) { a.renverse = auSol; a.character.setPosture(...(auSol ? RENVERSE : [0, 0, 0])); }
-      if (auSol || anim === 'releve') anim = 'idle';
-      const clip = a.clip === RELEVER && e && e.anim === 'releve' ? RELEVER : clipFor(anim, a.v);
+      if (anim === 'auSol' || anim === 'releve') anim = 'idle';   // sans corps tombé (capsules, tests) : debout
+      const clip = clipFor(anim, a.v);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
         a.clip = clip;
       }
-      a.character.setSpeed(clip === RELEVER ? 1.4 : rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));   // relevé : 1,53 s de clip en RELEVE_S
+      a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));
     }
     if (e) {
-      if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl && !a.renverse) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
+      if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
       else if (a.reacT !== undefined && a.character.reaction()) { a.reacT += dt; a.character.setReaction(e.reac, a.reacT); }
       if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
       const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
@@ -176,25 +170,16 @@ export function createActors(scene, packId, opts = {}) {
     }
     a.anim = anim;
     a.character.update(dt);
+    if (a.fondu) {                                   // sort du ragdoll en douceur
+      a.fonduT += dt;
+      if (a.fonduT >= FONDU_S) a.fondu = null;
+      else {
+        const k = a.fonduT / FONDU_S, w = 1 - k * k * (3 - 2 * k), r = o.rotation.y, d = Math.atan2(Math.sin(a.fonduRot - r), Math.cos(a.fonduRot - r));
+        fondrePose(a.fondu, w); o.rotation.y = r + d * w;   // le corps tourne vers où il regarde en même temps
+      }
+    }
   }
 
-  // Mort lente (game.js : AGONIE) : à genoux, quelques pas titubants ou à terre en rampant un peu, puis le cadavre prend le relais.
-  const AGENOUX = 'Fixing_Kneeling';
-  function agoniser(a, m, dt) {
-    const c = a.character, e = m.e, o = c.object3D, f = Math.min(1, m.t / m.duree);
-    a.x = e.x; a.y = e.y; o.position.set(e.x, e.z0 || 0, e.y); o.rotation.y = Math.PI / 2 - e.ang;
-    if (a.agonie !== m.mode) {
-      a.agonie = m.mode; a.clip = null; c.setReaction(null);
-      if (m.mode === 'genoux') { c.play(c.hasClip(AGENOUX) ? AGENOUX : 'idle', { loop: false, fade: .2 }); c.setPosture(0, -3, 0); }
-      else if (m.mode === 'pas') c.play('walk', { fade: .2 });
-      else { a.sol = true; c.play(coucher(c), { fade: .3 }); }
-    }
-    if (m.mode === 'genoux') { c.setSpeed(1.4); c.setElan(f * f * .5, 0); }        // tombe à genoux, s'affaisse vers l'avant
-    else if (m.mode === 'pas') { c.setSpeed(.55); c.setElan(.15 + f * .45, 0); }   // titube, penché de plus en plus
-    else c.setSpeed(m.t > .55 ? .45 : .1);                                           // à terre, rampe un peu
-    applyMissing(c, lossesOf(e));
-    c.update(dt);
-  }
 
   // Arme à montrer : celle qui a tiré dans l'image, sinon celle du joueur. À la dernière munition la simulation
   // a déjà changé d'arme ; flash et balles doivent quand même sortir du bon canon.
@@ -232,7 +217,15 @@ export function createActors(scene, packId, opts = {}) {
       c.setReload(reste > 0 ? 1 - reste / w.reload : -1);
     }
     const anim = state.over ? 'death' : p.moving ? 'run' : 'idle';
-    animate(hero, p.x, p.y, p.z0, p.angle, anim, dt);
+    for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'swing' && state.events[i].incline === 2) hero.saut = 0;
+    // il se tourne : l'angle affiché rattrape la visée en ~0,1 s (TOURNE /s), d'un coup au premier appel
+    if (hero.cap === undefined || state.over) hero.cap = p.angle;
+    else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
+    c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
+    animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
+    if (hero.saut !== undefined && hero.saut < SAUT_S) {   // coup vertical : petit saut sur place
+      hero.saut += dt; c.object3D.position.y += Math.sin(Math.min(1, hero.saut / SAUT_S) * Math.PI) * SAUT_H;
+    }
   }
 
   function findCorpse(state, id) {
@@ -280,10 +273,6 @@ export function createActors(scene, packId, opts = {}) {
         if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
         a.stamp = stamp;
         animate(a, e.x, e.y, e.z0, e.ang, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
-      }
-      for (let i = 0; i < (state.agonies ? state.agonies.length : 0); i++) {
-        const m = state.agonies[i], a = vivants.get(m.e.id);
-        if (a) { a.stamp = stamp; agoniser(a, m, dt); }
       }
       for (const [id, a] of vivants) {
         if (a.stamp === stamp) continue;

@@ -24,7 +24,7 @@ const RETOUR_RECUL = 11;                           // 1/s
 const VITESSE_POSTURE = 10;                        // 1/s
 // Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24;
-const DEPASSE = 12 * Math.PI / 180;                // le mouvement déborde un peu l'arc touché, des deux côtés
+const DEPASSE = 28 * Math.PI / 180;                // le mouvement déborde largement l'arc touché, des deux côtés : un geste ample
 
 // Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
 // Y : vers le haut, Z : vers l'avant ; angle positif autour de X = penché en avant). Monte en REAC_MONTEE s, retombe en REAC_S.
@@ -71,7 +71,7 @@ export function createCharacter(loadedPack, role, outfit) {
   let speed = 1;
   let armeId = null, modeles = [], tireur = null;  // modèles accrochés ; tireur : celui du dernier tir
   let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
-  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0 };   // voir aimPose.js
+  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0, vrille: 0 };   // voir aimPose.js
   let coupT = Infinity, coupDemi = 0, coupTenu = 0;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
   // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
   const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
@@ -237,6 +237,8 @@ export function createCharacter(loadedPack, role, outfit) {
     swing(sens, arc, tenue, incline = 0) { geste.sens = sens; geste.incline = incline; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
     // Avancement de la recharge, de 0 à 1 ; −1 : aucune.
     setReload(avancement) { geste.recharge = avancement; },
+    // Le corps se tourne moins vite que la visée : vrille (rad, autour de la verticale) à ajouter pour le buste, les bras et l'arme.
+    setVrille(v) { geste.vrille = v; },
     // Bout du canon (monde), copié dans `out` ; null si aucune arme n'est en main. Sans rang : celui du dernier tir ; sinon 0,
     // main droite, ou 1, main gauche (pistolets akimbo).
     // Arme en main (la première) : creux de la main et bout de l'arme dans le monde ; false sans arme.

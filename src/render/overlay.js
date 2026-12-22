@@ -9,6 +9,7 @@
 // La carte passe par map.id ('city' : palette et cadrage de la ville ; sinon ceux de l'arène).
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { toucheArme, THEME } from './hud.js';
+import { VERTICAL } from '../sim/weapons.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -163,6 +164,12 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
+      const cdv = state.player.cdVertical, w = WEAPONS[state.player.weapon];
+      if (cdv > 0 && w && w.type === 'melee' && !state.over) {   // coup vertical pas prêt : un anneau se remplit sous le héros
+        const [sx, sy] = view.groundToScreen(state.player.x, state.player.y, 0), f = 1 - cdv / VERTICAL.attente;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
+      }
       for (const f of textes) {
         if (f.vie <= 0) continue;
         f.vie -= dt; f.h += MONTEE * dt;

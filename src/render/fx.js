@@ -304,7 +304,7 @@ export function createFx(scene, opts = {}) {
   trainees.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TRAINEES * 3), 3);
   trainees.count = 0; trainees.frustumCulled = false; trainees.renderOrder = 1;
   scene.add(trainees);
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _q2 = new THREE.Quaternion();
 
   // --- traces de gouttes : petits pavés plats, allongés dans le sens de la goutte ; posés, ils ne coûtent plus rien
   const traces = new THREE.InstancedMesh(voxelGroup([{ x: 0, y: 0, z: 0, w: 1, h: 1, d: 1, couleur: '#ffffff' }], 1).translate(-.5, -.5, -.5), materiauVoxel(), MAX_TRACES);
@@ -347,7 +347,40 @@ export function createFx(scene, opts = {}) {
     decSang.instanceMatrix.needsUpdate = true; decBrul.instanceMatrix.needsUpdate = true;
   }
 
+  // Sang sur les murs : une balle qui traverse un zombie adossé à un mur y projette son sang, sur la face que touche la
+  // trajectoire, à la hauteur de l'impact. Plaques debout, MAX_MURS au plus (les plus anciennes sont reprises).
+  const MAX_MURS = 80, PORTEE_MUR = 75;
+  const murMat = new THREE.MeshStandardMaterial({ map: tacheSang(), color: 0xffffff, transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const murs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), murMat, MAX_MURS);
+  murs.name = 'sang:murs'; murs.frustumCulled = false; murs.renderOrder = 1;
+  murs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_MURS * 3).fill(1), 3);
+  _m.makeScale(0, 0, 0); for (let i = 0; i < MAX_MURS; i++) murs.setMatrixAt(i, _m);
+  scene.add(murs);
+  let murSuivant = 0, nMurs = 0;
+  const _n = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1);
+  function sangAuMur(e) {
+    if (!carte || (e.cause !== 'bullet' && e.cause !== 'heavy')) return;
+    const c = Math.cos(e.ang), s = Math.sin(e.ang), T = carte.tile, t = ETYPES[e.etype];
+    let px = e.x, py = e.y;
+    for (let d = 2; d <= PORTEE_MUR; d += 2) {
+      const x = e.x + c * d, y = e.y + s * d;
+      if (!isWall(carte, x, y)) { px = x; py = y; continue; }
+      const colChange = Math.floor(x / T) !== Math.floor(px / T), surX = colChange && (Math.floor(y / T) === Math.floor(py / T) || Math.abs(c) > Math.abs(s));
+      let wx, wy;
+      if (surX) { wx = (c > 0 ? Math.floor(x / T) * T : (Math.floor(x / T) + 1) * T) - Math.sign(c) * .6; wy = py + (wx - px) * s / (c || 1e-6); _n.set(-Math.sign(c), 0, 0); }
+      else { wy = (s > 0 ? Math.floor(y / T) * T : (Math.floor(y / T) + 1) * T) - Math.sign(s) * .6; wx = px + (wy - py) * c / (s || 1e-6); _n.set(0, 0, -Math.sign(s)); }
+      const loin = d / PORTEE_MUR, taille = (e.cause === 'heavy' ? 34 : 24) * (1.15 - .5 * loin) * entre(.8, 1.2);
+      const h = (e.crawl ? HAUT_SANG_SOL : HAUT_SANG * (t ? t.scale : 1)) + (e.z0 || 0) + entre(-5, 7) - loin * 8;   // plus bas plus loin : la gerbe retombe
+      _p.set(wx, Math.max(taille * .3, h), wy); _q.setFromUnitVectors(_z, _n).multiply(_q2.setFromAxisAngle(_z, alea() * 6.28)); _s.set(taille, taille * entre(.8, 1.3), 1);
+      _m.compose(_p, _q, _s); murs.setMatrixAt(murSuivant, _m); murs.setColorAt(murSuivant, sangDe(e.etype));
+      murs.instanceMatrix.needsUpdate = true; murs.instanceColor.needsUpdate = true;
+      murSuivant = (murSuivant + 1) % MAX_MURS; nMurs = Math.min(MAX_MURS, nMurs + 1);
+      return;
+    }
+  }
+
   let secousse = 0, secT = 0, rnd = 12345, secoue = false;
+  const chocs = [], CHOC_S = .42, CHOC_GEANT = 8;   // géant tué : la secousse vient quand son corps touche le sol (temps du monde)
   const _camSauve = new THREE.Vector3();
   const alea = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
   const secouer = px => { if (px > secousse) secousse = px; };
@@ -464,12 +497,13 @@ export function createFx(scene, opts = {}) {
         if (e.type === 'shot') {
           const ec = eclatTir(e.weapon);
           tir(e, bouche, ec[0], ec[1], ECLAIR); secouer(secousseTir(e.weapon));
-        } else if (e.type === 'swing') { lancerArc(e); if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 2.5 : 4);
+        } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) secouer(e.hits > 0 ? 12 : 7); else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
         } else if (e.type === 'impact') ricocher(e, bouche ? bouche.y : HAUT_DEFAUT);
         else if (e.type === 'hit') {
-          gicler(e, part);
+          gicler(e, part); sangAuMur(e);
         } else if (e.type === 'death') {
           const teinte = sangDe(e.etype), sol = solDe(e.etype);
+          if (e.etype === 'brute' && !e.eclate) chocs.push(CHOC_S);
           decal(decSang, e.x, e.y, 46 + alea() * 18, alea() * 6.28, sol);
           if (e.eclate) { decal(decSang, e.x + entre(-14, 14), e.y + entre(-14, 14), 100, alea() * 6.28, sol); eclabousser(e.x, 30 + (e.z0 || 0), e.y, 16, 50, 220, 240, 3.2, teinte); }
           else if (e.headless) eclabousser(e.x, (e.crawl ? HAUT_SANG_SOL : 56) + (e.z0 || 0), e.y, 8, 20, 90, 150, 2.6, teinte, e.ang, 1.2);
@@ -548,6 +582,7 @@ export function createFx(scene, opts = {}) {
       trainees.count = n;
       if (n) { trainees.instanceMatrix.needsUpdate = true; trainees.instanceColor.needsUpdate = true; }
       parts.update(dt);
+      for (let i = chocs.length - 1; i >= 0; i--) if ((chocs[i] -= dt) <= 0) { chocs.splice(i, 1); secouer(CHOC_GEANT); }   // un géant touche le sol
       if (secousse > 0) { secT += dtReel; secousse = Math.max(0, secousse - dtReel * 40); }
     },
 
@@ -572,6 +607,7 @@ export function createFx(scene, opts = {}) {
     // Arme de mêlée en main, à chaque image (main.js) : base (main) et bout, dans le monde. La traînée des coups les suit.
     suivreArme(base, bout) { armeVue.base.copy(base); armeVue.bout.copy(bout); armeVue.image = armeVue.connue = true; },
     reset() {
+      _m.makeScale(0, 0, 0); for (let i = 0; i < MAX_MURS; i++) murs.setMatrixAt(i, _m); murs.instanceMatrix.needsUpdate = true; murSuivant = nMurs = 0;
       echantillons.length = 0; trActif = 0; trainee.visible = false;
       for (const l of [bigs, smalls, flashs]) for (const p of l) { p.actif = false; p.s.visible = false; p.delay = 0; }
       for (const L of [lumTir, ...lumExpl]) { L.l.intensity = 0; L.max = 0; }
@@ -581,7 +617,7 @@ export function createFx(scene, opts = {}) {
       ring.clear(); hauteur = 0; iTrace = traces.count = 0;
       for (const id in arcs) { arcs[id].t = ARC_S; arcs[id].m.visible = false; }
       trainees.count = 0; dessinerCrachats(null, 0); parts.reset();
-      secousse = 0; secT = 0;
+      secousse = 0; secT = 0; chocs.length = 0;
     },
 
     // Diagnostic / tests

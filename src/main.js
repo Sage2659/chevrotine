@@ -216,6 +216,7 @@ try {
   function renderStudio(dt) {
     if (apercuNeuf && pack) { apercuNeuf = false; garde('Aperçu du personnage', () => studio.montrer(pack, apercu)); }
     const l = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    studio.tourner(input.stickDroitX());           // stick droit : il tourne sur lui-même
     studio.image(dt, l, h, cadreLook(l, h, menu.panneauLook()));
   }
 

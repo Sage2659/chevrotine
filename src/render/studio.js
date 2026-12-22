@@ -49,6 +49,7 @@ export function cadreLook(largeur, hauteur, panneau) {
   return { part: panneau.left / 2 / largeur, partH: .5, vu: HAUT_VU * Math.max(1, demi * 2 / panneau.left) };
 }
 
+const VITESSE_MAIN = 4, TENU_MAIN_S = 2.5;        // rad/s au stick à fond ; s avant que le tour automatique reprenne
 export function createStudio(renderer) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   scene.background = new THREE.Color(0x24272e);
@@ -58,7 +59,7 @@ export function createStudio(renderer) {
   const socle = new THREE.Mesh(geometrieSocle(), materiauVoxel()); socle.receiveShadow = true;
   scene.add(new THREE.AmbientLight(0xffffff, 1), soleil, contre, face, socle);
   camera.position.set(0, 33 + 62, 340); camera.lookAt(0, 33, 0);
-  let heros = null, maille = null, tenu = null, respirer = null, t = 0, tour = DEPART, attente = FACE_S;
+  let heros = null, maille = null, tenu = null, respirer = null, t = 0, tour = DEPART, attente = FACE_S, manuel = 0, tenuMain = 0;
   return {
     scene, camera,
     montrer(pack, look) {
@@ -70,10 +71,14 @@ export function createStudio(renderer) {
       if (tenu) tenu.liberer();
       tenu = neuf; attente = FACE_S;
     },
+    // Stick droit de la manette (−1 à 1) : le joueur fait tourner le personnage ; lâché, il reste ainsi TENU_MAIN_S puis reprend son tour.
+    tourner(v) { manuel = Math.abs(v) > .05 ? v : 0; },
     image(dt, largeur, hauteur, { part = .5, partH = .5, vu = HAUT_VU } = {}) {
       if (heros) {
         t += dt; respirer(t);
-        if (attente > 0) { attente -= dt; const e = Math.atan2(Math.sin(tour - DEPART), Math.cos(tour - DEPART)); tour = DEPART + e * Math.exp(-6 * dt); }
+        if (manuel) { tour += manuel * VITESSE_MAIN * dt; tenuMain = TENU_MAIN_S; attente = 0; }
+        else if (tenuMain > 0) tenuMain -= dt;
+        else if (attente > 0) { attente -= dt; const e = Math.atan2(Math.sin(tour - DEPART), Math.cos(tour - DEPART)); tour = DEPART + e * Math.exp(-6 * dt); }
         else tour += dt * Math.PI * 2 / TOUR_S;
         heros.object3D.rotation.y = tour;
       }

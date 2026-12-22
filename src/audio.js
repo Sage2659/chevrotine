@@ -143,7 +143,7 @@ export function createAudio(opts = {}) {
       const recette = RECETTES[nom], t = horloge();
       if (!recette && !ENREGISTREMENTS[nom] || t - (derniers.get(nom) ?? -Infinity) < (ECARTS[nom] || ECART)) return;
       derniers.set(nom, t);
-      ton = Math.sqrt(echelle);                      // au quart de la vitesse : une octave plus bas
+      ton = Math.sqrt(Math.max(.25, echelle));       // au quart de la vitesse : une octave plus bas, jamais plus
       try { if (enregistres[nom] && enregistres[nom].length) jouerFichier(nom); else if (recette) recette(); } catch (e) { console.warn('Son ignoré :', nom, e.message); }
     },
     handle(events, echelle = 1) {

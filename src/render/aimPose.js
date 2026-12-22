@@ -65,6 +65,7 @@ export const PAUME = { r: new THREE.Vector3(.2, 2.6, 5), l: new THREE.Vector3(-1
 const FUSIL = { main: [-5.5, 46.5, 8.5], buste: -34 };
 const COUP = { y: 43, rayon: 13, montee: 4 };
 const INCLINE = .55, HAUT_DIAG = 11, UPPERCUT = 2.3;               // coup en diagonale : plan penché (rad), mains de +HAUT_DIAG à −HAUT_DIAG unités
+const DEUX_MAINS = 7;                               // coup vertical : la main gauche, à tant d'unités au-dessus de la droite sur le manche
 const POSES = {
   pistol: { main: [-2, 50, 15.5], buste: 0 },
   dual: { main: [-7, 48.5, 14.5], gauche: [7, 48.5, 14.5], buste: 0 },
@@ -137,6 +138,7 @@ export function createAimPose(object3D, clip) {
       corriges.forEach((o, i) => avant[i].copy(o.quaternion)); modifie = true;
       object3D.updateWorldMatrix(true, true);
       object3D.getWorldQuaternion(qPerso);
+      if (geste.vrille) qPerso.premultiply(q.setFromAxisAngle(Y, geste.vrille));   // jambes en retard sur la visée : le buste et l'arme, eux, y sont
       // buste : balancement des hanches réduit, puis tourné selon l'arme ; la tête regarde la cible
       os.spine_01.getWorldQuaternion(qBuste).premultiply(q.copy(qPerso).invert());
       const buste = pose.buste * Math.PI / 180;
@@ -170,6 +172,9 @@ export function createAimPose(object3D, clip) {
         }
         saisir('l', taille);
       } else if (pose.gauche) { placer(...pose.gauche); saisir('l', taille); }
+      else if (incline === 2 && pose.garde && coup > .05) {   // coup vertical : la main gauche saisit le manche au-dessus de la droite
+        prise.addScaledVector(main.set(0, 0, 1).applyQuaternion(qArme), DEUX_MAINS * taille); saisir('l', taille);
+      }
     },
     restore() {
       if (!modifie) return;

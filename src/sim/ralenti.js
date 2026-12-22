@@ -4,7 +4,9 @@
 // state.ralentiT : s réelles écoulées depuis le début, −1 : aucun. state.echelleTemps : part du temps réel que le monde a vécue
 // pendant le dernier pas (1 en temps normal) ; écrite ici seulement, au début du pas. Le pas où le dernier ennemi meurt est donc entier.
 // Événement ralenti { debut } : vrai au départ, faux à la fin.
-export const LENT = .25, LENT_S = 1.2, RETOUR_S = .3;
+// Long ralenti pour souffler : jusqu'à LENT_S s réelles ; n'importe quel bouton (sauf la direction) l'arrête et lance la vague
+// suivante (game.js : input.passer).
+export const LENT = .12, LENT_S = 15, RETOUR_S = .3;
 const TOTAL = LENT_S + RETOUR_S;
 
 // Temps du monde écoulé t secondes réelles après le début : lent, puis une remontée douce. La différence de deux valeurs donne le

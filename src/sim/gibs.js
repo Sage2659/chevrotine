@@ -53,7 +53,7 @@ export function loseLeg(state, e, side) {
   e[cle] = false;
   spawnGib(state, e, 'leg', .9, side);
   evenement(state, e, 'leg', side);
-  if (!e.crawl) { e.crawl = true; e.stagger = .6; e.lent = .25; e.auSol = 0; }
+  if (!e.crawl) { e.crawl = true; e.stagger = .6; e.lent = .25; e.auSol = 0; e.tombe = true; }   // tombe : game.js (tomberRampant)
   e.speed = ETYPES[e.type].speed * (e.legL || e.legR ? .42 : .32) * rand(state, .9, 1.1);
 }
 
