@@ -35,6 +35,7 @@ import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
 import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 import { GENRES } from '../sim/executions.js';
+import { PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
 import { poseExecution } from './execPose.js';
 
@@ -218,6 +219,7 @@ export function createActors(scene, packId, opts = {}) {
   // Arme à montrer : celle qui a tiré dans l'image, sinon celle du joueur. À la dernière munition la simulation
   // a déjà changé d'arme ; flash et balles doivent quand même sortir du bon canon.
   function armeAffichee(state, p, j) {
+    if (p.porte) return 'glaciere';                   // roguelite : les deux mains prises (sim/porter.js)
     for (let i = state.events.length - 1; i >= 0; i--) {
       const e = state.events[i];
       if ((e.j || 0) === j && (e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;
@@ -244,12 +246,13 @@ export function createActors(scene, packId, opts = {}) {
     const arsenal = p.arsenal || state.arsenal;
     c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);
-    c.setRepos(!!p.repos);
+    c.setRepos(!!p.repos && !p.porte);
+    c.setPied(p.porte && p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1);
     if (mort) c.setUpperClip(null);
     else {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
       for (let i = 0; i < state.events.length; i++) if (mien(state.events[i])) animerTir(c, state.events[i], p);
-      const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal ? arsenal[p.weapon].reloadT : 0;
+      const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal && !p.porte ? arsenal[p.weapon].reloadT : 0;
       c.setReload(reste > 0 ? 1 - reste / reglee(w, arsenal[p.weapon]).reload : -1);
     }
     let anim = mort ? 'death' : p.moving ? 'run' : 'idle';

@@ -125,6 +125,14 @@ export function createCharacter(loadedPack, role, outfit) {
     const a = Math.acos(Math.max(.2, 1 - plie / longJambe));
     for (const c of ['l', 'r']) { tournerOs('thigh_' + c, AX, -a); tournerOs('calf_' + c, AX, 2 * a); tournerOs('foot_' + c, AX, -a); }
   }
+  // Coup de pied (setPied) : le genou droit monte, la jambe se détend devant lui, revient. pied : avancement de 0 à 1, −1 : aucun.
+  let pied = -1;
+  function appliquerPied() {
+    const w = lisse01(Math.min(1, pied / .22, (1 - pied) / .34)), tendu = lisse01(Math.min(1, Math.max(0, (pied - .16) / .17)));
+    object3D.updateMatrixWorld(true); object3D.getWorldQuaternion(_qPerso);
+    if (geste.vrille) _qPerso.premultiply(_qd.setFromAxisAngle(_ax.set(0, 1, 0), geste.vrille));   // vers la visée
+    tournerOs('thigh_r', AX, -1.8 * w); tournerOs('calf_r', AX, (1.8 - 1.65 * tendu) * w); tournerOs('foot_r', AX, .35 * w);
+  }
   function appliquerRampe() {
     object3D.updateMatrixWorld(true);
     _f.set(0, 0, 1).applyQuaternion(object3D.quaternion); _f.y = 0; _f.normalize();
@@ -295,6 +303,8 @@ export function createCharacter(loadedPack, role, outfit) {
     setExec(p) { geste.exec = p; },
     // Accroupi, ou un genou plié : le bassin descend de `u` unités de jeu.
     setPlie(u) { plieVoulu = u; },
+    // Coup de pied : avancement de 0 à 1 ; −1 : aucun.
+    setPied(u) { pied = u; },
     setRepos(oui) { reposVoulu = oui ? 1 : 0; },
     setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = geste.derriere = 0; armeFrappe = false; armeT = Infinity; geste.recharge = -1; coupT = Infinity; } },
     // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
@@ -385,6 +395,7 @@ export function createCharacter(loadedPack, role, outfit) {
       if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
       if (plie > 0) appliquerPlie();
       if (chasse.w > 0) appliquerChasse();
+      if (pied >= 0) appliquerPied();
       if (perso.apresPose) perso.apresPose();
     },
     // Crawl des bras par-dessus le clip (rampants) ; false : bras laissés au clip.

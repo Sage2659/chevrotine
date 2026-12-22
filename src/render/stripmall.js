@@ -8,14 +8,13 @@ import * as THREE from 'three';
 import { TILE_VILLE as T } from '../sim/city.js';
 import { COMMERCES, STATION } from '../sim/stripmall.js';
 import { percer } from './occlusion.js';
-import { detruire, ecrire as poserTexte, semer as poserBoites } from './decor.js';
+import { alea, detruire, ecrire as poserTexte, semer as poserBoites } from './decor.js';
 
 const MUR_H = 80, HAUT_BOUTIQUE = 84, FONDU = 5;     // unités (hauteurMur, buildingMesh.js) ; vitesse d'effacement des toits (/s)
 const BORDEAUX = '#7d2430', CREME = '#e6decd', SOMBRE = '#3a3a3d', ACIER = '#8f979e';
 const ZINC = ['#7c8489', '#6f777c'], BOIS = '#8a6238';
 // Produits des rayons, par genre : conserves, boissons, hygiène, jouets, outils.
 const PRODUITS = [['#b8402f', '#d8b04a', '#8a9a4a', '#d9d2c2'], ['#2f6fa8', '#c9453a', '#3f8f5a', '#e8e4d8'], ['#e9e6de', '#8fb8cf', '#d59ab0', '#c8d6a4'], ['#e07b2f', '#4a78c0', '#d8c33a', '#9a4fa0'], ['#7c8489', '#b5552f', '#3f4a52', '#c9a227']];
-const alea = (a, b, c = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 974634497)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export function createStripmall(scene) {
   let g = null, map = null, toit = null, auvent = null, interieur = null, neons = null, rideau = null, enseigne = null, moteur = null, voyant = null, tr = false;

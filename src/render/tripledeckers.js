@@ -10,20 +10,12 @@ import { ENSEIGNES, Z_TOIT } from '../sim/tripledeckers.js';
 import { MODELES, poseVoitures } from './cityProps.js';
 import { VOXEL_U } from './voxel.js';
 import { percer } from './occlusion.js';
-import { detruire, ecrire, semer } from './decor.js';
+import { alea, detruire, ecrire, maillage, sacs, semer } from './decor.js';
 
 const ETAGES = [12, 54, 88], HAUT_PORCHE = 122;      // planchers des porches et leur toit [u] ; les fenêtres sont entre
 const BLANC = '#e9e5da', BLANC_2 = '#d3cec0', NOIR = '#25272b', NOIR_2 = '#34373d', MARCHE = '#a59a86';
-const TOILE = ['#b3a274', '#a8976a', '#bcab7d'], PLANCHE = ['#7a5a38', '#6e5032', '#86653f'], ZINC = '#8b9297';
+const PLANCHE = ['#7a5a38', '#6e5032', '#86653f'], ZINC = '#8b9297';
 const VISEURS = 24, MORCEAU = 26 * T;                // traits de visée montrés à la fois ; côté d'un lot de décor [u]
-const alea = (a, b, c = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 974634497)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-
-function maillage() {                                // grillage : losanges de fil, transparents entre eux
-  const n = 48, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d');
-  c.strokeStyle = 'rgba(190,198,204,.75)'; c.lineWidth = 1.6;
-  for (let i = -n; i <= n * 2; i += 12) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + n, n); c.moveTo(i, 0); c.lineTo(i - n, n); c.stroke(); }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 
 export function createTripledeckers(scene) {
   let g = null, map = null, tr = false, feu = null, gyros = [], t = 0;
@@ -79,16 +71,6 @@ export function createTripledeckers(scene) {
     if (echelle >= 0) secours(B, b);
   }
 
-  function sacs(B, l) {
-    const la = new Set(l.map(([c, r]) => c + ',' + r));
-    for (const [c, r] of l) {
-      const long = la.has(c + 1 + ',' + r) || la.has(c - 1 + ',' + r);
-      for (let h = 0; h < 4; h++) for (let i = 0; i < 3; i++) for (let j = 0; j < (h < 2 ? 2 : 1); j++) {
-        const a = i * 16 + (h % 2 ? 2 : -2), b = (h < 2 ? 5 + j * 17 : 14), f = TOILE[Math.floor(alea(c * 7 + i, r * 5 + j, h) * 3)];
-        if (long) B.push([c * T + a, h * 8, r * T + b, 15.4, 7.4, 17, f]); else B.push([c * T + b, h * 8, r * T + a, 17, 7.4, 15.4, f]);
-      }
-    }
-  }
   const palissades = (B, l) => { for (const [c, r] of l) {
     for (let i = 0; i < 5; i++) B.push([c * T + i * 9.6 + .4, 0, r * T + 21, 8.8, 50 + Math.floor(alea(c, r, i) * 3) * 3, 3, PLANCHE[Math.floor(alea(c, i, r) * 3)]]);
     for (const y of [14, 38]) B.push([c * T, y, r * T + 24, T, 4, 3, PLANCHE[1]]);

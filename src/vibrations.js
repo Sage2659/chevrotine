@@ -10,7 +10,7 @@ export function createVibrations(api, utilisee) {
     handle(events) {
       let v = null;
       for (const e of events) {
-        const w = e.type === 'shot' && WEAPONS[e.weapon], n = w ? (w.pellets > 1 ? GROS_TIR : TIR) : e.type === 'swing' ? e.hits > 0 && COUP : e.type === 'carHit' ? e.melee && COUP : AUTRES[e.type];
+        const w = e.type === 'shot' && WEAPONS[e.weapon], n = w ? (w.pellets > 1 ? GROS_TIR : TIR) : e.type === 'swing' || e.type === 'coupPied' ? e.hits > 0 && COUP : e.type === 'carHit' ? e.melee && COUP : AUTRES[e.type];
         if (n && (!v || n[0] > v[0])) v = n;
       }
       if (!v || !utilisee()) return;

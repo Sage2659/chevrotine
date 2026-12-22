@@ -1,4 +1,4 @@
-// Les onze armes du héros, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+// Les onze armes du héros et la glacière qu'il porte, en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
 //
 // buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
 // jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
@@ -60,6 +60,11 @@ const MODELES = {
   couteau: {                                       // petit couteau de chasse : manche noir, garde, lame courte, tranchant vers −Y
     boites: [b(-1, 2, -5, 6, NOIR), b(-1, 2, -5, 1, METAL), b(-2, 4, 1, 1, METAL, 3), b(-1, 2, 2, 8, ACIER, 1), b(-2, 1, 2, 7, BLANC, 1), b(0, 1, 10, 1, ACIER, 1)],
     muzzle: [0, 0, 11], grip2: null,
+  },
+  glaciere: {                                      // pas une arme : la glacière de médicaments, une main à chaque poignée (sim/porter.js)
+    boites: [b(-14, 14, -8, 16, ROUGE, 24, 13), b(-13, 2, -8.5, 17, '#a92a22', 24.5, 13), b(0, 3, -8.5, 17, BLANC, 25, 13), b(3, 1, -5, 10, CLAIR, 18, 13), b(-1, 2, -3, 6, METAL, 2, 0), b(-1, 2, -3, 6, METAL, 2, 26),
+      b(-10, 8, 8, .6, BLANC, 9, 13), b(-7.4, 2.8, 8.4, .6, ROUGE, 7, 13), b(-9.2, 6.4, 8.4, .6, ROUGE, 2.8, 13), b(3.6, .8, -2, 4, ROUGE, 9, 13), b(3.8, .8, -4.5, 9, ROUGE, 3, 13)],
+    muzzle: [13, 0, 9], grip2: [26, 0, 0],
   },
   hache: {                                         // hache de pompier : manche clair, fer rouge, tranchant vers −Y, pic vers +Y
     boites: [b(-1, 2, -10, 1, NOIR), b(-1, 2, -9, 33, BOIS_CLAIR), b(-1, 2, -9, 7, NOIR, 3), b(-3, 6, 20, 5, ROUGE, 3), b(-6, 3, 19, 7, ROUGE, 2),

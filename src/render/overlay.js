@@ -121,7 +121,7 @@ export function createOverlay(canvas, opts = {}) {
     ctx.moveTo(x, y - g - 7); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + g + 7);
     ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = couleur; ctx.stroke();
     ctx.fillStyle = '#ff9f2e'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-    if (w.mag) chargeur(x, y, reglee(w, a), a);
+    if (w.mag && !p.porte) chargeur(x, y, reglee(w, a), a);
   }
   // Chargeur : un anneau autour du viseur, une section par coup (double canon : deux moitiés). Pleine : orange ; tirée : grise.
   // En recharge, les sections se remplissent dans l'ordre (cartouche par cartouche : à mesure qu'elles entrent).
@@ -138,6 +138,7 @@ export function createOverlay(canvas, opts = {}) {
   }
 
   // ---------- mode roguelite (sim/rogue.js) ----------
+  const AIDE_S = 9; let aideT = 0;                  // le rappel des commandes de la glacière s'efface après quelques secondes
   // Vrai si l'événement est traité ici (les autres suivent leur chemin habituel).
   function evenementRogue(e, state) {
     const p = state.player;
@@ -149,9 +150,12 @@ export function createOverlay(canvas, opts = {}) {
       case 'horde': banniere('LA HORDE', e.appat ? 'Elle court vers l’alarme' : 'Tenez bon, ou fuyez vers la sortie', ROUGE, 3); return true;
       case 'hordeFin': banniere('LA HORDE EST PASSÉE', '', VERT, 2.2); return true;
       case 'nuit': banniere('LA NUIT TOMBE', 'Ils arrivent de partout', BLEU, 3.5); return true;
-      case 'objectif': banniere(...missionDe(state).annonce, VERT, 3.5); return true;
+      case 'prise': aideT = temps + AIDE_S; return true;
+      case 'objectif': aideT = temps + AIDE_S; banniere(...missionDe(state).annonce, VERT, 3.5); return true;
       case 'renforts': banniere('DES RENFORTS', 'Tout ce bruit a rameuté d’autres pillards', ROUGE, 3); return true;
       case 'releveZombie': texteFlottant(e.x, e.y, 'Il se relève…', ROUGE, 15, 1.6); return true;
+      case 'reveil': texteFlottant(e.x, e.y, 'Il se réveille…', ROUGE, 15, 1); return true;
+      case 'pose': texteFlottant(e.x, e.y, 'Glacière posée', '#fff', 14, 0); return true;
       case 'courant': banniere('LE COURANT REVIENT', 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
       case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
       case 'alarme': texteFlottant(e.x, e.y, 'ALARME !', ROUGE, 18, 0); return true;
@@ -162,9 +166,9 @@ export function createOverlay(canvas, opts = {}) {
       default: return false;
     }
   }
-  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…' };
-  const VERBES = { generateur: 'Démarrer', jerrican: 'Prendre' };
-  const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : VERBES[c.sorte] || 'Fouiller';
+  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…', escalier: 'Vous y allez…', glaciere: 'Vous prenez la glacière…' };
+  const VERBES = { generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre' };
+  const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
   // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
   function rogue(state, view) {
@@ -188,7 +192,8 @@ export function createOverlay(canvas, opts = {}) {
       etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : JAUNE);
       }
     }
-    if (p.accroupi) { const abrite = state.map.toits && aCouvert(state, p); etiquette(abrite ? 'À COUVERT' : 'ACCROUPI', sx, sy + (r.fouille || p.soin ? 50 : 30), abrite ? VERT : '#9fb3c8'); }
+    else if (p.porte && temps < aideT) etiquette(opts.auDoigt && opts.auDoigt() ? 'Tir : coup de pied' : `${touche}Poser · tir : coup de pied`, sx, sy + 30, '#c9d0d8');
+    if (p.accroupi) { const abrite = state.map.toits && aCouvert(state, p); etiquette(abrite ? 'À COUVERT' : 'ACCROUPI', sx, sy + (r.fouille || p.soin || p.porte ? 50 : 30), abrite ? VERT : '#9fb3c8'); }
   }
 
   function dessinerBanniere(b) {
@@ -209,7 +214,7 @@ export function createOverlay(canvas, opts = {}) {
     montrer(oui) { if (visible === !!oui) return; visible = !!oui; canvas.style.display = visible ? '' : 'none'; if (visible) resize(); },
     handle(events, state) {
       lot++;
-      let melee = false; for (let i = 0; i < events.length; i++) if (events[i].type === 'swing') melee = true;
+      let melee = false; for (let i = 0; i < events.length; i++) if (events[i].type === 'swing' || events[i].type === 'coupPied') melee = true;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (state.rogue && evenementRogue(e, state)) continue;

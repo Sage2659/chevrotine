@@ -32,7 +32,11 @@ export function sonsBrefs(events, state) {
     case 'alerte': case 'intrigue': if (e.humain) { if (e.type === 'alerte') ajouter('refermer', attenuation(distance(p, e), PORTEE.arme)); break; }   // un humain arme son fusil, il ne grogne pas
       ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
     case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
-    case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : 'portiere'); break;
+    case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : state.map.id === 'downtown' ? 'refermer' : 'portiere'); break;
+    case 'prise': case 'pose': ajouter('refermer', .7); break;
+    case 'passage': ajouter('portiere', .8); break;
+    case 'reveil': ajouter('intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
+    case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
     case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
     case 'victoire': case 'depart': ajouter('depart'); break;
     case 'essouffle': ajouter('souffle'); break;
@@ -51,12 +55,12 @@ export function sonsTenus(state) {
   if (r.fouille) {
     const { c, t } = r.fouille;
     if (c.sorte === 'cadavre' || c.sorte === 'voisin' || c.sorte === 'pillard') out.push(['sac', 1]);
-    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
+    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && c.sorte !== 'escalier' && c.sorte !== 'glaciere' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
   }
   if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
   const sonnent = r.alarmes.filter(a => !a.moteur);    // plusieurs alarmes : une seule boucle, la plus proche
   if (sonnent.length) out.push(['alarme', Math.max(ALARME_MIN, ...sonnent.map(a => attenuation(distance(p, a), PORTEE.alarme)))]);
-  if (r.nuit || r.abri) out.push(['grillons', 1]);
+  if ((r.nuit || r.abri) && !r.zone) out.push(['grillons', 1]);
   return out;
 }
 

@@ -82,6 +82,7 @@ const POSES = {
   pied: { main: [-3.2, 43, 8.8], buste: -12, garde: [52, 22] },
   hache: { main: [-3.2, 42, 8.8], buste: -16, garde: [60, 26] },
   barre: { main: [-3.2, 43, 8.8], buste: -14, garde: [56, 24] },
+  glaciere: { main: [-11.7, 37, 12.5], buste: 0 },                              // portée devant lui, à deux mains
   couteau: { main: [-6, 41, 12], gauche: [7, 40, 9], buste: -12, garde: [16, 14] },   // lame devant, l'autre main en garde
 };
 // Recharge du double canon, selon l'avancement (0 à 1) : canons ouverts de ouvre[0] à ouvre[1], refermés de ferme[0] à ferme[1] ;

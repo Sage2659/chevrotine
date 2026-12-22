@@ -11,12 +11,12 @@ import * as THREE from 'three';
 
 export const CASES = 32, TEXELS = 1024;
 const N = 16, CUBES = CASES * N;                     // cubes par case, par morceau
-export const SOL = { route: 0, trottoir: 1, pave: 2, herbe: 3, sousbois: 4, cour: 5, eau: 6, bati: 7, bord: 8, carrelage: 9 };
-const { route: ROUTE, trottoir: TROTTOIR, pave: PAVE, herbe: HERBE, sousbois: SOUSBOIS, cour: COUR, eau: EAU, bati: BATI, bord: BORD, carrelage: CARRELAGE } = SOL;
+export const SOL = { route: 0, trottoir: 1, pave: 2, herbe: 3, sousbois: 4, cour: 5, eau: 6, bati: 7, bord: 8, carrelage: 9, neant: 10 };
+const { route: ROUTE, trottoir: TROTTOIR, pave: PAVE, herbe: HERBE, sousbois: SOUSBOIS, cour: COUR, eau: EAU, bati: BATI, bord: BORD, carrelage: CARRELAGE, neant: NEANT } = SOL;
 // par valeur de map.grid ; -1 : arbre, le sol de ses voisines
-const DE_GRILLE = [COUR, BATI, ROUTE, PAVE, HERBE, EAU, BORD, TROTTOIR, ROUTE, SOUSBOIS, -1, HERBE, CARRELAGE, CARRELAGE, CARRELAGE, TROTTOIR, -2, -2, -2];   // -1, -2 : le sol qui l'entoure
+const DE_GRILLE = [COUR, BATI, ROUTE, PAVE, HERBE, EAU, BORD, TROTTOIR, ROUTE, SOUSBOIS, -1, HERBE, CARRELAGE, CARRELAGE, CARRELAGE, -3, -2, -2, -2, -3, NEANT];   // -1, -2 : le sol qui l'entoure ; -3 : carrelage s'il y en a à côté, sinon trottoir
 // par revêtement
-const TEINTES = [[84, 86, 91], [152, 148, 139], [139, 122, 101], [92, 106, 64], [80, 79, 48], [134, 122, 100], [54, 96, 112], [40, 36, 34], [90, 88, 84], [176, 172, 160]];
+const TEINTES = [[84, 86, 91], [152, 148, 139], [139, 122, 101], [92, 106, 64], [80, 79, 48], [134, 122, 100], [54, 96, 112], [40, 36, 34], [90, 88, 84], [176, 172, 160], [9, 10, 12]];
 const BORDURE = [186, 182, 172], CANIVEAU = [66, 68, 72], BERGE = [122, 116, 104], PEINTURE = [214, 211, 198], DEHORS = [27, 30, 34];
 const FEUILLE = [128, 92, 48], MOUSSE = [58, 78, 40];
 
@@ -40,6 +40,7 @@ function preparer(map) {
   const { grid, cols, rows } = map, classes = new Uint8Array(grid.length);
   for (let k = 0; k < grid.length; k++) {
     let c = DE_GRILLE[grid[k]];
+    if (c === -3) c = [k - 1, k + 1, k - cols, k + cols].some(n => grid[n] === 13) ? CARRELAGE : TROTTOIR;
     if (c === -2) { c = Math.min(...[k - 1, k + 1, k - cols, k + cols].map(n => DE_GRILLE[grid[n]]).filter(v => v >= ROUTE && v !== EAU && v < CARRELAGE), 99); if (c === 99) c = HERBE; }
     if (c < 0) {
       c = HERBE;

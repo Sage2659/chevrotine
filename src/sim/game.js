@@ -19,6 +19,9 @@ import { percevoir, alerter } from './furtif.js';
 import { avancerExecution } from './executions.js';
 import { arrete, memeNiveau } from './couvert.js';
 import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
+import { dormir } from './dormeurs.js';
+import { porter } from './porter.js';
+import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
 export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
@@ -211,6 +214,7 @@ function pointAutour(state) {
 
 export function spawnPoint(state) {
   const { map, player, rng } = state, T = map.tile;
+  if (map.zones && zoneEn(map, player.x, player.y)) return parLEscalier(state);   // à l'étage, sous terre : ils arrivent par les escaliers
   if (map.spawnMode === 'roam') return pointAutour(state);
   const far = map.spawns.filter(([c, r]) => Math.hypot((c + .5) * T - player.x, (r + .5) * T - player.y) > 260);
   const list = far.length ? far : map.spawns;
@@ -528,6 +532,7 @@ function updatePlayer(state, input, dt) {
   if (p.exec) { tickWeapons(state, dt); return; }
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
+  if (p.porte) { tickWeapons(state, dt); porter(state, state.rogue.passage || state.rogue.boutique ? {} : input, dt); actionsRogue(state, input, dt); return; }   // downtown : les deux mains prises
   if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
   if (input.weaponStep) cycleWeapon(state, input.weaponStep);
   if (input.reload && !(state.rogue && input.interagir && state.rogue.proche)) recharger(state);   // roguelite : X fouille s'il y a de quoi
@@ -702,6 +707,7 @@ function updateEnemies(state, dt) {
       if (e.chute) { e.x = e.chute.pts[2].x; e.y = e.chute.pts[2].y; }
       e.kvx = e.kvy = 0; e.anim = e.crawl ? 'crawl' : e.chute ? 'auSol' : 'idle'; continue;
     }
+    if (e.etat === 'dort' && dormir(state, e, p, dt)) { e.anim = 'auSol'; continue; }   // downtown : dormeur (dormeurs.js)
     if (e.auSol > 0) {                              // renversé : glisse, reste au sol, se relève
       e.auSol -= dt;
       if (e.chute) { e.x = e.chute.pts[2].x; e.y = e.chute.pts[2].y; e.kvx = e.kvy = 0; /* il est là où son corps est tombé */ if (e.auSol <= RELEVE_S && !e.crawl) seRelever(state, e); } else moveEnemy(state, e, dt, 0, 0);
@@ -712,7 +718,9 @@ function updateEnemies(state, dt) {
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
     if (e.type === 'pillard') { agirPillard(state, e, p, dt, moveEnemy); continue; }   // humain armé (pillards.js)
     if (e.type === 'brute' && geantLance(state, e, dt, d)) continue;   // il ramasse un corps et le lance (rare)
-    if (!e.camp && (!state.rogue || e.etat === 'alerte') && estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
+    const ailleurs = map.zones && !memeZone(map, e, p);   // downtown : il est resté en bas, ou en haut
+    if (ailleurs && e.etat === 'alerte' && suivre(state, e, dt, moveEnemy, spawnPoint)) continue;
+    if (!e.camp && !ailleurs && (!state.rogue || e.etat === 'alerte') && estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
     if (state.rogue) {                              // roguelite : calme ou intrigué, il erre ou va voir (furtif.js)
       const m = percevoir(state, e, p, dt);
       if (m) {
@@ -752,7 +760,7 @@ function updateEnemies(state, dt) {
   // séparation ennemis / ennemis et ennemis / joueur
   const list = state.enemies;
   for (let i = 0; i < list.length; i++) {
-    const a = list[i]; if (a.enExec) continue;      // le héros est collé à lui
+    const a = list[i]; if (a.enExec || a.etat === 'dort') continue;      // le héros est collé à lui
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
       if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute && !b.enExec && memeNiveau(a, b)) {   // un corps à terre (ou porté par un géant) ne pousse personne

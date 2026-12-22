@@ -31,11 +31,13 @@ export function createCityMesh(scene, map, view) {
   const ecriture = createEcriture(), cache = (x, y, z) => masque(map, x, y, z);
   g.add(noms);
 
+  // le mur qui ferme la carte passe-t-il par là ? (downtown.js : il n'est pas au bord de la grille)
+  const muret = (c0, r0, c1, r1) => { for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (map.grid[r * map.cols + c] === 6) return true; return false; };
   // qui va où : boîte [unités] et bâtiments de chaque morceau
   const morceaux = [], pieces = [];
   for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
     const c1 = Math.min(map.cols, (cx + 1) * CASES), r1 = Math.min(map.rows, (cy + 1) * CASES);
-    const bord = cx === 0 || cy === 0 || c1 === map.cols || r1 === map.rows, boite = [cx * CASES * T, cy * CASES * T, c1 * T, r1 * T];
+    const bord = cx === 0 || cy === 0 || c1 === map.cols || r1 === map.rows || muret(cx * CASES, cy * CASES, c1, r1), boite = [cx * CASES * T, cy * CASES * T, c1 * T, r1 * T];
     const m = { cx, cy, ids: [], bord, zone: [cx * CASES, cy * CASES, c1, r1] };
     m.sol = { m, quoi: 'sol', bas: 0, boite, mesh: null, vu: 0 };
     m.bati = { m, quoi: 'bati', bas: SOUS_ECRAN, boite: bord ? boite.slice() : null, mesh: null, vu: 0 };

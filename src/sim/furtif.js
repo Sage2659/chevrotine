@@ -7,6 +7,7 @@ import { lineClear } from './game.js';
 import { fieldStep } from './field.js';
 import { vue } from './couvert.js';
 import { alerterPillard } from './pillards.js';
+import { ouvrirLesYeux, SOMMEIL } from './dormeurs.js';
 
 export const PAR_METRE = 24;                         // unités par mètre (1 case = 2 m = 48 unités)
 // Vision : cône (degrés) et portée (m), bulle tout autour (m) ; accroupi : portée × ACCROUPI ; nuit : portée NUIT, lampe
@@ -44,17 +45,19 @@ export function dansLeDos(e, p) {
 export function alerter(state, e, crier = true) {
   if (e.dead || e.etat === 'alerte') return;
   if (e.type === 'pillard') { alerterPillard(state, e, crier); return; }
+  if (e.etat === 'dort') ouvrirLesYeux(state, e);
   e.etat = 'alerte'; e.perduT2 = 0;
   const p = state.player; e.dernier = { x: p.x, y: p.y };
   state.events.push({ type: 'alerte', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id });
   if (state.rogue) state.rogue.tapage += 2;
   if (!crier) return;
-  for (const o of state.enemies) if (o !== e && o.type !== 'pillard' && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < CRI_M * PAR_METRE) alerter(state, o, false);
+  for (const o of state.enemies) if (o !== e && o.type !== 'pillard' && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < (o.etat === 'dort' ? SOMMEIL.cri : CRI_M) * PAR_METRE) alerter(state, o, false);
 }
 
 // Bruit entendu : les zombies calmes ou intrigués vont voir (x, y) ; champ (field.js) : le chemin jusque-là, si le bruit ne vient pas du héros.
 export function intriguer(state, e, x, y, champ = null) {
   if (e.dead || e.etat === 'alerte') return;
+  if (e.etat === 'dort') ouvrirLesYeux(state, e);
   if (e.etat !== 'intrigue') state.events.push({ type: 'intrigue', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id, humain: e.type === 'pillard' });
   e.etat = 'intrigue'; e.cible = { x, y, champ }; e.intrigueT = INTRIGUE_S;
 }

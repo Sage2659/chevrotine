@@ -227,15 +227,16 @@ export function createHud(root, opts = {}) {
       const a = state.arsenal[w.id];
       if (a.unlocked && change('vide' + w.id, a.ammo > 0)) cases.get(w.id).classList.toggle('vide', !(a.ammo > 0));
     }
-    const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id], avant = cache.arme;
-    if (change('arme', id)) {
-      if (avant) cases.get(avant).classList.remove('courante');
-      cases.get(id).classList.add('courante');
-      nomArme.textContent = w.name.toUpperCase();
+    const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
+    const porte = !!state.player.porte;               // roguelite : la glacière à la place de l'arme (sim/porter.js)
+    if (change('arme', id + porte)) {
+      for (const c of cases.values()) c.classList.remove('courante');
+      if (!porte) cases.get(id).classList.add('courante');
+      nomArme.textContent = porte ? 'LES MAINS PRISES' : w.name.toUpperCase();
     }
-    const [gros, petit] = texteMunitions(w, a);
+    const [gros, petit] = porte ? ['GLACIÈRE', ''] : texteMunitions(w, a);
     if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
-    poser('munVide', courante, a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
+    poser('munVide', courante, porte || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
   }
 
   function majJ2(state) {
@@ -263,7 +264,7 @@ export function createHud(root, opts = {}) {
   }
 
   function majLaser(state) {
-    const { niveau, actif } = state.laser, pad = !!opts.manette && opts.manette(), vu = niveau > 0 && WEAPONS[state.player.weapon].type !== 'melee';
+    const { niveau, actif } = state.laser, pad = !!opts.manette && opts.manette(), vu = niveau > 0 && WEAPONS[state.player.weapon].type !== 'melee' && !state.player.porte;
     poser('laserVu', laser.style, vu ? 'block' : 'none', 'display');
     if (!change('laser', niveau * 4 + actif * 2 + pad)) return;
     laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'CLIC STICK DROIT' : 'L'})`; laser.classList.toggle('eteint', !actif);

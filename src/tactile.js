@@ -7,6 +7,7 @@
 // Moitié gauche : stick de déplacement, né sous le doigt. Moitié droite : glisser vise et tire ; garder le doigt sans glisser tire
 // sur l'ennemi visible le plus proche.
 import { WEAPONS } from './sim/config.js';
+import { PIED } from './sim/porter.js';
 import { vue } from './sim/couvert.js';
 import { isWall } from './sim/arena.js';
 import { invite } from './sim/abri.js';
@@ -15,7 +16,7 @@ export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de cour
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
-const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER' };
+const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER', glaciere: 'PRENDRE' };
 const INTERAGIR = 16;                              // bouton propre au tactile (input.js) : fouiller sans recharger
 
 export function estTactile(params, media = q => !!globalThis.matchMedia && matchMedia(q).matches) {
@@ -150,10 +151,10 @@ export function createTactile(racine, opts = {}) {
   function majRogue(state) {
     const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null;
     const n = r ? Object.values(p.soins).reduce((a, b) => a + b, 0) : 0;
-    const ok = !!c && (r.abri ? invite(state, c).ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || '') : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
+    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || '') : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
     if (cle === vuRogue) return;
     vuRogue = cle; racine.classList.toggle('rogue', !!r); if (!r) return;
-    agir.hidden = !c; if (c) agir.textContent = c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
+    agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
     nbSoins.textContent = n; soin.classList.toggle('vide', !n);
     baisser.classList.toggle('allume', !!p.accroupi); lampe.classList.toggle('allume', !!p.lampe);
   }
@@ -186,7 +187,7 @@ export function createTactile(racine, opts = {}) {
       if (droite.doigt === null) return;
       const proche = Math.hypot(droite.dx, droite.dy) < SEUIL_GLISSE;
       if (!proche && !cmd.fire) return;
-      const w = WEAPONS[state.player.weapon], e = cibleAidee(state, cmd.aimX, cmd.aimY, proche, proche && state.rogue && w.type === 'melee' ? w.reach + ELAN_MELEE : undefined);
+      const w = WEAPONS[state.player.weapon], e = cibleAidee(state, cmd.aimX, cmd.aimY, proche, proche && state.rogue && (w.type === 'melee' || state.player.porte) ? (state.player.porte ? PIED.portee : w.reach + ELAN_MELEE) : undefined);
       if (e) { cmd.aimX = e.x; cmd.aimY = e.y; }
       if (proche) cmd.fire = !!e;
     },

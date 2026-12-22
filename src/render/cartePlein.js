@@ -9,7 +9,7 @@ import { texteHeure } from '../sim/rogue.js';
 import { etape, missionDe } from '../sim/missions.js';
 
 // Couleur de chaque type de case (arena.js), carte découverte.
-const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468', '#b39a62', '#6b7076', '#6d5236'];
+const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468', '#b39a62', '#6b7076', '#6d5236', '#8f9698', '#0c0c0e'];
 const RGB = COULEURS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const NOIR = [12, 12, 14];
 
@@ -39,19 +39,20 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     peindreCases(state);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     // case (c, r) → écran : u = (c − r) / √2, v = (c + r) / √2 / 2
-    const largeur = (cols + rows) / Math.SQRT2, hauteur = (cols + rows) / Math.SQRT2 / 2;
-    const k = Math.min(W * .9 / largeur, (H - 150) / hauteur), ox = W / 2 - k * (cols - rows) / Math.SQRT2 / 2, oy = 84 + (H - 150 - k * hauteur) / 2;
+    const zone = map.zones && map.zones[r.zone], [c0, r0, c1, r1] = zone ? zone.rect : [0, 0, cols, rows], n = c1 - c0 + r1 - r0;   // carte à étages : la zone où il est
+    const largeur = n / Math.SQRT2, hauteur = n / Math.SQRT2 / 2;
+    const k = Math.min(W * .9 / largeur, (H - 150) / hauteur), ox = W / 2 - k * (c0 + c1 - r0 - r1) / Math.SQRT2 / 2, oy = 84 + (H - 150 - k * hauteur) / 2 - k * (c0 + r0) / Math.SQRT2 / 2;
     const versEcran = (x, y) => { const c = x / T, l = y / T; return [ox + k * (c - l) / Math.SQRT2, oy + k * (c + l) / Math.SQRT2 / 2]; };
     ctx.save();
     ctx.setTransform(dpr * k / Math.SQRT2, dpr * k / Math.SQRT2 / 2, -dpr * k / Math.SQRT2, dpr * k / Math.SQRT2 / 2, dpr * ox, dpr * oy);
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(cases, 0, 0);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(cases, c0, r0, c1 - c0, r1 - r0, c0, r0, c1 - c0, r1 - r0);
     ctx.restore();
-    const vu = (x, y) => { const c = Math.floor(x / T), l = Math.floor(y / T); return c >= 0 && l >= 0 && c < cols && l < rows && r.vus[l * cols + c] === 1; };
+    const vu = (x, y) => { const c = Math.floor(x / T), l = Math.floor(y / T); return c >= c0 && l >= r0 && c < c1 && l < r1 && r.vus[l * cols + c] === 1; };
     // conteneurs vus
     for (const c of state.conteneurs) {
       if (!vu(c.x, c.y) || c.sorte === 'pickup') continue;
       const [x, y] = versEcran(c.x, c.y);
-      ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : '#ffd24a';
+      ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : c.sorte === 'escalier' ? '#5fd0ff' : '#ffd24a';
       ctx.beginPath(); ctx.arc(x, y, c.fouille ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -73,7 +74,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     // titre et aide
-    ctx.font = `40px ${POLICE_TITRE}`; ctx.fillStyle = '#e8473b'; ctx.fillText(map.nom || 'CARTE', W / 2, 42);
+    ctx.font = `40px ${POLICE_TITRE}`; ctx.fillStyle = '#e8473b'; ctx.fillText(zone ? zone.nom : map.nom || 'CARTE', W / 2, 42);
     ctx.font = `600 14px ${POLICE_TEXTE}`; ctx.fillStyle = '#d9b9b4';
     ctx.fillText(`${but.texte}${r.montre ? ` · ${texteHeure(r.heure)}` : ''}${r.abri ? '' : ` · graine ${map.seed}`}`, W / 2, 70);
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText(tactile ? 'Touchez l’écran pour fermer · le jeu continue' : 'Tab, M ou Select : fermer · le jeu continue', W / 2, H - 28);

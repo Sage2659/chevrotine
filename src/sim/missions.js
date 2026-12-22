@@ -1,8 +1,10 @@
 // Les cartes d'une partie roguelite, dans l'ordre, et ce qu'on y fait. Pur : lu par le HUD, la carte et le calque.
 //   carteDe(quartier) → id de la carte ; etape(state) → { texte, cible { x, y } | null, repere, sue } : ce qu'il faut faire maintenant ;
 //     sue : on sait où c'est, la carte le montre sans l'avoir vu ; MISSIONS[id] : textes du pick-up et de l'objectif accompli.
-// Les cartes 4 et 5 du plan (docs/game-design/chevrotine-roguelite.md) n'existent pas encore : le strip mall et les suburbs y reviennent.
-export const PARCOURS = ['suburbs', 'stripmall', 'tripledeckers', 'stripmall', 'suburbs'];
+// La carte 5 du plan (docs/game-design/chevrotine-roguelite.md) n'existe pas encore : les suburbs y reviennent.
+import { prochain, zoneEn } from './zones.js';
+
+export const PARCOURS = ['suburbs', 'stripmall', 'tripledeckers', 'downtown', 'suburbs'];
 export const carteDe = quartier => PARCOURS[(Math.max(1, quartier) - 1) % PARCOURS.length];
 export const GENEREES = [...new Set(PARCOURS)];      // cartes refaites à chaque chargement
 
@@ -19,6 +21,10 @@ export const MISSIONS = {
     conseil: 'les pillards sont armés, mettez-vous à couvert', manque: 'Réservoir vide :', refus: 'Le réservoir est vide', partir: 'Faire le plein et partir avec', sortie: 'PICK-UP',
     trouve: 'L’essence des pillards', annonce: ['L’ESSENCE EST À VOUS', 'Ramenez-la au pick-up'],
   },
+  downtown: {
+    conseil: 'la lampe réveille les dormeurs', manque: 'Il manque les médicaments :', refus: 'Rapportez d’abord la glacière', partir: 'Charger la glacière et partir avec', sortie: 'PICK-UP',
+    trouve: 'La glacière', annonce: ['LES MÉDICAMENTS', 'Les deux mains prises : un coup de pied, ou la fuite'],
+  },
 };
 export const missionDe = state => MISSIONS[state.map.id] || MISSIONS.suburbs;
 
@@ -31,5 +37,12 @@ export function etape(state) {
     return { texte: 'Rallumez le groupe électrogène', cible: map.objectif, repere: 'GROUPE ÉLECTROGÈNE' };
   }
   if (map.id === 'tripledeckers') return r.cles ? { texte: 'Ramenez l’essence au pick-up', cible: null, repere: '' } : { texte: 'Volez l’essence dans le camp des pillards', cible: map.objectif, repere: 'CAMP DES PILLARDS', sue: true };
+  if (map.id === 'downtown') {
+    const p = state.player, z = zoneEn(map, p.x, p.y), g = r.glaciere;
+    // la cible, ou l'escalier qui y mène quand elle est dans une autre zone
+    const aller = (texte, cible, repere) => { const c = prochain(state, z, zoneEn(map, cible.x, cible.y), state.player, cible); return { texte, cible: c || cible, repere: c ? `${c.verbe} ${c.nom}`.toUpperCase() : repere, sue: true }; };
+    if (!r.trouvee) return aller('Trouvez les médicaments, au 3e étage de l’hôpital', map.objectif, 'MÉDICAMENTS');
+    return p.porte || r.cles ? { ...aller('Ramenez la glacière au pick-up', map.sortie, ''), sue: !!z } : aller('Reprenez la glacière', g, 'GLACIÈRE');
+  }
   return r.cles ? { texte: 'Rejoignez le pick-up au barrage', cible: null, repere: '' } : { texte: 'Trouvez les clés du pick-up', cible: map.objectif, repere: 'CLÉS' };
 }

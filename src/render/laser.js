@@ -147,7 +147,7 @@ export function createLaser(scene) {
 
   return {
     update(state, heros, visible) {
-      const oui = visible && laserAllume(state), deux = oui && !!WEAPONS[state.player.weapon].dual;
+      const oui = visible && laserAllume(state) && !state.player.porte, deux = oui && !!WEAPONS[state.player.weapon].dual;
       if (oui) tracer(traits[0], state, heros, 0, deux ? ECART_DUAL : 0); else cacher(traits[0]);
       if (deux) tracer(traits[1], state, heros, 1, -ECART_DUAL); else cacher(traits[1]);
     },

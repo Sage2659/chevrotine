@@ -1,9 +1,10 @@
-// Outils communs aux décors du mode roguelite (stripmall.js, tripledeckers.js) : boîtes et panneaux écrits, posés dans le repère du
+// Outils communs aux décors du mode roguelite (stripmall.js, tripledeckers.js, downtown.js) : boîtes et panneaux écrits, posés dans le repère du
 // plan, façades au sud. tr : la carte est retournée le long de sa diagonale, X et Z sont échangés. Tout est percé autour du héros.
 //   semer(parent, boites, options) → InstancedMesh ; boites : [x, y, z, w, h, d, couleur], coin minimum, unités
 //   ecrire(parent, lignes, fond, encre, x, y, z, l, h, options) → Mesh ; lignes : [[texte, poids]] ; (x, y, z) : le milieu
 //   detruire(scene, groupe) : le retire et libère tout
 import * as THREE from 'three';
+import { TILE_VILLE as T } from '../sim/city.js';
 import { percer } from './occlusion.js';
 import { POLICE_TEXTE } from './hud.js';
 
@@ -38,4 +39,26 @@ export function ecrire(parent, lignes, fond, encre, x, y, z, l, h, { efface = fa
 }
 export function detruire(scene, g) {
   scene.remove(g); g.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); });
+}
+
+// Hasard fixe d'une case : 0…1, toujours le même pour les mêmes nombres.
+export const alea = (a, b, c = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 974634497)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// Texture d'un pan de grillage.
+export function maillage() {                         // losanges de fil, transparents entre eux
+  const n = 48, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d');
+  c.strokeStyle = 'rgba(190,198,204,.75)'; c.lineWidth = 1.6;
+  for (let i = -n; i <= n * 2; i += 12) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + n, n); c.moveTo(i, 0); c.lineTo(i - n, n); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// Murets de sacs de sable. B : boîtes à compléter ; l : cases [c, r] ; un mur suit ses voisines.
+const TOILE = ['#b3a274', '#a8976a', '#bcab7d'];
+export function sacs(B, l) {
+  const la = new Set(l.map(([c, r]) => c + ',' + r));
+  for (const [c, r] of l) {
+    const long = la.has(c + 1 + ',' + r) || la.has(c - 1 + ',' + r);
+    for (let h = 0; h < 4; h++) for (let i = 0; i < 3; i++) for (let j = 0; j < (h < 2 ? 2 : 1); j++) {
+      const a = i * 16 + (h % 2 ? 2 : -2), b = (h < 2 ? 5 + j * 17 : 14), f = TOILE[Math.floor(alea(c * 7 + i, r * 5 + j, h) * 3)];
+      if (long) B.push([c * T + a, h * 8, r * T + b, 15.4, 7.4, 17, f]); else B.push([c * T + b, h * 8, r * T + a, 17, 7.4, 15.4, f]);
+    }
+  }
 }

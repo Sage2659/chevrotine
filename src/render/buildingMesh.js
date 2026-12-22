@@ -14,12 +14,12 @@ import { hrand } from '../sim/city.js';
 import { percer } from './occlusion.js';
 
 export const PAS = 12, SOUS = 4, BORD_CARTE = 65535, HAUT_MAX = 400;
-const TOIT_MAGASIN = 122;                            // unités (stripmall.js, acrotère)
+const TOIT_MAGASIN = 122;                            // unités (stripmall.js, acrotère) ; ou map.hautMagasin (downtown.js)
 const MINUSCULE = 20;                                // carrés (moins de 6 m²)
 const Z = 4;                                         // cube vertical : toutes les hauteurs en sont multiples
 const HAUT_MURET = 7;                                // × Z : 28 unités
 const TOIT = 0, SOCLE = 1, CHEMINEE = 2, MURET = 3, CLOCHER = 4;                    // matière d'un carré
-const F = { toit: 0, mur: 1, aveugle: 2, socle: 3, cheminee: 4, eglise: 5, usine: 6, chateau: 7, clocher: 8, muret: 9, commerce: 10, hangar: 11, bois: 12, brique: 13, boutique: 14 };   // aFac.w
+const F = { toit: 0, mur: 1, aveugle: 2, socle: 3, cheminee: 4, eglise: 5, usine: 6, chateau: 7, clocher: 8, muret: 9, commerce: 10, hangar: 11, bois: 12, brique: 13, boutique: 14, verre: 15 };   // aFac.w
 export const FACADES = ['#d6cbb5', '#c9bda4', '#e0d6c2', '#b8ad98', '#cfc0a5', '#d9cfbf', '#bfb3a0', '#cbbfae', '#c4b49a'];
 export const ROOFS = ['#8e4d3b', '#7f4535', '#9a5a42', '#87533f', '#a56a4e', '#8b5b46', '#7a5040', '#94503a', '#6c6a69', '#5f6268', '#73777c', '#66605c'];
 export const SLATE = ['#5d636b', '#565c66', '#646a72'];
@@ -69,12 +69,12 @@ const MONTEE = Math.SQRT2 * Math.tan(Math.PI / 6), PAS_RAYON = 6;
 export function masque(map, x, y, z) {
   const { larg, haut, h } = relief(map);
   // strip mall : le magasin géant est couvert d'un toit que relief ignore ; ce qui est dessous ne se montre pas au travers
-  const M = map.magasin, sous = (a, b) => M && a > M[0] * map.tile && a < M[2] * map.tile && b > M[1] * map.tile && b < M[3] * map.tile;
+  const M = map.magasin, toit = map.hautMagasin || TOIT_MAGASIN, sous = (a, b) => M && a > M[0] * map.tile && a < M[2] * map.tile && b > M[1] * map.tile && b < M[3] * map.tile;
   if (sous(x, y)) return false;
   for (let d = PAS_RAYON; z + d * MONTEE < HAUT_MAX; d += PAS_RAYON) {
     const c = Math.floor((x + d) / PAS), r = Math.floor((y + d) / PAS);
     if (c < 0 || r < 0 || c >= larg || r >= haut) return false;
-    if (h[r * larg + c] * Z > z + d * MONTEE || (z + d * MONTEE < TOIT_MAGASIN && sous(x + d, y + d))) return true;
+    if (h[r * larg + c] * Z > z + d * MONTEE || (z + d * MONTEE < toit && sous(x + d, y + d))) return true;
   }
   return false;
 }
@@ -215,7 +215,7 @@ function couleurs(b, plat) {
   if (b.nat === 2) return { toit: lin(SLATE[1]), mur: lin('#b3a78c'), type: F.chateau };
   if (b.nat === 4) return { toit: lin(b.toit), mur: lin(b.mur), type: b.face ? F.commerce : F.hangar };   // strip mall : b.face ('S' ou 'E') : le côté des vitrines
   if (b.nat === 5) return { toit: lin(b.toit), mur: lin(b.mur), type: F.bois };                                     // triple-decker : bardage de bois, pignon
-  if (b.nat === 6) return { toit: lin(b.toit), mur: lin(b.mur), type: b.vitrine ? F.boutique : F.brique };         // immeuble de brique ; b.vitrine : commerce au pied, du côté b.face
+  if (b.nat === 6) return { toit: lin(b.toit), mur: lin(b.mur), type: b.verre ? F.verre : b.vitrine ? F.boutique : F.brique };   // immeuble de brique ; b.verre : tour de verre ; b.vitrine : commerce au pied, du côté b.face
   if (b.nat === 3) return { toit: lin('#6f7378'), mur: lin('#9ea5ad'), type: F.usine };
   return { toit: lin(plat ? '#7d7a73' : ROOFS[Math.floor(hrand(b.id, 7, 3) * ROOFS.length)]), mur: lin(FACADES[Math.floor(hrand(b.id, 5, 1) * FACADES.length)]), type: F.mur };
 }
@@ -404,6 +404,11 @@ export function materiauBati() {
         if (type == ${F.chateau} || type == ${F.eglise} || type == ${F.clocher}) mur *= .9 + .16 * alea(floor((vPosB - vNB * 2.) / vec3(12., 8., 12.)));   // pierres
         mur *= .84 + .16 * smoothstep(0., 46., y);                             // bas des murs sali
         if (type != ${F.usine}) mur *= 1. - .2 * bande(y, -5., 9.);            // soubassement
+        if (type == ${F.verre}) {                                              // mur-rideau : reflets du ciel en biais, meneaux, planchers
+          float l = vNB.x > .5 ? vPosB.z : vPosB.x, carreau = alea(vec3(floor(l / 24.), floor(y / 30.), vGraine)), ciel = .5 + .5 * sin(l * .011 + y * .02 + vGraine * 9.);
+          vec3 v = mur * (.42 + .22 * carreau + .5 * ciel * ciel); v = mix(v, vec3(1.05, .75, .36), step(.975, carreau) * .7);
+          v *= 1. - .45 * step(mod(l, 24.), 2.2); v = mix(v, mur * .5, step(mod(y, 30.), 5.)); return y < 50. ? mix(v, mur * .3, .5) : y > H - 8. ? mur * .8 : v;
+        }
         if (type == ${F.hangar}) return mur * (1. - .12 * step(mod(y, 12.), 1.6)) * (.95 + .1 * alea(floor((vPosB - vNB * 2.) / vec3(24., 12., 24.))));   // parpaings peints
         if (type == ${F.bois}) mur *= (1. - .16 * step(mod(y, 6.), 1.5)) * (.97 + .06 * alea(vec3(floor(y / 6.), vGraine, 2.)));   // bardage
         if (type >= ${F.brique}) { float l = vNB.x > .5 ? vPosB.z : vPosB.x, rang = floor(y / 4.); mur *= .84 + .3 * alea(vec3(floor(l / 9. + mod(rang, 2.) * .5), rang, vGraine)); }
