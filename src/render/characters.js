@@ -11,7 +11,12 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { buildWeaponModel } from './weaponModels.js';
-import { createAimPose, PAUME } from './aimPose.js';
+import { createAimPose, PAUME, solveTwoBone } from './aimPose.js';
+// Rampant (setRampe) : les bras font le crawl par-dessus le clip, l'un après l'autre : la main passe en l'air loin devant la tête,
+// se plante, puis tire le corps jusqu'à l'épaule. RAMPE_CYCLE s par cycle à la vitesse 1 ; part du cycle en l'air ; portée
+// devant l'épaule, de PRES à LOIN fois la longueur du bras ; hauteur de la main au plus haut (part du bras), au-dessus du sol.
+const RAMPE_CYCLE = 1.333, RAMPE_AIR = .4, RAMPE_PRES = .15, RAMPE_LOIN = .95, RAMPE_HAUT = .3, MAIN_SOL = 7;
+const _f = new THREE.Vector3(), _ep = new THREE.Vector3(), _co = new THREE.Vector3(), _ma = new THREE.Vector3(), _cible = new THREE.Vector3();
 
 export const CLIP_VISEE = 'Pistol_Aim_Neutral';
 const RACINE_HAUT = 'spine_01';
@@ -73,6 +78,23 @@ export function createCharacter(loadedPack, role, outfit) {
   let reac = null, reacF = 0;                      // réaction en cours { zone, t } ; reacF : son intensité à cette image, 0 à 1
   const osReac = new Map();
   const osDe = nom => { if (!osReac.has(nom)) osReac.set(nom, body.getObjectByName(nom) || null); return osReac.get(nom); };
+  let rampe = -1;                                  // phase du crawl (0 à 1), −1 : debout
+  function appliquerRampe() {
+    object3D.updateMatrixWorld(true);
+    _f.set(0, 0, 1).applyQuaternion(object3D.quaternion); _f.y = 0; _f.normalize();
+    for (const [c, decale] of [['l', 0], ['r', .5]]) {
+      const haut = osDe('upperarm_' + c), bas = osDe('lowerarm_' + c), main = osDe('hand_' + c);
+      if (!haut || !bas || !main || haut.scale.x === 0) continue;   // bras perdu
+      haut.getWorldPosition(_ep); bas.getWorldPosition(_co); main.getWorldPosition(_ma);
+      const L = _ep.distanceTo(_co) + _co.distanceTo(_ma), p = (rampe + decale) % 1;
+      let d, h;
+      if (p < RAMPE_AIR) { const u = p / RAMPE_AIR; d = RAMPE_PRES + (RAMPE_LOIN - RAMPE_PRES) * u; h = Math.sin(u * Math.PI) * RAMPE_HAUT; }
+      else { const u = (p - RAMPE_AIR) / (1 - RAMPE_AIR); d = RAMPE_LOIN - (RAMPE_LOIN - RAMPE_PRES) * u; h = 0; }
+      _cible.copy(_ep).addScaledVector(_f, d * L); _cible.y = object3D.position.y + MAIN_SOL + h * L;
+      solveTwoBone(haut, bas, main, _cible);
+      haut.updateMatrixWorld(true);
+    }
+  }
   function appliquerReaction() {
     const t = reac.t, f = t < REAC_MONTEE ? t / REAC_MONTEE : 1 - (t - REAC_MONTEE) / (REAC_S - REAC_MONTEE);
     if (t > REAC_MONTEE && f <= 0) { reac = null; reacF = 0; return; }
@@ -217,6 +239,12 @@ export function createCharacter(loadedPack, role, outfit) {
     setReload(avancement) { geste.recharge = avancement; },
     // Bout du canon (monde), copié dans `out` ; null si aucune arme n'est en main. Sans rang : celui du dernier tir ; sinon 0,
     // main droite, ou 1, main gauche (pistolets akimbo).
+    // Arme en main (la première) : creux de la main et bout de l'arme dans le monde ; false sans arme.
+    armeWorld(base, bout) {
+      const a = modeles[0]; if (!a) return false;
+      a.updateWorldMatrix(true, true); base.setFromMatrixPosition(a.matrixWorld); bout.setFromMatrixPosition(a.userData.muzzle.matrixWorld);
+      return true;
+    },
     muzzleWorld(out, rang) {
       const arme = rang === undefined ? tireur : modeles[rang];
       if (!arme) return null;
@@ -241,7 +269,7 @@ export function createCharacter(loadedPack, role, outfit) {
       retirerVisee(); mixer.stopAllAction();
       current = clipCourant = haut = clipHaut = null; vise = false;
       for (const c in but) but[c] = post[c] = 0;
-      elan.bascule = elan.avance = 0; reac = null; reacF = 0;
+      elan.bascule = elan.avance = 0; reac = null; reacF = 0; rampe = -1;
       body.rotation.x = 0; body.position.copy(base);
     },
     update(dt) {
@@ -266,8 +294,11 @@ export function createCharacter(loadedPack, role, outfit) {
       if (reac) appliquerReaction();
       const baisse = reac ? (REAC_BAISSE[reac.zone] || 0) * reacF : 0;
       body.position.set(base.x, base.y + (post.haut - baisse) / lr.desc.scale, base.z + (post.avance + elan.avance) / lr.desc.scale);
+      if (rampe >= 0) { rampe = (rampe + dt * Math.abs(speed) / RAMPE_CYCLE) % 1; appliquerRampe(); }
       if (perso.apresPose) perso.apresPose();
     },
+    // Crawl des bras par-dessus le clip (rampants) ; false : bras laissés au clip.
+    setRampe(oui) { rampe = oui ? Math.max(0, rampe) : -1; },
     dispose() {
       mixer.stopAllAction();
       mixer.uncacheRoot(body);

@@ -144,8 +144,9 @@ export function createOverlay(canvas, opts = {}) {
       let melee = false; for (let i = 0; i < events.length; i++) if (events[i].type === 'swing') melee = true;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'score') textePoints(e, melee);
+        if (e.type === 'score' && (!opts.points || opts.points())) textePoints(e, melee);   // points au-dessus des zombies : réglage du menu
         else if (e.type === 'pickup') e.textes.forEach((t, k) => texteFlottant(e.x, e.y, t, /santé/.test(t) ? VERT : /[a-z]/i.test(t) ? BLEU : JAUNE, 16, k));
+        else if (e.type === 'wave' && e.nuee) banniere(`VAGUE ${e.n} · NUÉE`, `${state.toSpawn} ennemis, deux fois plus de zombies`, ROUGE);
         else if (e.type === 'wave') banniere(`VAGUE ${e.n}`, e.n === 1 ? (estVille(state.map) ? 'Ils arrivent de toutes les rues' : 'Ils arrivent par les portes') : `${state.toSpawn} ennemis`, ORANGE);
         else if (e.type === 'start') banniere('BRESSUIRE', '28 rue Duguesclin · tenez bon', ORANGE, 3.2);
         else if (e.type === 'waveEnd') banniere('VAGUE TERMINÉE', `Bonus +${e.bonus}`, VERT, 2.6);

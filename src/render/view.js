@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const ELEV = Math.PI / 6;          // 30°
 const DIST = 2000;                 // recul de la caméra (sans effet visuel en ortho)
 const FOLLOW = 0.15;               // lissage du suivi
-export const ZOOM = 1.15;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
+export const ZOOM = 1.38;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

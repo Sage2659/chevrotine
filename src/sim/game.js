@@ -29,8 +29,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const vagueTaille = n => 6 + 4 * n;
 // Poids des types dans une vague. Les classiques pèsent double et les brutes moitié de l'ancien tirage (10 et wave × .6) ;
 // la vague grandit d'autant (tailleVague) : en moyenne, deux fois plus de classiques, deux fois moins de brutes, autant des autres.
+// Nuée (toutes les NUEE vagues) : deux fois plus de classiques, autant des autres ; la vague grandit d'autant.
+export const NUEE = 5, estNuee = wave => wave > 0 && wave % NUEE === 0;
 export function poidsVague(wave) {
-  const t = [['zombie', 20]];
+  const t = [['zombie', estNuee(wave) ? 40 : 20]];
   if (wave >= 2) t.push(['runner', 1 + wave]);
   if (wave >= 4) t.push(['spitter', 1 + wave * .5]);
   if (wave >= 5) t.push(['brute', wave * .3]);
@@ -212,7 +214,7 @@ function updateWaves(state, dt) {
       state.toSpawn = tailleVague(state.wave);
       state.spawnInterval = Math.max(.3, 1.2 - state.wave * .06);
       state.spawnTimer = .5;
-      state.events.push({ type: 'wave', n: state.wave });
+      state.events.push({ type: 'wave', n: state.wave, nuee: estNuee(state.wave) });
       monterLaser(state);
     }
   } else if (state.toSpawn > 0) {

@@ -5,6 +5,7 @@
 // ?manuel=1 : la partie démarre sans passer par le titre (arène par défaut) et ne se met jamais en pause toute seule ;
 // ?qualite=basse|haute (basse par défaut au doigt) ; ?tactile=1|0 : commandes tactiles imposées ou non (tactile.js) ; ?pr=1 : densité de pixels imposée ; ?entree=0 : sans l'écran d'entrée (titre.js), qui précède le menu.
 import { Vector3 } from 'three';
+import { WEAPONS } from './sim/config.js';
 import { frameDt } from './frameDt.js';
 import { afficherPanne, createBoucle, createGarde } from './garde.js';
 import { createMonde } from './monde.js';
@@ -42,6 +43,8 @@ const BENCH = params.get('bench') === '1', MANUEL = params.get('manuel') === '1'
 const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
+const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
+let avecPoints = (() => { try { return localStorage.getItem(CLE_POINTS) === '1'; } catch { return false; } })();
 const FOND_IMAGE = 1 / 31, FOND_RAYON = 230, FOND_TOUR = 80;   // titre : 30 images/s ; promenade autour du départ (unités, s par tour)
 const canvas = document.getElementById('jeu'), calque = document.getElementById('calque'), avisEl = document.getElementById('avis');
 function erreur(msg) {
@@ -83,7 +86,7 @@ try {
   view.resize();
   const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
-  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
+  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee });
   const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
@@ -126,9 +129,10 @@ try {
       menu.montrer(etat, avant);
     },
   });
+  const points = { lire: () => avecPoints, basculer() { avecPoints = !avecPoints; try { localStorage.setItem(CLE_POINTS, avecPoints ? '1' : '0'); } catch { /* stockage refusé */ } } };
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
-    partie, records, carte: CARTE, look, son, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
+    partie, records, carte: CARTE, look, son, points, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
@@ -145,7 +149,7 @@ try {
   // dt : temps réel. Le monde (personnages, corps, balles, douilles, effets) avance de dtMonde, le temps que la simulation vient de
   // lui faire vivre (state.echelleTemps, ralenti.js) ; la caméra et sa secousse, les trous de visibilité, le calque et le HUD gardent le temps réel.
   // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
-  const _bouche = new Vector3();
+  const _bouche = new Vector3(), _base = new Vector3(), _bout = new Vector3();
   const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0];   // visee : point visé, pour le viseur de la manette
   let curseur = '';
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
@@ -162,6 +166,7 @@ try {
     } else capsules.sync(state);
     const heros = actors.isReady() && !modelesKO ? actors.hero() : null;
     const bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
+    if (heros && WEAPONS[state.player.weapon].type === 'melee' && heros.armeWorld(_base, _bout)) fx.suivreArme(_base, _bout);   // traînée des coups
     garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
     garde('Douilles', () => douilles.update(state, dtMonde));
     garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load'));

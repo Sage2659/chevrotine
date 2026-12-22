@@ -122,6 +122,7 @@ export function createActors(scene, packId, opts = {}) {
     if (!a.sol) { a.sol = true; coucher(c); }
     if (e.anim === 'attack' && a.anim !== 'attack') a.coup = COUP_S;
     if (a.clip !== clip) { c.play(clip, { fade: .25 }); a.clip = clip; }
+    c.setRampe(true);                                // bras tendus loin devant, l'un après l'autre (characters.js)
     c.setSpeed(a.coup > 0 ? 2.4 : e.stagger > 0 ? .4 : Math.min(1.7, Math.max(.5, a.v / 30)));
     a.coup = Math.max(0, a.coup - dt);
   }

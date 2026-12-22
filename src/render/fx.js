@@ -224,7 +224,41 @@ export function createFx(scene, opts = {}) {
   }
   const arcs = {};
   for (const id in WEAPONS) if (WEAPONS[id].type === 'melee') arcs[id] = arcDe(WEAPONS[id]);
+  // Traînée : quand l'arme est connue (suivreArme, à chaque image), le coup laisse le ruban balayé par l'arme elle-même, du
+  // tiers du manche au bout, sur ses TRAINEE_VIE dernières s ; sinon (sans modèles), l'arc dessiné ci-dessus.
+  const TRAINEE_N = 32, TRAINEE_VIE = .16, MANCHE = .3;
+  const trPos = new Float32Array(TRAINEE_N * 6), trCol = new Float32Array(TRAINEE_N * 8), trIndex = [];
+  for (let i = 0; i < TRAINEE_N - 1; i++) { const a = i * 2; trIndex.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  const trGeo = new THREE.BufferGeometry(); trGeo.setIndex(trIndex);
+  trGeo.setAttribute('position', new THREE.BufferAttribute(trPos, 3)); trGeo.setAttribute('color', new THREE.BufferAttribute(trCol, 4));
+  const trainee = new THREE.Mesh(trGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+  trainee.name = 'arc:trainee'; trainee.visible = false; trainee.frustumCulled = false; trainee.renderOrder = 5; scene.add(trainee);
+  const echantillons = [], armeVue = { base: new THREE.Vector3(), bout: new THREE.Vector3(), image: false };
+  let trActif = 0, trTeinte = [1, .93, .8];
+  function animerTrainee(dt) {
+    for (const s of echantillons) s.age += dt;
+    while (echantillons.length && echantillons[0].age > TRAINEE_VIE) echantillons.shift();
+    if (trActif > 0 && armeVue.image) {
+      trActif -= dt;
+      const s = echantillons.length >= TRAINEE_N ? echantillons.shift() : { b: new THREE.Vector3(), h: new THREE.Vector3(), age: 0 };
+      s.age = 0; s.h.copy(armeVue.bout); s.b.copy(armeVue.base).lerp(armeVue.bout, MANCHE); echantillons.push(s);
+    }
+    armeVue.image = false;
+    const n = echantillons.length;
+    trainee.visible = n >= 2;
+    if (n < 2) return;
+    for (let i = 0; i < n; i++) {
+      const s = echantillons[i], f = Math.max(0, 1 - s.age / TRAINEE_VIE) * (i / (n - 1)) ** .5;
+      s.b.toArray(trPos, i * 6); s.h.toArray(trPos, i * 6 + 3);
+      trCol.set([...trTeinte, 0, ...trTeinte, .75 * f], i * 8);
+    }
+    trGeo.setDrawRange(0, (n - 1) * 6); trGeo.attributes.position.needsUpdate = trGeo.attributes.color.needsUpdate = true;
+  }
   function lancerArc(e) {
+    if (armeVue.connue) {                             // l'arme réelle trace le coup
+      echantillons.length = 0; trActif = DEPART_S + BALAYAGE_S + .04; trTeinte = WEAPONS[e.weapon] && WEAPONS[e.weapon].cut ? [.82, .93, 1] : [1, .93, .8];
+      return;
+    }
     const A = arcs[e.weapon]; if (!A) return;
     A.t = 0; A.m.position.set(e.x, HAUT_ARC + (e.z0 || 0), e.y); A.m.scale.z = e.side < 0 ? -1 : 1;
     A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline === 2 ? INCLINE_ARC * 2.2 : e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // 2 : vertical   // diagonale : l'anneau penche
@@ -481,7 +515,7 @@ export function createFx(scene, opts = {}) {
     // projectiles (facultatif, projectiles.js) : où les dessiner. dt : temps du monde ; dtReel : la caméra tremble en temps réel,
     // sinon une secousse deviendrait un balancement au ralenti.
     update(dt, state = null, projectiles = null, dtReel = dt) {
-      animer(bigs, dt); animer(smalls, dt); animerArcs(dt);
+      animer(bigs, dt); animer(smalls, dt); animerArcs(dt); animerTrainee(dt);
       for (let i = 0; i < N_FLASH; i++) {
         const f = flashs[i];
         if (!f.actif) continue;
@@ -532,7 +566,10 @@ export function createFx(scene, opts = {}) {
     },
 
     // Nouvelle partie : plus aucun sprite, décalque, lumière, traînée ni secousse (rien n'est recréé).
+    // Arme de mêlée en main, à chaque image (main.js) : base (main) et bout, dans le monde. La traînée des coups les suit.
+    suivreArme(base, bout) { armeVue.base.copy(base); armeVue.bout.copy(bout); armeVue.image = armeVue.connue = true; },
     reset() {
+      echantillons.length = 0; trActif = 0; trainee.visible = false;
       for (const l of [bigs, smalls, flashs]) for (const p of l) { p.actif = false; p.s.visible = false; p.delay = 0; }
       for (const L of [lumTir, ...lumExpl]) { L.l.intensity = 0; L.max = 0; }
       _m.makeScale(0, 0, 0);
