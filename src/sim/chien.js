@@ -98,7 +98,8 @@ export function updateChien(state, dt) {
     // au pied : un peu derrière le joueur, du côté opposé à la visée
     const tx = p.x - Math.cos(p.angle) * 34 + Math.sin(p.angle) * 18, ty = p.y - Math.sin(p.angle) * 34 - Math.cos(p.angle) * 18;
     const d = Math.hypot(tx - c.x, ty - c.y);
-    if (d > 12) { parcouru = avancer(state, c, tx, ty, VITESSE_CHIEN * Math.min(1, .35 + d / 40), dt); c.anim = 'run'; }
+    // hystérésis : il repart au-delà de 16, s'arrête en deçà de 6 ; sans elle, à petite vitesse, il part et s'arrête à chaque image
+    if (d > (c.anim === 'run' ? 6 : 16)) { parcouru = avancer(state, c, tx, ty, VITESSE_CHIEN * Math.min(1, .35 + d / 40), dt); c.anim = 'run'; }
     else { c.anim = 'idle'; c.ang = p.angle; }
   }
   c.pas += parcouru;

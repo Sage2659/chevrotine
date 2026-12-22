@@ -115,16 +115,17 @@ export function createOverlay(canvas, opts = {}) {
     ctx.fillStyle = '#ff9f2e'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     if (w.mag) chargeur(x, y, w, a);
   }
-  // Recharge : un cercle qui se referme. Sinon une cartouche par coup prêt, à droite sous le viseur.
+  // Chargeur : un anneau autour du viseur, une section par coup (double canon : deux moitiés). Pleine : orange ; tirée : grise.
+  // En recharge, les sections se remplissent dans l'ordre (cartouche par cartouche : à mesure qu'elles entrent).
+  const RAYON_CHARGEUR = 21, ECART_SECTION = .09;   // rad entre deux sections (moins quand il y en a beaucoup)
   function chargeur(x, y, w, a) {
-    if (a.reloadT > 0) {
-      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc(x, y, 21, 0, TAU); ctx.stroke();
-      ctx.lineWidth = 3; ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - a.reloadT / w.reload)); ctx.stroke();
-      return;
-    }
-    for (let i = 0; i < w.mag; i++) {
-      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x + 11 + i * 8, y + 9, 7, 12);
-      ctx.fillStyle = i < a.mag ? ORANGE : 'rgba(160,166,178,.55)'; ctx.fillRect(x + 12 + i * 8, y + 10, 5, 10);
+    const n = w.mag, part = TAU / n, ecart = Math.min(ECART_SECTION, part * .25);
+    const pleines = a.reloadT > 0 && !w.parCartouche ? a.mag + (Math.min(n, a.ammo) - a.mag) * (1 - a.reloadT / w.reload) : a.mag;
+    for (let i = 0; i < n; i++) {
+      const d = -Math.PI / 2 + i * part + ecart / 2, f = d + part - ecart, rempli = Math.max(0, Math.min(1, pleines - i));
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, f); ctx.stroke();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(160,166,178,.55)'; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, f); ctx.stroke();
+      if (rempli > 0) { ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, d + (f - d) * rempli); ctx.stroke(); }
     }
   }
 

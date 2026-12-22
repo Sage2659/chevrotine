@@ -45,6 +45,9 @@ const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
+// Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
+const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false };
+let devManche = (() => { try { return { ...DEV_DEFAUT, ...JSON.parse(localStorage.getItem(CLE_DEV) || '{}') }; } catch { return { ...DEV_DEFAUT }; } })();
 const CLE_RECHARGE = 'chevrotineRechargeAuto';   // recharge seule après REPOS_S s sans tirer : désactivée tant que le joueur ne l'allume pas
 let rechargeAuto = (() => { try { return localStorage.getItem(CLE_RECHARGE) === '1'; } catch { return false; } })();
 let avecPoints = (() => { try { return localStorage.getItem(CLE_POINTS) === '1'; } catch { return false; } })();
@@ -117,7 +120,7 @@ try {
     async demarrer(id) {
       if (monde.id !== id || !actors.isReady()) await peindre();
       await chargerCarte(id); await pret;
-      nouvellePartie(state, monde.map, modules);
+      nouvellePartie(state, monde.map, { ...modules, dev: devManche });   // manche sur mesure : seulement à la partie lancée
       chauffer();
     },
     abandonner() { nouvellePartie(state, monde.map, modules); fondT = 0; },
@@ -134,10 +137,11 @@ try {
     },
   });
   const points = { lire: () => avecPoints, basculer() { avecPoints = !avecPoints; try { localStorage.setItem(CLE_POINTS, avecPoints ? '1' : '0'); } catch { /* stockage refusé */ } } };
+  const dev = { lire: () => devManche, changer(v) { devManche = { ...devManche, ...v }; try { localStorage.setItem(CLE_DEV, JSON.stringify(devManche)); } catch { /* stockage refusé */ } } };
   const recharge = { lire: () => rechargeAuto, basculer() { rechargeAuto = !rechargeAuto; try { localStorage.setItem(CLE_RECHARGE, rechargeAuto ? '1' : '0'); } catch { /* stockage refusé */ } } };
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
-    partie, records, carte: CARTE, look, son, points, recharge, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
+    partie, records, carte: CARTE, look, son, points, recharge, dev, tactile: TACTILE, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
@@ -155,7 +159,7 @@ try {
   // lui faire vivre (state.echelleTemps, ralenti.js) ; la caméra et sa secousse, les trous de visibilité, le calque et le HUD gardent le temps réel.
   // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
   const _bouche = new Vector3(), _base = new Vector3(), _bout = new Vector3();
-  const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0];   // visee : point visé, pour le viseur de la manette
+  const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0]; let viseeBornee = false;   // souris au-delà de VISEE_MAX : le viseur reste au bord   // visee : point visé, pour le viseur de la manette
   let curseur = '';
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
   function renderFrame(dt) {
@@ -197,7 +201,7 @@ try {
     perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
     hud.update(state, perf.fps, perf.ms);
     const vise = partie.etat === 'play' || partie.etat === 'load';   // en pause : le curseur du système, pas de viseur
-    garde('Calque', () => overlay.draw(state, view, dt, vise ? input.pointer() : null, vise ? visee : null));
+    garde('Calque', () => overlay.draw(state, view, dt, vise && !viseeBornee ? input.pointer() : null, vise ? visee : null));
     const c = partie.etat === 'play' && !state.over ? 'none' : '';   // le viseur du calque remplace le curseur
     if (c !== curseur) canvas.style.cursor = curseur = c;
   }
@@ -230,7 +234,7 @@ try {
     if (etat === 'play' || etat === 'over') {
       const cmd = input.read(sousCurseur, state.player);
       if (tactile) { tactile.maj(state); tactile.viser(state, cmd); }
-      visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state);
+      visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state); viseeBornee = !!cmd.borne;
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
       state.rechargeAuto = rechargeAuto; stepGame(state, cmd, dt);
       choixLaser.retenir(state.laser.actif);

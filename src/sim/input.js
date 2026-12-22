@@ -1,6 +1,8 @@
 // Entrées : clavier, souris, manette. Tout accès DOM passe par les paramètres (testable).
 const DEAD = 0.2;
-const PORTEE = 220, PORTEE_STICK = 200;   // distance visée à la manette : 220, plus 200 stick droit à fond, 100 sans stick (ancien:1623)
+// Le viseur ne va pas plus loin que VISEE_MAX du héros (souris comme manette) : viser loin est plus dur.
+export const VISEE_MAX = 230;
+const PORTEE = 130, PORTEE_STICK = 100;   // distance visée à la manette : 130, plus 100 stick droit à fond (VISEE_MAX), 50 sans stick
 const KEYS = {
   up: ['KeyW', 'KeyZ', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'KeyQ', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
 };
@@ -105,9 +107,10 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
       } else if (m.seen && screenToGround) {
         const r = screenToGround(m.px, m.py);
         if (r) {
-          const gx = Array.isArray(r) ? r[0] : r.x, gy = Array.isArray(r) ? r[1] : r.y;
-          out.aimX = gx; out.aimY = gy;
+          let gx = Array.isArray(r) ? r[0] : r.x, gy = Array.isArray(r) ? r[1] : r.y;
           const l = Math.hypot(gx - player.x, gy - player.y);
+          if (l > VISEE_MAX) { gx = player.x + (gx - player.x) * VISEE_MAX / l; gy = player.y + (gy - player.y) * VISEE_MAX / l; out.borne = true; }   // ramené au bord
+          out.aimX = gx; out.aimY = gy;
           if (l > 1) lastAim = [(gx - player.x) / l, (gy - player.y) / l];
         }
         out.fire = m.down || !!m.droit;

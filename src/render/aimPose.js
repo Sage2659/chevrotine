@@ -65,6 +65,8 @@ export const PAUME = { r: new THREE.Vector3(.2, 2.6, 5), l: new THREE.Vector3(-1
 const FUSIL = { main: [-5.5, 46.5, 8.5], buste: -34 };
 const COUP = { y: 43, rayon: 13, montee: 4 };
 const INCLINE = .55, HAUT_DIAG = 11, UPPERCUT = 2.3;               // coup en diagonale : plan penché (rad), mains de +HAUT_DIAG à −HAUT_DIAG unités
+// élan du coup vertical, à l'apogée : arme basculée dans le dos (rad), mains montées de DOS_HAUT, ramenées à DOS_Z (devant/derrière, unités)
+const DOS_BASCULE = 1.5, DOS_HAUT = 9, DOS_Z = 2;
 // Changement d'arme (geste.range 0 → 1) : la main droite range l'arme à l'étui de la hanche (pistolets), sinon dans le dos,
 // au-dessus de l'épaule ; la gauche fait de même pour le 2e pistolet. Unités du personnage, comme POSES.
 const ETUI = [-11, 31, 1], DOS = [-7, 60, -9], A_ETUI = 1.4, A_DOS = -2.5;
@@ -111,7 +113,7 @@ export function createAimPose(object3D, clip) {
   const ref = orientations(object3D, clip, os), corriges = CORRIGES.map(n => os[n]);
   const avant = corriges.map(() => new THREE.Quaternion());
   let modifie = false;
-  const qPerso = new THREE.Quaternion(), qArme = new THREE.Quaternion(), qBuste = new THREE.Quaternion(), q = new THREE.Quaternion();
+  const qPerso = new THREE.Quaternion(), qArme = new THREE.Quaternion(), qBuste = new THREE.Quaternion(), q = new THREE.Quaternion(), qDos = new THREE.Quaternion(), qDosInv = new THREE.Quaternion();
   const qGarde = new THREE.Quaternion(), main = new THREE.Vector3(), ancre = new THREE.Vector3(), prise = new THREE.Vector3(), poignet = new THREE.Vector3(), pole = new THREE.Vector3();
 
   // Main sur `prise` (monde) : poignet par IK, puis main orientée comme dans le clip de visée.
@@ -160,8 +162,12 @@ export function createAimPose(object3D, clip) {
         qArme.setFromAxisAngle(Y, cap).multiply(q.setFromAxisAngle(X, -COUP.montee * Math.PI / 180)).multiply(q.setFromAxisAngle(Z, sens * Math.PI / 2));
         if (incline) qArme.premultiply(q.setFromAxisAngle(Z, -sens * INCLINE * (incline < 0 ? -UPPERCUT : incline === 2 ? UPPERCUT : 1)));   // 2 : vertical, de haut en bas   // diagonale : plan penché, haut au départ ; uppercut : presque vertical, bas au départ
         qArme.copy(qGarde.slerp(qArme, coup)).premultiply(qPerso);
-        const m = pose.main, a = cap * .6;
-        placer(m[0] + (Math.sin(a) * COUP.rayon - m[0]) * coup, m[1] + (COUP.y + (incline === 2 ? 1.8 : incline * (incline < 0 ? 1.6 : 1)) * (1 - 2 * avance) * HAUT_DIAG - m[1]) * coup, m[2] + (Math.cos(a) * COUP.rayon - m[2]) * coup);
+        const m = pose.main, a = cap * .6, dos = (geste.derriere || 0) * coup;
+        // élan du coup vertical : les mains montent au-dessus de la tête et l'arme bascule dans le dos
+        if (dos) qArme.premultiply(q.copy(qPerso).multiply(qDos.setFromAxisAngle(X, -DOS_BASCULE * dos)).multiply(qDosInv.copy(qPerso).invert()));
+        placer(m[0] + (Math.sin(a) * COUP.rayon - m[0]) * coup * (1 - dos),
+          m[1] + (COUP.y + (incline === 2 ? 1.8 : incline * (incline < 0 ? 1.6 : 1)) * (1 - 2 * avance) * HAUT_DIAG - m[1]) * coup + DOS_HAUT * dos,
+          m[2] + (Math.cos(a) * COUP.rayon - m[2]) * coup + (DOS_Z - m[2] - (Math.cos(a) * COUP.rayon - m[2]) * coup) * dos);
       } else {
         // canons ouverts : l'arme s'abaisse et la crosse descend, la culasse se présente à la main gauche
         qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3));

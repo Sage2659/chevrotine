@@ -18,14 +18,16 @@ const MARCHE = 4;                                   // unités : un relief plus 
 const REVUES = 4;                                   // cases revues par image
 const HAUT = 44, LAITON = '#e6b23c', ROUGE = '#d2352b';
 // Par genre : longueur et épaisseur en cubes d'arme, culot (cubes de laiton au bout), distance de l'éjection devant le héros.
-const GENRES = [{ nom: 'laiton', L: 4, e: 2, culot: 4, avant: 34 }, { nom: 'rouge', L: 6, e: 3, culot: 2, avant: 30 }];
+// chargeur : le chargeur vide des pistolets, qui tombe à la recharge (teinte : une seule couleur).
+const GENRES = [{ nom: 'laiton', L: 4, e: 2, culot: 4, avant: 34 }, { nom: 'rouge', L: 6, e: 3, culot: 2, avant: 30 }, { nom: 'chargeur', L: 7, e: 3, culot: 0, avant: 14, teinte: '#2a2c30' }];
+const CHARGEUR = 2;
 const DEPART = 22;                                  // l'événement `shot` est à cette distance devant le héros (weapons.js : BOUCHE)
 
 export function createDouilles(scene, { surSol = null } = {}) {
   const U = CUBE_ARME;
-  const lots = GENRES.map(({ nom, L, e, culot }) => {
+  const lots = GENRES.map(({ nom, L, e, culot, teinte }) => {
     const boite = (x, w, couleur) => ({ x: (x - L / 2) * U, y: 0, z: 0, w: w * U, h: e * U, d: e * U, couleur });
-    const geo = voxelGroup(L > culot ? [boite(0, culot, LAITON), boite(culot, L - culot, ROUGE)] : [boite(0, L, LAITON)], U).translate(0, -e * U / 2, -e * U / 2);
+    const geo = voxelGroup(teinte ? [boite(0, L, teinte)] : L > culot ? [boite(0, culot, LAITON), boite(culot, L - culot, ROUGE)] : [boite(0, L, LAITON)], U).translate(0, -e * U / 2, -e * U / 2);
     const m = new THREE.InstancedMesh(geo, materiauVoxel(), MAX_DOUILLES);
     m.name = 'douilles:' + nom; m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.instanceMatrix.array.fill(0);
     scene.add(m);
@@ -44,14 +46,15 @@ export function createDouilles(scene, { surSol = null } = {}) {
     if (mobile[i]) mobiles--;
   }
   // (x, y) : dans l'axe du tir ; avant : distance de là à la fenêtre d'éjection.
-  function ejecter(state, x, y, ang, type, avant) {
+  // lache : il tombe de la main (chargeur), presque sans élan.
+  function ejecter(state, x, y, ang, type, avant, lache = false) {
     const i = suivante, o = i * N, c = Math.cos(ang), s = Math.sin(ang), p = state.player; suivante = (suivante + 1) % MAX_DOUILLES;
     effacer(i); total = Math.max(total, i + 1);
     let px = x + c * avant - s * 5, py = y + s * avant + c * 5;           // droite du héros : (−s, c)
     if (isWall(state.map, px, py)) { px = p.x; py = p.y; }                // arme enfoncée dans un mur
-    const cote = entre(75, 125), axe = entre(-28, 18);
+    const cote = lache ? entre(5, 20) : entre(75, 125), axe = lache ? entre(-8, 8) : entre(-28, 18);
     d[o] = px; d[o + 1] = HAUT + (p.z0 || 0) + entre(-1, 1); d[o + 2] = py;
-    d[o + 3] = -s * cote + c * axe; d[o + 4] = entre(100, 160); d[o + 5] = c * cote + s * axe;
+    d[o + 3] = -s * cote + c * axe; d[o + 4] = lache ? entre(0, 30) : entre(100, 160); d[o + 5] = c * cote + s * axe;
     d[o + 6] = -ang; d[o + 7] = 0; d[o + 8] = entre(-9, 9); d[o + 9] = entre(10, 22);
     genre[i] = type; mobile[i] = 1; sonnee[i] = 0; appui[i] = 0; mobiles++;
   }
@@ -61,7 +64,11 @@ export function createDouilles(scene, { surSol = null } = {}) {
       if (e.type === 'shot') {
         const w = WEAPONS[e.weapon]; if (!w || w.casse) continue;           // le double canon garde ses étuis jusqu'à la recharge
         const t = w.pellets > 1 ? 1 : 0; ejecter(state, e.x, e.y, e.ang, t, GENRES[t].avant - DEPART);
-      } else if (e.type === 'recharge' && e.etape === 'ejecte') for (let n = 0; n < e.n; n++) ejecter(state, e.x, e.y, e.ang, 1, 24);
+      } else if (e.type === 'recharge' && e.etape === 'ejecte') {
+        const w = WEAPONS[e.weapon];
+        if (w && w.casse) for (let n = 0; n < e.n; n++) ejecter(state, e.x, e.y, e.ang, 1, 24);   // canons basculés : les étuis vides
+        else if (w && w.mag && !w.parCartouche) for (let n = 0; n < (w.dual ? 2 : 1); n++) ejecter(state, e.x, e.y, e.ang, CHARGEUR, GENRES[CHARGEUR].avant, true);   // le chargeur vide tombe
+      }
     }
   }
 

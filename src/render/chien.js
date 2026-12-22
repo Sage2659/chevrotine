@@ -39,7 +39,8 @@ export function createChienRendu(scene) {
   queue.rotation.x = .55;
   racine.visible = false;
   scene.add(racine);
-  let t = 0, cap = 0, mord = 0, vu = false;
+  let t = 0, cap = 0, mord = 0, vu = false, vx = 0, vy = 0, allure = 0;   // allure : 0 arrêté → 1 au trot, lissée sur sa vraie vitesse
+  const TROT = 70, LISSE_ALLURE = 7;
 
   return {
     objet: racine,
@@ -49,13 +50,15 @@ export function createChienRendu(scene) {
       if (!c) return;
       t += dt;
       const voulu = Math.PI / 2 - c.ang;
-      if (!vu) { cap = voulu; vu = true; }
+      if (!vu) { cap = voulu; vu = true; vx = c.x; vy = c.y; allure = 0; }
+      const v = dt > 0 ? Math.hypot(c.x - vx, c.y - vy) / dt : 0; vx = c.x; vy = c.y;
+      allure += (Math.min(1, v / TROT) - allure) * Math.min(1, dt * LISSE_ALLURE);
       cap += Math.atan2(Math.sin(voulu - cap), Math.cos(voulu - cap)) * Math.min(1, dt * 14);
       racine.position.set(c.x, groundAt(state, c.x, c.y), c.y);
       racine.rotation.y = cap;
-      const court = c.anim === 'run', ph = c.pas * .16;
-      for (const p of pattes) p.g.rotation.x = court ? Math.sin(ph + p.phase) * .75 : 0;
-      corps.position.y = court ? Math.abs(Math.sin(ph)) * 1.6 : Math.sin(t * 3) * .3;
+      const court = allure > .35, ph = c.pas * .16;   // les pattes suivent le chemin parcouru, leur ampleur la vitesse
+      for (const p of pattes) p.g.rotation.x = Math.sin(ph + p.phase) * .75 * allure;
+      corps.position.y = Math.abs(Math.sin(ph)) * 1.6 * allure + Math.sin(t * 3) * .3 * (1 - allure);
       mord = c.anim === 'attack' ? mord + dt : 0;   // il secoue la tête en mangeant
       tete.rotation.x = c.anim === 'attack' ? .35 + Math.sin(mord * 22) * .35 : court ? -.1 : Math.sin(t * 1.3) * .08;
       tete.position.y = PIECES.tete.pivot[1] + corps.position.y;

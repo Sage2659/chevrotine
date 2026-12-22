@@ -212,8 +212,9 @@ function updateWaves(state, dt) {
     state.breakT -= dt;
     if (state.breakT <= 0) {
       state.inBreak = false; state.wave++;
-      state.toSpawn = tailleVague(state.wave);
+      state.toSpawn = state.dev ? state.dev.zombies : tailleVague(state.wave);   // manche sur mesure (menu développeur)
       state.spawnInterval = Math.max(.3, 1.2 - state.wave * .06);
+      if (state.dev) state.spawnInterval = Math.max(.06, Math.min(state.spawnInterval, 25 / state.dev.zombies));   // tous arrivés en ~25 s
       state.spawnTimer = .5;
       state.events.push({ type: 'wave', n: state.wave, nuee: estNuee(state.wave) });
       monterLaser(state);
@@ -273,7 +274,8 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
   if (kx || ky) {
     const m = KB_MASS[e.type] * (e.crawl ? 1.2 : 1);
     e.hitAng = Math.atan2(ky, kx);
-    if (cause === 'bullet' || cause === 'heavy') reagir(state, e, m, cause);
+    if (e.chute) { if (cause === 'melee' && !e.crawl) { e.auSol = AU_SOL_S; e.chute.jeu = null; } }   // au sol : le coup porte, sans recul (il ne glisse pas)
+    else if (cause === 'bullet' || cause === 'heavy') reagir(state, e, m, cause);
     else if (m > 0) {
       if (cause === 'melee' && !e.crawl) {
         const a = e.hitAng + (incline ? 0 : sens * -DEVIE), k = Math.hypot(kx, ky) * (incline < 0 ? .7 : 1);
@@ -601,7 +603,7 @@ function updateEnemies(state, dt) {
     if (e.tenu) { e.anim = 'crawl'; continue; }   // plaqué par le chien (chien.js)
     if (e.auSol > 0) {                              // renversé : glisse, reste au sol, se relève
       e.auSol -= dt;
-      if (e.chute) { e.x = e.chute.x; e.y = e.chute.y; if (e.auSol <= RELEVE_S && !e.crawl) seRelever(state, e); } else moveEnemy(state, e, dt, 0, 0);
+      if (e.chute) { e.x = e.chute.pts[2].x; e.y = e.chute.pts[2].y; e.kvx = e.kvy = 0; /* il est là où son corps est tombé */ if (e.auSol <= RELEVE_S && !e.crawl) seRelever(state, e); } else moveEnemy(state, e, dt, 0, 0);
       e.anim = e.crawl ? 'crawl' : e.auSol > RELEVE_S ? 'auSol' : 'releve';
       if (e.auSol <= 0) { e.auSol = 0; e.anim = e.crawl ? 'crawl' : 'idle'; if (e.chute) relever(state, e); }
       continue;

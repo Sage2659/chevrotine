@@ -130,6 +130,7 @@ const STYLE = `
   .m-bouton.fort { background: var(--accent); color: #fff; box-shadow: 0 .22em 0 var(--accent-fonce); } .m-bouton.fort:hover { background: #f05a4e; } .m-bouton.fort:focus { box-shadow: 0 .22em 0 var(--accent-fonce), 0 0 0 3px #fff; }
   .m-bouton:active { transform: translateY(.1em); }
   .m-rangee { display: flex; gap: .6em; margin-top: 1em; } .m-rangee > * { flex: 1 1 0; }
+  .m-dev-nb { display: flex; align-items: center; justify-content: center; flex: 2 1 0 !important; letter-spacing: .05em; } .m-bouton.choisi { outline: 2px solid currentColor; }
   .m-panneau { position: relative; box-sizing: border-box; background: linear-gradient(180deg, rgba(26,20,20,.92), rgba(14,12,13,.94)); border-radius: .9em; padding: 2em 2.4em; box-shadow: 0 0 0 1px var(--trait), 0 1.4em 4em rgba(0,0,0,.7); }
   .m-panneau::before { content: ''; position: absolute; left: 2.4em; right: 2.4em; top: 0; height: .22em; background: var(--accent); border-radius: 0 0 .2em .2em; }
   .m-centre { align-items: center; justify-content: center; background: rgba(6,5,6,.74); }
@@ -176,7 +177,7 @@ const STYLE = `
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
-  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, autoPause = true } = opts;
+  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true } = opts;
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -213,7 +214,7 @@ export function createMenu(racine, opts) {
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0]];
+  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), secondaires = [mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
@@ -236,9 +237,26 @@ export function createMenu(racine, opts) {
   const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, el('h2', {}, 'VOUS ÊTES TOMBÉ'), finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
   const attente = el('p'), reessayer = bouton('reessayer', 'RÉESSAYER', '.fort'), tard = el('div.m-tard', {}, el('p', {}, 'Le chargement est plus long que prévu.'), reessayer);
   const ecranCharge = el('section.m-charge', { ecran: 'load' }, attente, el('div.m-barre', {}, el('i')), tard); ecranCharge.setAttribute('role', 'status');
+  // Développeur : manche sur mesure (zombies par manche, ◀ ▶ de 10 en 10, ou 50 / 100 / 150) et toutes les armes.
+  const DEV_PAS = 10, DEV_MIN = 10, DEV_MAX = 400, DEV_PRESETS = [50, 100, 150];
+  const devActif = bouton('devActif', '', '.fort'), devMoins = bouton('devZombies', '◀'), devPlus = bouton('devZombies', '▶'), devNb = el('b.m-dev-nb');
+  devMoins.dataset.sens = '-1'; devPlus.dataset.sens = '1';
+  const devPresets = DEV_PRESETS.map(n => { const b = bouton('devPreset', `${n} ZOMBIES`); b.dataset.n = String(n); return b; });
+  const devArmes = bouton('devArmes', ''), retourDev = bouton('retour', 'RETOUR', '.fort');
+  const ecranDev = el('section.m-centre', { ecran: 'dev' }, el('div.m-panneau', {}, el('h2', {}, 'DÉVELOPPEUR'),
+    el('p.m-sous', {}, 'Manche sur mesure : chaque manche compte ce nombre de zombies. Pour pousser le jeu dans ses limites.'),
+    devActif, el('div.m-rangee', {}, devMoins, devNb, devPlus), el('div.m-rangee', {}, ...devPresets), devArmes, el('div.m-colonne', {}, retourDev)));
+  const majDev = () => {
+    const d = dev.lire();
+    ecrire(devActif, d.actif ? 'MANCHE SUR MESURE : OUI' : 'MANCHE SUR MESURE : NON');
+    devNb.textContent = `${d.zombies} ZOMBIES PAR MANCHE`;
+    ecrire(devArmes, d.armes ? 'TOUTES LES ARMES : OUI' : 'TOUTES LES ARMES : NON');
+    for (const b of devPresets) b.classList.toggle('choisi', Number(b.dataset.n) === d.zombies);
+  };
   const ecrans = {
     title: { n: titre, rangs: [cartes.map(c => c.n), [jouer], ...secondaires.map(b => [b])], defaut: jouer }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
-    commandes: { n: ecranCom, rangs: [[retourCom]], defaut: retourCom }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
+    commandes: { n: ecranCom, rangs: [[retourCom]], defaut: retourCom },
+    dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, [devArmes], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
   };
   for (const e of Object.values(ecrans)) racine.append(e.n);
@@ -299,7 +317,11 @@ export function createMenu(racine, opts) {
     const a = n.dataset.action;
     if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
     else if (a === 'jouer') lancer(ecran === 'over' ? partie.carte : carte);
-    else if (a === 'look' || a === 'commandes') { foyerAvant = n; ouvrir(a); }
+    else if (a === 'look' || a === 'commandes' || a === 'dev') { foyerAvant = n; ouvrir(a); if (a === 'dev') majDev(); }
+    else if (a === 'devActif') { dev.changer({ actif: !dev.lire().actif }); majDev(); }
+    else if (a === 'devZombies') { const z = dev.lire().zombies + Number(n.dataset.sens) * DEV_PAS; dev.changer({ zombies: Math.max(DEV_MIN, Math.min(DEV_MAX, z)), actif: true }); majDev(); }
+    else if (a === 'devPreset') { dev.changer({ zombies: Number(n.dataset.n), actif: true }); majDev(); }
+    else if (a === 'devArmes') { dev.changer({ armes: !dev.lire().armes }); majDev(); }
     else if (a === 'son') { son.basculer(); majSon(); }
     else if (a === 'points') { points.basculer(); majPoints(); }
     else if (a === 'rechargeAuto') { recharge.basculer(); majRecharge(); }

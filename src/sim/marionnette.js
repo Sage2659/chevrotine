@@ -9,9 +9,10 @@
 //   genoux : (mort lente) s'affaisse à genoux, oscille, puis tombe en avant ;
 //   pas    : (mort lente) quelques pas titubants de marionnette, penché de plus en plus, puis s'effondre en avant ;
 //   rampe  : (mort lente) tombe en avant, puis se traîne un peu sur les mains.
-export const DUREES = { releve: 1.5, genoux: 1.8, pas: 1.6, rampe: 2.2 };
+export const DUREES = { releve: 1.5, genoux: 1.8, pas: 1.6, rampe: 3 };
 const LACHE = { releve: Infinity, genoux: .72, pas: 1, rampe: 1 };   // part de la durée où les fils lâchent ; relevé : tenu jusqu'à relever() (ragdoll.js)
-const PAS_S = .55, VITESSE_PAS = 30, VITESSE_TRAINE = 12;
+// rampe : il se traîne à VITESSE_TRAINE (u/s, régulier, sans élan qui s'accumule), TRAINE_MAX × H au plus ; une main par MAIN_S s.
+const PAS_S = .55, VITESSE_PAS = 30, VITESSE_TRAINE = 6, TRAINE_MAX = .3, MAIN_S = 1.2;
 
 const lisse = (u, a, b) => { const x = Math.min(1, Math.max(0, (u - a) / (b - a))); return x * x * (3 - 2 * x); };
 const bosse = (u, c, l) => Math.max(0, 1 - Math.abs(u - c) / l);
@@ -71,14 +72,18 @@ export function tirerFils(c, dt) {
       tirer(P[i], ax + j.fx * x * H + sx * s * .09 * H, ay + j.fy * x * H + sy * s * .09 * H, leve ? z0 + Math.sin(q * Math.PI) * .06 * H : null, .2);
     }
   } else if (j.mode === 'rampe') {
-    if (j.t < .02) { pousser(c, 0, 90); pousser(c, 1, 60); }   // tombe en avant
+    if (j.t < .02) { pousser(c, 0, 35); pousser(c, 1, 20); }   // tombe en avant, sans être projeté
     if (j.t > .6) {                                  // à plat : une main loin devant, puis l'autre ; le corps suit un peu
-      const ph = (j.t - .6) / .7, b = P[1];
+      if (j.bx === undefined) { j.bx = P[1].x; j.by = P[1].y; j.traine = 0; }   // les mains s'agrippent devant là où il est tombé
+      const ph = (j.t - .6) / MAIN_S, b = { x: j.bx + j.fx * j.traine, y: j.by + j.fy * j.traine };
       for (const [i, dec] of [[3, 0], [4, .5]]) {
         const q = (ph + dec) % 1;
-        tirer(P[i], b.x + j.fx * (.12 + .3 * (1 - q)) * H + sx * (i === 3 ? -1 : 1) * .12 * H, b.y + j.fy * (.12 + .3 * (1 - q)) * H + sy * (i === 3 ? -1 : 1) * .12 * H, null, .12);
+        tirer(P[i], b.x + j.fx * (.1 + .15 * (1 - q)) * H + sx * (i === 3 ? -1 : 1) * .12 * H, b.y + j.fy * (.1 + .15 * (1 - q)) * H + sy * (i === 3 ? -1 : 1) * .12 * H, null, .12);
       }
-      for (const i of [0, 1]) tirer(P[i], P[i].x + j.fx * VITESSE_TRAINE * dt, P[i].y + j.fy * VITESSE_TRAINE * dt, null, 1);
+      if (j.traine < TRAINE_MAX * H) {                // le haut du corps glisse, d'un pas égal ; plus d'élan gardé
+        const pas = Math.min(VITESSE_TRAINE * dt, TRAINE_MAX * H - j.traine); j.traine += pas;
+        for (const i of [0, 1]) { P[i].x += j.fx * pas; P[i].y += j.fy * pas; P[i].ox += j.fx * pas; P[i].oy += j.fy * pas; }
+      }
     }
   }
   return true;

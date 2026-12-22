@@ -327,6 +327,7 @@ export function createFx(scene, opts = {}) {
     _teinte.setRGB(r * SEC, v * SEC, b * SEC);
     _p.set(x, .35 + (i % 50) * .008, y); _q.setFromAxisAngle(_y, -Math.atan2(vy, vx)); _s.set(taille * (1.2 + Math.hypot(vx, vy) / 260), .5, taille * 1.05);
     traces.setMatrixAt(i, _m.compose(_p, _q, _s)); traces.setColorAt(i, _teinte); traces.instanceMatrix.needsUpdate = traces.instanceColor.needsUpdate = true;
+    neTrace[i] = horloge; finiTrace[i] = 0; _teinte.toArray(baseTrace, i * 3);
     if (taille > GROSSE) decal(decSang, x, y, taille * 5.8, alea() * 6.28, _teinte);
   }
 
@@ -343,15 +344,89 @@ export function createFx(scene, opts = {}) {
     scene.add(m);
     return m;
   }
-  const decSang = couche(tacheSang(), 0xffffff, 0), decBrul = couche(brulure(), 0xffffff, 0);
+  const decSang = couche(tacheSang(), 0xffffff, 0), decBrul = couche(brulure(), 0xffffff, 0); decSang.name = 'sang:sol';
+  // Le sang vieillit : il fonce (jusqu'à × (1 − FONCE)) en VIEUX_S s de jeu. Né à horloge, teinte de départ gardée.
+  const VIEUX_S = 45, FONCE = .5, VIEILLIR_S = .4;
+  const neDecal = new Float32Array(MAX_DECALS).fill(-1), finiDecal = new Uint8Array(MAX_DECALS), tailleDecal = new Float32Array(MAX_DECALS);
+  const posDecal = new Float32Array(MAX_DECALS * 2), baseDecal = new Float32Array(MAX_DECALS * 3);
+  const neTrace = new Float32Array(MAX_TRACES).fill(-1), finiTrace = new Uint8Array(MAX_TRACES), baseTrace = new Float32Array(MAX_TRACES * 3);
+  let horloge = 0, vieillirT = 0;
+  function vieillir() {
+    for (const [ne, fini, base, m] of [[neDecal, finiDecal, baseDecal, decSang], [neTrace, finiTrace, baseTrace, traces]]) {
+      let change = false;
+      for (let i = 0; i < ne.length; i++) {
+        if (ne[i] < 0 || fini[i]) continue;
+        const k = Math.min(1, (horloge - ne[i]) / VIEUX_S), f = 1 - FONCE * k * (2 - k);   // vite au début, puis lentement
+        _vieux.setRGB(base[i * 3] * f, base[i * 3 + 1] * f, base[i * 3 + 2] * f); m.setColorAt(i, _vieux); change = true;
+        if (k >= 1) fini[i] = 1;
+      }
+      if (change) m.instanceColor.needsUpdate = true;
+    }
+  }
+  const _vieux = new THREE.Color();
+
+  // Pas sanglants : le héros qui marche dans une flaque (décalque de FLAQUE au moins, pas trop sèche) laisse PAS_SANG empreintes,
+  // une par FOULEE, gauche et droite, de plus en plus petites ; elles vieillissent comme le reste.
+  const PAS_SANG = 15, FOULEE = 17, FLAQUE = 28, FLAQUE_SECHE_S = 120, ECART_PIED = 3.5;
+  let pasRestants = 0, foulee = 0, pied = 1, pasX = null, pasY = 0; const teintePas = new THREE.Color();
+  function marcher(p) {
+    if (pasX === null) { pasX = p.x; pasY = p.y; return; }
+    const dx = p.x - pasX, dy = p.y - pasY, d = Math.hypot(dx, dy);
+    if (d < .5) return;
+    if (d > 60) { pasX = p.x; pasY = p.y; return; }          // téléporté (nouvelle partie)
+    for (let i = 0; i < MAX_DECALS; i++) {
+      if (neDecal[i] < 0 || tailleDecal[i] < FLAQUE || horloge - neDecal[i] > FLAQUE_SECHE_S) continue;
+      if (Math.hypot(p.x - posDecal[i * 2], p.y - posDecal[i * 2 + 1]) < tailleDecal[i] * .32) { pasRestants = PAS_SANG; decSang.getColorAt(i, teintePas); break; }
+    }
+    foulee += d; pasX = p.x; pasY = p.y;
+    if (foulee < FOULEE) return;
+    foulee = 0;
+    if (pasRestants <= 0) return;
+    const h = Math.atan2(dy, dx), k = pasRestants / PAS_SANG; pied = -pied;
+    decal(decSang, p.x - Math.sin(h) * ECART_PIED * pied, p.y + Math.cos(h) * ECART_PIED * pied, 3.5 + 2.5 * k, -h, _teinte.copy(teintePas), 1.8);
+    pasRestants--;
+  }
+
+  // Jets de sang : un zombie touché par balle saigne parfois par saccades de sa blessure (JET_BLESSURE) ; décapité, le cou gicle
+  // (JET_COU). Le sang tombe et tache le sol là où il marche (traces). Clé : id de l'ennemi.
+  const JET_BLESSURE = { chance: .45, duree: [2.5, 5], debit: 34 }, JET_COU = { duree: 8, debit: 80 };
+  const jets = new Map();
+  function saigner(state, dt) {
+    if (!jets.size || !state.enemies) return;
+    const vus = new Set();
+    for (const e of state.enemies) {
+      const j = jets.get(e.id); if (!j) continue;
+      vus.add(e.id);
+      if (e.dead || (j.t -= dt) <= 0) { jets.delete(e.id); continue; }
+      if (j.rel === null) j.rel = j.a - (e.ang || 0);
+      const t = ETYPES[e.type], sc = t ? t.scale : 1, pouls = Math.max(0, Math.sin(horloge * (j.cou ? 7 : 10) + j.ph)) ** 2;
+      let n = (j.cou ? JET_COU.debit : JET_BLESSURE.debit) * pouls * Math.min(1, j.t / 1.5) * dt;
+      for (; n > 0; n--) {
+        if (n < 1 && alea() > n) break;
+        const coul = sangDe(e.type);
+        if (j.cou) {
+          const h = (e.crawl ? HAUT_SANG_SOL : 56 * sc) + (e.z0 || 0);
+          parts.emettre('sang', e.x + entre(-2, 2), h, e.y + entre(-2, 2), entre(-35, 35), entre(90, 160), entre(-35, 35), 9, entre(1.3, 2.4), coul);
+        } else {
+          const a = (e.ang || 0) + j.rel + entre(-.25, .25), r = (t ? t.r : 13) * .6, v = entre(35, 85), h = (e.crawl ? HAUT_SANG_SOL : j.h * sc) + (e.z0 || 0);
+          parts.emettre('sang', e.x + Math.cos(a) * r, h, e.y + Math.sin(a) * r, Math.cos(a) * v, entre(25, 75), Math.sin(a) * v, 9, entre(1.1, 2), coul);
+        }
+      }
+    }
+    for (const id of jets.keys()) if (!vus.has(id)) jets.delete(id);
+  }
   const ring = createRing(MAX_DECALS);
   let hauteur = 0; // léger décalage vertical croissant : les plus récents par-dessus
-  function decal(couchePleine, x, y, taille, ang, teinte = solDe()) {
+  // etire : longueur / largeur (empreinte de pas : allongée dans le sens de `ang`, voir tracer)
+  function decal(couchePleine, x, y, taille, ang, teinte = solDe(), etire = 1) {
     const i = ring.add(couchePleine === decSang ? 1 : 2);
     hauteur = (hauteur + 0.002) % 0.4;
-    _p.set(x, 0.3 + hauteur, y); _q.setFromAxisAngle(_y, ang); _s.set(taille, 1, taille);
+    _p.set(x, 0.3 + hauteur, y); _q.setFromAxisAngle(_y, ang); _s.set(taille * etire, 1, taille);
     _m.compose(_p, _q, _s); couchePleine.setMatrixAt(i, _m);
-    if (couchePleine === decSang) { decSang.setColorAt(i, teinte); decSang.instanceColor.needsUpdate = true; }
+    if (couchePleine === decSang) {
+      decSang.setColorAt(i, teinte); decSang.instanceColor.needsUpdate = true;
+      neDecal[i] = horloge; finiDecal[i] = 0; tailleDecal[i] = taille; posDecal[i * 2] = x; posDecal[i * 2 + 1] = y; teinte.toArray(baseDecal, i * 3);
+    } else neDecal[i] = -1;
     const autre = couchePleine === decSang ? decBrul : decSang;
     _m.makeScale(0, 0, 0); autre.setMatrixAt(i, _m);
     decSang.instanceMatrix.needsUpdate = true; decBrul.instanceMatrix.needsUpdate = true;
@@ -516,6 +591,8 @@ export function createFx(scene, opts = {}) {
         } else if (e.type === 'impact') ricocher(e, bouche ? bouche.y : HAUT_DEFAUT);
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);
+          if ((e.cause === 'bullet' || e.cause === 'heavy') && !jets.has(e.id) && alea() < JET_BLESSURE.chance)
+            jets.set(e.id, { t: entre(...JET_BLESSURE.duree), h: HAUT_SANG + entre(-8, 10), a: e.ang + Math.PI + entre(-.7, .7), rel: null, ph: alea() * 6, cou: false });
         } else if (e.type === 'death') {
           const teinte = sangDe(e.etype), sol = solDe(e.etype);
           if (e.etype === 'brute' && !e.eclate) chocs.push(CHOC_S);
@@ -532,6 +609,7 @@ export function createFx(scene, opts = {}) {
           const teinte = sangDe(e.etype), h = (e.crawl ? HAUT_SANG_SOL : e.part === 'head' ? 56 : e.part === 'arm' ? 40 : 18) + (e.z0 || 0);
           eclabousser(e.x, h, e.y, 8, 40, 160, 120, 2.8, teinte);
           decal(decSang, e.x, e.y, e.part === 'arm' ? 34 : 44, alea() * 6.28, solDe(e.etype));
+          if (e.part === 'head') jets.set(e.id, { t: JET_COU.duree, rel: 0, ph: alea() * 6, cou: true });
         } else if (e.type === 'gibBounce') decal(decSang, e.x, e.y, 12 + alea() * 6, alea() * 6.28, solDe(e.etype));
         else if (e.type === 'corpseSettle') decal(decSang, e.x, e.y, 30, alea() * 6.28, solDe(e.etype));
         else if (e.type === 'corpseFlatten') aplatir(e);
@@ -597,6 +675,11 @@ export function createFx(scene, opts = {}) {
       trainees.count = n;
       if (n) { trainees.instanceMatrix.needsUpdate = true; trainees.instanceColor.needsUpdate = true; }
       parts.update(dt);
+      if (dt > 0) {
+        horloge += dt;
+        if (state) { saigner(state, dt); if (state.player && !state.over) marcher(state.player); }
+        if ((vieillirT += dt) >= VIEILLIR_S) { vieillirT = 0; vieillir(); }
+      }
       for (let i = chocs.length - 1; i >= 0; i--) if ((chocs[i] -= dt) <= 0) { chocs.splice(i, 1); secouer(CHOC_GEANT); }   // un géant touche le sol
       if (secousse > 0) { secT += dtReel; secousse = Math.max(0, secousse - dtReel * 40); }
     },
@@ -630,6 +713,7 @@ export function createFx(scene, opts = {}) {
       for (let i = 0; i < MAX_DECALS; i++) { decSang.setMatrixAt(i, _m); decBrul.setMatrixAt(i, _m); }
       decSang.instanceMatrix.needsUpdate = true; decBrul.instanceMatrix.needsUpdate = true;
       ring.clear(); hauteur = 0; iTrace = traces.count = 0;
+      neDecal.fill(-1); neTrace.fill(-1); jets.clear(); pasRestants = 0; foulee = 0; pasX = null;
       for (const id in arcs) { arcs[id].t = ARC_S; arcs[id].m.visible = false; }
       trainees.count = 0; dessinerCrachats(null, 0); parts.reset();
       secousse = 0; secT = 0; chocs.length = 0;
