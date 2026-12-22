@@ -227,6 +227,8 @@ export function createCharacter(loadedPack, role, outfit) {
 
     // Posture à atteindre (en ,3 s environ), par exemple à plat ventre ; tout à 0 : debout.
     setPosture(bascule, haut, avance) { but.bascule = bascule; but.haut = haut; but.avance = avance; },
+    // Posture prise tout de suite, sans transition (se relever image par image).
+    poserPosture(bascule, haut, avance) { but.bascule = post.bascule = bascule; but.haut = post.haut = haut; but.avance = post.avance = avance; },
     // Ajout immédiat à la posture (coup de tête, bond) : à redonner à chaque image, 0 pour finir.
     setElan(bascule, avance) { elan.bascule = bascule; elan.avance = avance; },
     // Réaction à une balle : zone de REACTIONS, t s depuis l'impact (0 : nouveau coup) ; null : aucune.

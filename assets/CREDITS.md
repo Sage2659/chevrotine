@@ -30,6 +30,7 @@ Sons tirés de la banque fournie par le joueur (dossier `Sons`, hors projet), ven
 | `3d/assets/sons/armes/banque-pompe.wav` | Action Essentials : Rifle Shot | pompes semi-automatique et automatique |
 | `3d/assets/sons/armes/banque-refermer.wav` | Action Essentials : Gun Load | double canon refermé |
 | `3d/assets/sons/armes/banque-batte.wav` | Transition Sound Effects : 017 whoosh | coup de batte |
+| `3d/assets/sons/armes/banque-pied.wav` | Action Essentials : Fast Woosh | coup de pied de biche |
 | `3d/assets/sons/armes/banque-batte-impact.wav` | Action Essentials : Punch 3 | impact de la batte |
 | `3d/assets/sons/armes/banque-katana.wav` | Transition Sound Effects : 018 swosh | coup de katana |
 | `3d/assets/sons/armes/banque-katana-impact.wav` | Action Essentials : Blood Hit | impact du katana |
@@ -46,7 +47,6 @@ Sons tirés de la banque fournie par le joueur (dossier `Sons`, hors projet), ven
 | `3d/assets/sons/jeu/grenade-sol.wav` | Action Essentials : Metal Drop | grenade au sol |
 | `3d/assets/sons/jeu/ralenti.wav` | Reverse 02 | ralenti du dernier zombie |
 | `3d/assets/sons/jeu/mort.wav` | Sound effects : Power down 03, slow | mort du joueur |
-| `3d/assets/sons/jeu/pause.mp3`, `reprise.mp3` | Action Essentials : shutdown, startup | pause et reprise |
 
 ## Polices
 

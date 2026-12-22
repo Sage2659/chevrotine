@@ -30,9 +30,11 @@ import { applyLook, preparerLook } from './look.js';
 import { createCorpses } from './corpses.js';
 import { voxeliserPersonnage } from './voxel.js';
 import { applyMissing, lossesOf, createGibs } from './limbs.js';
-import { prechargerSilhouette } from './ragdollPose.js';
+import { prechargerSilhouette, poseFromPoints } from './ragdollPose.js';
 import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
+import { RELEVE_S } from '../sim/game.js';
+import { VERTICAL } from '../sim/weapons.js';
 
 export const SEUIL_COURSE = 90;            // px/s
 const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
@@ -124,8 +126,25 @@ export function createActors(scene, packId, opts = {}) {
     a.coup = Math.max(0, a.coup - dt);
   }
 
+  // Renversé (game.js : e.chute) : le personnage suit son corps qui tombe ; puis il se relève (RELEVER, sinon debout d'un coup).
+  const RELEVER = 'LayToIdle';
   function animate(a, x, y, z0, ang, anim, dt, e = null) {
     const o = a.character.object3D;
+    if (e && e.chute && anim === 'auSol') {
+      a.x = x; a.y = y; a.chute = true; a.clip = null;
+      o.rotation.y = Math.PI / 2 - ang;
+      if (!poseFromPoints(a.character, e.chute.pts, { alpha: 1, poids: 1 })) o.position.set(x, z0 || 0, y);
+      return;
+    }
+    if (a.chute) {
+      a.chute = false; a.renverse = false; a.character.setPosture(0, 0, 0);
+      const c = a.character, debout = c.hasClip(RELEVER);
+      c.play(debout ? RELEVER : 'idle', { loop: false, fade: .08 }); a.clip = debout ? RELEVER : 'idle'; a.releve = !debout;
+    }
+    if (a.releve) {                                  // sans clip : du dos à debout, posture menée image par image
+      if (e && e.anim === 'releve') { const f = Math.min(1, Math.max(0, 1 - e.auSol / RELEVE_S)), k = 1 - f * f * (3 - 2 * f); a.character.poserPosture(RENVERSE[0] * k, RENVERSE[1] * k, 0); }
+      else { a.releve = false; a.character.poserPosture(0, 0, 0); }
+    }
     const recule = e && e.type === 'spitter' && (x - a.x) * Math.cos(ang) + (y - a.y) * Math.sin(ang) < 0;   // marche en arrière
     if (dt > 0) {
       const inst = Math.hypot(x - a.x, y - a.y) / dt;
@@ -137,14 +156,14 @@ export function createActors(scene, packId, opts = {}) {
     if (e && e.crawl) ramper(a, e, dt);
     else {
       const auSol = anim === 'auSol';                 // renversé (game.js : AU_SOL_S) ; « releve » : la posture revient à debout
-      if (auSol !== !!a.renverse && e) { a.renverse = auSol; a.character.setPosture(...(auSol ? RENVERSE : [0, 0, 0])); }
+      if (auSol !== !!a.renverse && e && !a.releve) { a.renverse = auSol; a.character.setPosture(...(auSol ? RENVERSE : [0, 0, 0])); }
       if (auSol || anim === 'releve') anim = 'idle';
-      const clip = clipFor(anim, a.v);
+      const clip = a.clip === RELEVER && e && e.anim === 'releve' ? RELEVER : clipFor(anim, a.v);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
         a.clip = clip;
       }
-      a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));
+      a.character.setSpeed(clip === RELEVER ? 1.4 : rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));   // relevé : 1,53 s de clip en RELEVE_S
     }
     if (e) {
       if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl && !a.renverse) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
@@ -190,7 +209,7 @@ export function createActors(scene, packId, opts = {}) {
   function animerTir(c, e, p) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
-    if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S, e.incline || 0);
+    if (e.type === 'swing') c.swing(e.side, (e.incline === 2 ? VERTICAL.arc : w.arc) * Math.PI / 180, w.rate * (e.incline === 2 ? VERTICAL.cd : 1) + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
     // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
     const gauche = !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;

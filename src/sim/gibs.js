@@ -87,8 +87,9 @@ export function rollLimbs(state, e, cause) {
 // (il éclate sur place), sinon par une explosion (.4), une batte (ECLATE_BATTE) ou des plombs, torse ouvert (ECLATE_PLOMBS).
 const TETE = { explosion: .35, heavy: .55, blade: .55, melee: .3, bullet: .15 };
 export const ECLATE_BATTE = .2, ECLATE_PLOMBS = .22;
-function eclater(state, e, force) {
-  spawnGib(state, e, 'head', 1.1 * force); spawnGib(state, e, 'torso', .9 * force);
+export function eclater(state, e, force) {
+  if (!e.headless) spawnGib(state, e, 'head', 1.1 * force);
+  spawnGib(state, e, 'torso', .9 * force);
   if (e.legL) spawnGib(state, e, 'leg', force, 'L'); if (e.legR) spawnGib(state, e, 'leg', force, 'R');
   if (e.armL) spawnGib(state, e, 'arm', 1.1 * force, 'L');
   if (e.armR) spawnGib(state, e, 'arm', 1.1 * force, 'R');

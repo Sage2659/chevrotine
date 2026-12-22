@@ -151,10 +151,10 @@ export function createAimPose(object3D, clip) {
         // garde → coup : l'arme se couche, le tranchant (−Y) devant, et tourne autour du héros ; les mains suivent de plus près
         qGarde.setFromAxisAngle(Y, pose.garde[1] * Math.PI / 180).multiply(q.setFromAxisAngle(X, -pose.garde[0] * Math.PI / 180));
         qArme.setFromAxisAngle(Y, cap).multiply(q.setFromAxisAngle(X, -COUP.montee * Math.PI / 180)).multiply(q.setFromAxisAngle(Z, sens * Math.PI / 2));
-        if (incline) qArme.premultiply(q.setFromAxisAngle(Z, -sens * INCLINE * (incline < 0 ? -UPPERCUT : 1)));   // diagonale : plan penché, haut au départ ; uppercut : presque vertical, bas au départ
+        if (incline) qArme.premultiply(q.setFromAxisAngle(Z, -sens * INCLINE * (incline < 0 ? -UPPERCUT : incline === 2 ? UPPERCUT : 1)));   // 2 : vertical, de haut en bas   // diagonale : plan penché, haut au départ ; uppercut : presque vertical, bas au départ
         qArme.copy(qGarde.slerp(qArme, coup)).premultiply(qPerso);
         const m = pose.main, a = cap * .6;
-        placer(m[0] + (Math.sin(a) * COUP.rayon - m[0]) * coup, m[1] + (COUP.y + incline * (incline < 0 ? 1.6 : 1) * (1 - 2 * avance) * HAUT_DIAG - m[1]) * coup, m[2] + (Math.cos(a) * COUP.rayon - m[2]) * coup);
+        placer(m[0] + (Math.sin(a) * COUP.rayon - m[0]) * coup, m[1] + (COUP.y + (incline === 2 ? 1.8 : incline * (incline < 0 ? 1.6 : 1)) * (1 - 2 * avance) * HAUT_DIAG - m[1]) * coup, m[2] + (Math.cos(a) * COUP.rayon - m[2]) * coup);
       } else {
         // canons ouverts : l'arme s'abaisse et la crosse descend, la culasse se présente à la main gauche
         qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3));

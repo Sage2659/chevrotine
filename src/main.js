@@ -121,7 +121,7 @@ try {
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
       if (etat === 'pause') aRedessiner = true;
       if (etat === 'over') audio.play('mort');
-      if (etat === 'pause') audio.play('pause'); else if (etat === 'play' && avant === 'pause') audio.play('reprise');
+      // pas de son à l'ouverture ni à la fermeture du menu de pause
       if (etat === 'over') bilan = { carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: records.proposer(monde.id, state.score) };
       menu.montrer(etat, avant);
     },

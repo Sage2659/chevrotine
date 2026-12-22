@@ -16,6 +16,7 @@ import { WEAPON_LIST, WEAPONS } from './config.js';
 import { isWall } from './arena.js';
 import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
+import { frapperCadavre } from './ragdoll.js';
 
 export { WEAPON_LIST, WEAPONS };
 
@@ -145,7 +146,7 @@ function cheminLibre(map, x0, y0, x1, y1) {
   for (let i = 1; i < n; i++) if (isWall(map, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
   return true;
 }
-const frappees = [];                               // voitures déjà touchées par le coup en cours
+const frappees = [], touches = [];                  // voitures, ennemis touchés par le coup en cours                               // voitures déjà touchées par le coup en cours
 const ecartAngle = (a, b) => { const d = (a - b) % (Math.PI * 2); return Math.abs(d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d); };
 
 // Un coup porte d'un seul tenant, à l'instant où il part : l'image du mouvement suit. Il touche chaque cercle (ennemi, baril) qui
@@ -162,21 +163,35 @@ function choisirCoup(st) {
   if (k === st.dernierCoup) k = (k + 1 + (h >>> 4) % (COUPS.length - 1)) % COUPS.length;
   st.dernierCoup = k; [st.side, st.incline] = COUPS[k];
 }
-function fireMelee(state, w, st) {
-  choisirCoup(st);
-  const p = state.player, { map } = state, demi = w.arc * Math.PI / 360, cause = w.cut ? 'blade' : 'melee';
+// Coup vertical (gâchette gauche, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
+// frappe le cadavre le plus proche devant soi, qui éclate au COUPS_CADAVRE-ième coup (ragdoll.js).
+export const VERTICAL = { arc: 50, portee: 10, cd: 1.3 };
+function fireMelee(state, w, st, vertical = false) {
+  if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
+  const p = state.player, { map } = state, demi = (vertical ? VERTICAL.arc : w.arc) * Math.PI / 360, cause = w.cut ? 'blade' : 'melee', reach = w.reach + (vertical ? VERTICAL.portee : 0);
   const atteint = o => {
     const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    if (d >= w.reach + o.r) return false;
+    if (d >= reach + o.r) return false;
     if (d > o.r && ecartAngle(Math.atan2(dy, dx), p.angle) > demi + Math.asin(o.r / d)) return false;
     return cheminLibre(map, p.x, p.y, o.x, o.y);
   };
-  let hits = 0;
+  let hits = 0; touches.length = 0;
   for (const e of state.enemies.slice()) {          // copie : les morts quittent la liste
     if (e.dead || !atteint(e)) continue;
     hits++;
     const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
-    hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
+    touches.push(e.id);
+    const acheve = vertical && (e.crawl || e.auSol > 0) && e.type !== 'brute';   // au sol : achevé d'un coup
+    hurtEnemy(state, e, acheve ? e.hp + w.dmg : w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
+  }
+  if (vertical) {                                   // le cadavre le plus proche devant soi
+    let cible = null, dmin = Infinity;
+    for (const c of state.corpses) {
+      if (touches.includes(c.id)) continue;          // tué par ce coup-ci : le coup suivant l'écrasera
+      const m = c.pts[1], dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
+      if (d < reach + 12 && d < dmin && (d < 8 || ecartAngle(Math.atan2(dy, dx), p.angle) < demi + .2) && cheminLibre(map, p.x, p.y, m.x, m.y)) { cible = c; dmin = d; }
+    }
+    if (cible) { hits++; frapperCadavre(state, cible, p.angle, cause); }
   }
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
@@ -190,7 +205,7 @@ function fireMelee(state, w, st) {
   state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
 }
 
-export function fire(state) {
+export function fire(state, vertical = false) {
   const p = state.player, w = WEAPONS[p.weapon], st = state.arsenal[p.weapon];
   if (st.cd > 0) return;
   if (st.ammo <= 0) {
@@ -200,7 +215,7 @@ export function fire(state) {
   }
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
-  if (w.type === 'melee') { fireMelee(state, w, st); return; }
+  if (w.type === 'melee') { fireMelee(state, w, st, vertical); if (vertical) st.cd *= VERTICAL.cd; return; }
   fireBullets(state, w, st);
   if (w.mag) st.mag--;
   st.ammo--;                                        // Infinity le reste

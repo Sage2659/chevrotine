@@ -13,7 +13,7 @@ function dead(v) { return Math.abs(v) < DEAD ? 0 : v; }
 export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefined' ? navigator : null), keyTarget = globalThis, opts = {}) {
   const basis = opts.basis || DEFAULT_BASIS;
   const keys = new Set();
-  const m = { px: 0, py: 0, seen: false, down: false };
+  const m = { px: 0, py: 0, seen: false, down: false, droit: false };
   let stepReq = 0, indexReq = null, reloadReq = false, laserReq = false, grenadeReq = false, usePad = false;
   let padSuivant = false, padPrecedent = false, padRecharge = false, padLaser = false, padGrenade = false;   // boutons d'arme à l'image précédente
   let lastAim = [1, 0], portee = PORTEE + PORTEE_STICK / 2;
@@ -30,10 +30,12 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
     if (!e.repeat) { if (e.code === 'KeyE') stepReq++; else if (e.code === 'KeyR') reloadReq = true; else if (e.code === 'KeyL') laserReq = true; else if (e.code === 'KeyG') grenadeReq = true; }
   });
   on(keyTarget, 'keyup', e => keys.delete(e.code));
-  on(keyTarget, 'blur', () => { keys.clear(); m.down = false; });
+  on(keyTarget, 'blur', () => { keys.clear(); m.down = m.droit = false; });
   on(canvas, 'mousemove', e => { [m.px, m.py] = rel(e); m.seen = true; usePad = false; });
-  on(canvas, 'mousedown', e => { if (e.button === 0) { m.down = true; [m.px, m.py] = rel(e); m.seen = true; usePad = false; } });
-  on(keyTarget, 'mouseup', e => { if (e.button === 0) m.down = false; });
+  // clic gauche : tir, coups de mêlée au hasard ; clic droit : coup vertical (armes à feu : tir aussi)
+  on(canvas, 'mousedown', e => { if (e.button === 0 || e.button === 2) { m[e.button ? 'droit' : 'down'] = true; [m.px, m.py] = rel(e); m.seen = true; usePad = false; } });
+  on(keyTarget, 'mouseup', e => { if (e.button === 0) m.down = false; else if (e.button === 2) m.droit = false; });
+  on(canvas, 'contextmenu', e => { if (e.preventDefault) e.preventDefault(); });
   on(canvas, 'wheel', e => { stepReq += e.deltaY < 0 ? -1 : 1; if (e.preventDefault) e.preventDefault(); });
 
   const toWorld = (sx, sy) => [basis.right[0] * sx + basis.down[0] * sy, basis.right[1] * sx + basis.down[1] * sy];
@@ -61,22 +63,22 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
     choisirArme(i) { indexReq = i; },
     // Entrée ou sortie d'un menu : rien de ce qui a été pressé avant ne compte. Un bouton encore tenu doit être relâché
     // pour changer d'arme, recharger ou basculer le laser.
-    relacher() { keys.clear(); m.down = false; stepReq = 0; indexReq = null; reloadReq = laserReq = grenadeReq = false; padSuivant = padPrecedent = padRecharge = padLaser = padGrenade = true; },
+    relacher() { keys.clear(); m.down = m.droit = false; stepReq = 0; indexReq = null; reloadReq = laserReq = grenadeReq = false; padSuivant = padPrecedent = padRecharge = padLaser = padGrenade = true; },
     // reload : R ou bouton X. laser : L ou clic du stick droit. grenade : G ou LB. Une fois par appui.
     read(screenToGround, player) {
-      const out = { moveX: 0, moveY: 0, aimX: player.x + lastAim[0] * portee, aimY: player.y + lastAim[1] * portee, fire: false, reload: false, laser: false, grenade: false, weaponStep: 0, weaponIndex: null };
+      const out = { moveX: 0, moveY: 0, aimX: player.x + lastAim[0] * portee, aimY: player.y + lastAim[1] * portee, fire: false, vertical: false, reload: false, laser: false, grenade: false, weaponStep: 0, weaponIndex: null };
       // clavier : direction écran
       let sx = (anyKey(KEYS.right) ? 1 : 0) - (anyKey(KEYS.left) ? 1 : 0);
       let sy = (anyKey(KEYS.down) ? 1 : 0) - (anyKey(KEYS.up) ? 1 : 0);
       const g = findPad();
       api.gamepadConnected = !!g;
       if (!g) usePad = false;
-      let padFire = false, padStep = 0, aimStick = null, stick = null;
+      let padFire = false, padVertical = false, padStep = 0, aimStick = null, stick = null;
       if (g) {
         const ax = g.axes || [];
         const lx = dead(ax[0] || 0), ly = dead(ax[1] || 0), rx = dead(ax[2] || 0), ry = dead(ax[3] || 0);
         const suivant = btn(g, 5), precedent = btn(g, 3), recharge = btn(g, 2), laser = btn(g, 11), grenade = btn(g, 4);   // RB, Y, X, clic du stick droit, LB
-        padFire = btn(g, 7) || btn(g, 6);
+        padFire = btn(g, 7) || btn(g, 6); padVertical = btn(g, 6) && !btn(g, 7);   // RT : tir, coups au hasard ; LT : coup vertical
         padStep = (suivant && !padSuivant ? 1 : 0) - (precedent && !padPrecedent ? 1 : 0);
         if (recharge && !padRecharge) { reloadReq = true; usePad = true; }
         if (laser && !padLaser) { laserReq = true; usePad = true; }
@@ -97,7 +99,7 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         if (aimStick) { const [x, y] = stickToWorld(aimStick[0], aimStick[1]), l = Math.hypot(x, y) || 1; lastAim = [x / l, y / l]; }
         else if (ml > .3) { const l = Math.hypot(out.moveX, out.moveY) || 1; lastAim = [out.moveX / l, out.moveY / l]; }
         out.aimX = player.x + lastAim[0] * portee; out.aimY = player.y + lastAim[1] * portee;
-        out.fire = padFire || m.down;
+        out.fire = padFire || m.down || !!m.droit; out.vertical = padVertical || !!m.droit && !m.down;
       } else if (m.seen && screenToGround) {
         const r = screenToGround(m.px, m.py);
         if (r) {
@@ -106,8 +108,9 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
           const l = Math.hypot(gx - player.x, gy - player.y);
           if (l > 1) lastAim = [(gx - player.x) / l, (gy - player.y) / l];
         }
-        out.fire = m.down;
-      } else out.fire = m.down;
+        out.fire = m.down || !!m.droit;
+      } else out.fire = m.down || !!m.droit;
+      if (!usePad || !g) out.vertical = !!m.droit && !m.down;
       out.weaponStep = Math.max(-1, Math.min(1, stepReq + padStep));
       stepReq = 0;
       out.reload = reloadReq; out.laser = laserReq; out.grenade = grenadeReq; reloadReq = laserReq = grenadeReq = false;

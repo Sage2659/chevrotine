@@ -18,6 +18,7 @@
 //     retomber à la même distance qu'avant.
 import { ETYPES } from './config.js';
 import { solidCell } from './game.js';
+import { eclater } from './gibs.js';
 
 export const MAX_CORPSES = 40;
 export const HMC = 8, HAUTEUR_PERSO = 65;
@@ -129,6 +130,20 @@ function apresRetrait(state) {
   toutEffacer(state.tas);
   for (const c of state.corpses) { c.cuit = false; if (c.settled) cuire(state, c); }
 }
+// Coup vertical sur un cadavre (weapons.js) : il tressaute et saigne ; au COUPS_CADAVRE-ième coup il éclate en morceaux.
+export const COUPS_CADAVRE = 2;
+export function frapperCadavre(state, c, ang, cause) {
+  const m = c.pts[1];
+  c.coups = (c.coups || 0) + 1;
+  state.events.push({ type: 'hitCadavre', x: m.x, y: m.y, id: c.id, etype: c.type, cause, ang });
+  if (c.coups < COUPS_CADAVRE) { pushRagdolls(state, m.x, m.y, 16, 60); return false; }
+  const i = state.corpses.indexOf(c); state.corpses.splice(i, 1);
+  if (c.cuit) apresRetrait(state);
+  const e = { id: c.id, type: c.type, x: m.x, y: m.y, z0: 0, hitAng: ang, burn: c.burnt ? 1 : 0, headless: c.headless, armL: c.armL, armR: c.armR, legL: c.legL, legR: c.legR };
+  eclater(state, e, .8);
+  state.events.push({ type: 'eclatCadavre', x: m.x, y: m.y, id: c.id, etype: c.type, ang });
+  return true;
+}
 // Plus aucun corps ni relief (mesure, tests ; une nouvelle partie recrée l'état).
 export function clearRagdolls(state) { state.corpses.length = 0; toutEffacer(state.tas); state.corpsT = 0; }
 
@@ -139,6 +154,28 @@ const bloque = (state, x, y, m) => plein(state, x - m, y) || plein(state, x + m,
 // ---------- vie d'un corps ----------
 // Ajoute à state.corpses le corps d'un ennemi mort et le renvoie. cause : voir hurtEnemy.
 export function spawnRagdoll(state, e, cause) {
+  const c = corps(state, e, cause);
+  state.corpses.push(c);
+  while (state.corpses.length > MAX_CORPSES) aplatir(state);
+  return c;
+}
+// Renversé vivant (game.js : coup de batte) : son corps tombe pour de vrai (state.chutes, e.chute), sans entrer dans le tas ;
+// relever : il le quitte pour se remettre debout ; mourirAuSol : tué à terre, ce corps devient son cadavre.
+export function chuter(state, e) { const c = corps(state, e, 'melee'); c.vivant = true; (state.chutes ||= []).push(c); e.chute = c; return c; }
+function oter(state, e) { const i = state.chutes.indexOf(e.chute); if (i >= 0) state.chutes.splice(i, 1); const c = e.chute; e.chute = null; return c; }
+export function relever(state, e) {
+  const c = oter(state, e); if (!c) return;
+  const [t, b] = [c.pts[0], c.pts[2]];
+  e.x = b.x; e.y = b.y; e.ang = Math.atan2(b.y - t.y, b.x - t.x);   // se relève face à ses pieds
+}
+export function mourirAuSol(state, e, cause) {
+  const c = oter(state, e);
+  Object.assign(c, { vivant: false, cause, armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, burnt: cause === 'fire' || e.burn > 0, settled: false, still: 0, life: 0, deathT: 0 });
+  state.corpses.push(c);
+  while (state.corpses.length > MAX_CORPSES) aplatir(state);
+  return c;
+}
+function corps(state, e, cause) {
   const H = HAUTEUR_PERSO * ETYPES[e.type].scale, ang = e.ang || 0, ca = Math.cos(ang), sa = Math.sin(ang), z0 = e.z0 || 0, forme = e.crawl ? RAMPE : DEBOUT;
   const pts = forme.map(([cote, avant, haut]) => {
     const x = e.x + (ca * avant - sa * cote) * H, y = e.y + (sa * avant + ca * cote) * H, z = z0 + haut * H;
@@ -161,8 +198,6 @@ export function spawnRagdoll(state, e, cause) {
     armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, crawl: !!e.crawl, cause, hitAng: e.hitAng, burnt: cause === 'fire' || e.burn > 0,
     H, pts, L, tronc: L[1] + L[4], settled: false, version: 0, still: 0, life: 0, box: new Int32Array(4), cuit: false,
   };
-  state.corpses.push(c);
-  while (state.corpses.length > MAX_CORPSES) aplatir(state);
   return c;
 }
 
@@ -232,7 +267,9 @@ function pas(state, c) {
     c.still = 0; for (const q of pts) { q.rx = q.x; q.ry = q.y; q.rz = q.z; }
     break;
   }
-  if (c.still > FIGE_S || c.life > VIE_MAX) {
+  if (c.vivant && (c.still > FIGE_S || c.life > VIE_MAX)) {   // renversé : immobile, hors du tas
+    c.settled = true; for (const p of pts) { p.g = groundAt(state, p.x, p.y); p.px = p.x; p.py = p.y; p.pz = p.z; }
+  } else if (c.still > FIGE_S || c.life > VIE_MAX) {
     c.settled = true;
     for (const p of pts) { p.g = groundAt(state, p.x, p.y); p.px = p.x; p.py = p.y; p.pz = p.z; }
     cuire(state, c);
@@ -248,6 +285,7 @@ export function updateRagdolls(state, dt) {
   while (state.corpsT >= RD_PAS - 1e-9) {
     state.corpsT = Math.max(0, state.corpsT - RD_PAS);
     for (const c of state.corpses) if (!c.settled) pas(state, c);
+    if (state.chutes) for (const c of state.chutes) if (!c.settled) pas(state, c);
   }
 }
 

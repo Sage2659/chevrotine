@@ -18,14 +18,14 @@ export const ENREGISTREMENTS = {
   double: [['armes/banque-double.wav'], .32, 1.2], shotgun: [['armes/banque-pompe.wav'], .3, .9, .9], autoshotgun: [['armes/banque-pompe.wav'], .27, .5, 1.08],
   cartouches: [['armes/cartouches-1.mp3'], .12, .4], refermer: [['armes/banque-refermer.wav'], .12, .6],
   bat: [['armes/banque-batte.wav'], .17, .6], choc: [['armes/banque-batte-impact.wav'], .22, .5],
-  pied: [['armes/banque-batte.wav'], .16, .5, 1.18], hache: [['armes/banque-batte.wav'], .19, .7, .82], barre: [['armes/banque-batte.wav'], .17, .6, .95],
+  pied: [['armes/banque-pied.wav'], .2, .6], hache: [['armes/banque-batte.wav'], .19, .7, .82], barre: [['armes/banque-batte.wav'], .17, .6, .95],
   katana: [['armes/banque-katana.wav'], .15, .3], tranche: [['armes/banque-katana-impact.wav'], .2, .5],
   douille: [['armes/banque-douille-1.wav', 'armes/banque-douille-2.wav'], .05, .3], empty: [['armes/vide-1.mp3'], .1, .3],
   // moments du jeu (banque de sons du joueur, voir CREDITS.md) ; sans recette : muets tant que le fichier manque
   boom: [['jeu/explosion.wav'], .35, 2.2], debris: [['jeu/debris.wav'], .08, 1.6], vitre: [['jeu/vitre.wav', 'jeu/tole.wav'], .12, .6], splat: [['jeu/eclate.wav'], .2, .8],
   feu: [['jeu/feu.wav'], .06, 1.5], coeur: [['jeu/coeur.wav'], .2, 1.2], wave: [['jeu/vague.wav'], .25, 1.8], unlock: [['jeu/arme.wav'], .2, 1.2],
   lancer: [['jeu/grenade-lancer.wav'], .15, .8], tombe: [['jeu/grenade-sol.wav'], .15, .6], ralenti: [['jeu/ralenti.wav'], .18, 1.4],
-  mort: [['jeu/mort.wav'], .22, 2.5], pause: [['jeu/pause.mp3'], .12, 1], reprise: [['jeu/reprise.mp3'], .12, 1],
+  mort: [['jeu/mort.wav'], .22, 2.5],
 };
 const SANTE_BASSE = 35;                             // PV : le coeur bat en dessous
 const VARIATION = .04;                              // ± hauteur
@@ -151,7 +151,8 @@ export function createAudio(opts = {}) {
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'shot' || e.type === 'swing') api.play(e.weapon, echelle);
-        else if (e.type === 'hit') api.play(IMPACTS[e.cause] || 'hit', echelle);
+        else if (e.type === 'hit' || e.type === 'hitCadavre') api.play(IMPACTS[e.cause] || 'hit', echelle);
+        else if (e.type === 'eclatCadavre') api.play('splat', echelle);
         else if (e.type === 'death') api.play(e.eclate || e.headless ? 'splat' : 'kill', echelle);
         else if (e.type === 'recharge') { if (RECHARGE[e.etape]) api.play(RECHARGE[e.etape], echelle); }
         else if (e.type === 'carHit') api.play(e.melee ? 'choc' : 'vitre', echelle);

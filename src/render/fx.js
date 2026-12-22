@@ -227,7 +227,7 @@ export function createFx(scene, opts = {}) {
   function lancerArc(e) {
     const A = arcs[e.weapon]; if (!A) return;
     A.t = 0; A.m.position.set(e.x, HAUT_ARC + (e.z0 || 0), e.y); A.m.scale.z = e.side < 0 ? -1 : 1;
-    A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // diagonale : l'anneau penche
+    A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline === 2 ? INCLINE_ARC * 2.2 : e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // 2 : vertical   // diagonale : l'anneau penche
   }
   function animerArcs(dt) {
     for (const id in arcs) {
@@ -439,6 +439,12 @@ export function createFx(scene, opts = {}) {
           decal(decSang, e.x, e.y, 46 + alea() * 18, alea() * 6.28, sol);
           if (e.eclate) { decal(decSang, e.x + entre(-14, 14), e.y + entre(-14, 14), 100, alea() * 6.28, sol); eclabousser(e.x, 30 + (e.z0 || 0), e.y, 16, 50, 220, 240, 3.2, teinte); }
           else if (e.headless) eclabousser(e.x, (e.crawl ? HAUT_SANG_SOL : 56) + (e.z0 || 0), e.y, 8, 20, 90, 150, 2.6, teinte, e.ang, 1.2);
+        } else if (e.type === 'hitCadavre') {             // coup vertical sur un cadavre (ragdoll.js : frapperCadavre)
+          eclabousser(e.x, HAUT_SANG_SOL, e.y, 8, 30, 140, 160, 2.8, sangDe(e.etype)); decal(decSang, e.x, e.y, 34, alea() * 6.28, solDe(e.etype)); secouer(3);
+        } else if (e.type === 'eclatCadavre') {
+          const teinte = sangDe(e.etype), sol = solDe(e.etype);
+          decal(decSang, e.x, e.y, 90, alea() * 6.28, sol); decal(decSang, e.x + entre(-16, 16), e.y + entre(-16, 16), 70, alea() * 6.28, sol);
+          eclabousser(e.x, HAUT_SANG_SOL, e.y, 16, 50, 220, 240, 3.2, teinte); secouer(5);
         } else if (e.type === 'dismember') {
           const teinte = sangDe(e.etype), h = (e.crawl ? HAUT_SANG_SOL : e.part === 'head' ? 56 : e.part === 'arm' ? 40 : 18) + (e.z0 || 0);
           eclabousser(e.x, h, e.y, 8, 40, 160, 120, 2.8, teinte);
