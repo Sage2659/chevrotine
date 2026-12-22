@@ -13,7 +13,7 @@
 //   rideau      indices des cases du rideau de fer (RIDEAU tant qu'il est baissé, rogue.js l'ouvre)
 //   objectif    le groupe électrogène ; essence : les jerricans ; { x, y [u] }
 //   avantNuit   s avant la nuit ; marques : lignes de parking (groundPainter.js) ; cars[n].antivol : voiture à alarme
-import { T, ROUTE, HERBE, MUR, TROTTOIR, BOIS, HAIE, RAYON, CARRELAGE, RIDEAU, MOBILIER, COULEURS, COULEUR_PICKUP, graine, chantier } from './chantier.js';
+import { T, ROUTE, HERBE, MUR, TROTTOIR, BOIS, HAIE, RAYON, CARRELAGE, RIDEAU, MOBILIER, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
 
 export const COLS = 112, ROWS = 86, AVANT_NUIT_MALL = 480;   // 8 min : la carte est plus grande
 export const PART_ALARMES = .32;                     // part des voitures garées qui ont une alarme
@@ -221,22 +221,4 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
     magasin: [x0, y0, x1, y1], rideau: rideau.map(([c, r]) => L.idx(c, r)), plan,
   };
   return retourne ? retourner(map) : map;
-}
-
-// Échange colonnes et rangées : la carte vue dans un miroir posé sur sa diagonale. Les façades sud deviennent des façades est.
-function retourner(m) {
-  const { cols, rows } = m, k = i => (i % cols) * rows + Math.floor(i / cols);
-  const table = (src, Type) => { const o = new Type(src.length); for (let i = 0; i < src.length; i++) o[k(i)] = src[i]; return o; };
-  const point = o => { [o.x, o.y] = [o.y, o.x]; if (o.ang !== undefined) o.ang = Math.PI / 2 - o.ang; };
-  const paire = p => p.reverse();
-  Object.assign(m, { cols: rows, rows: cols, grid: table(m.grid, Uint8Array), bid: table(m.bid, Uint16Array), carAt: table(m.carAt, Uint16Array) });
-  for (const l of [m.trees, m.lamps, m.cars, m.zombies, m.conteneurs, m.labels, m.marques, [m.objectif, m.essence, m.sortie]]) l.forEach(point);
-  for (const q of m.labels) [q.tx, q.ty] = [q.ty, q.tx];
-  for (const q of m.marques) [q.ux, q.uy] = [q.uy, q.ux];
-  for (const v of m.cars) v.cells = v.cells.map(k);
-  for (const b of m.buildings) { const [[c0, r0], , [c1, r1]] = b.pts; b.pts = [[r0, c0], [r1, c0], [r1, c1], [r0, c1]]; if (b.face) b.face = 'E'; }
-  m.barrels.forEach(paire); m.start = [m.start[1], m.start[0]]; m.rideau = m.rideau.map(k);
-  for (const l of m.centerLines) l.forEach(paire); for (const r of m.roads) r.pts.forEach(paire);
-  const [c0, r0, c1, r1] = m.magasin; m.magasin = [r0, c0, r1, c1];
-  return m;
 }

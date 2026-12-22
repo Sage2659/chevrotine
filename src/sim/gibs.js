@@ -8,6 +8,7 @@
 // Événements : dismember { part, side, x, y, id, etype, ang, crawl, z0 }, gibBounce et goutte { x, y, z?, etype }.
 import { ETYPES } from './config.js';
 import { solidCell } from './game.js';
+import { hauteurToit, toitEn } from './couvert.js';
 
 export const MAX_GIBS = 60;
 const TAU = Math.PI * 2;
@@ -84,6 +85,7 @@ function ecorner(state, e, cause) {
 }
 
 export function rollLimbs(state, e, cause) {
+  if (e.type === 'pillard') return;                 // un humain reste entier tant qu'il est debout
   if (cause === 'blade') { trancher(state, e); return; }
   if (state.time - (e.limbT ?? -9) < .15) return;
   e.limbT = state.time;
@@ -111,6 +113,7 @@ export function eclater(state, e, force) {
   return true;
 }
 export function dismemberDead(state, e, cause) {
+  if (e.type === 'pillard' && cause !== 'explosion') return false;
   const { rng } = state;
   if (e.type === 'spitter' && cause !== 'fire') return eclater(state, e, .8);
   if (e.type !== 'brute' && (cause === 'melee' && rng() < ECLATE_BATTE || cause === 'heavy' && rng() < ECLATE_PLOMBS)) return eclater(state, e, 1.1);
@@ -149,23 +152,24 @@ export function blastGibs(state, x, y, radius) {
 
 export function updateGibs(state, dt) {
   const { map, events } = state;
-  const plein = (x, y) => solidCell(map, Math.floor(x / map.tile), Math.floor(y / map.tile));
+  const plein = (x, y, z) => solidCell(map, Math.floor(x / map.tile), Math.floor(y / map.tile)) && !(map.toits && toitEn(map, x, y) && z > hauteurToit(map, x, y) - 10);
   for (const b of state.gibs) {
     b.age += dt;
     if (b.pose) continue;
     b.vz -= 700 * dt; b.z += b.vz * dt;
-    if (b.z <= 0) {
-      b.z = 0;
+    const sol = hauteurToit(map, b.x, b.y);
+    if (b.z <= sol) {
+      b.z = sol;
       if (b.vz < -70) { b.vz *= -.35; b.va *= .6; events.push({ type: 'gibBounce', x: b.x, y: b.y, etype: b.etype }); } else b.vz = 0;
       const f = Math.exp(-7 * dt); b.vx *= f; b.vy *= f; b.va *= f;
     } else { const f = Math.exp(-1.2 * dt); b.vx *= f; b.vy *= f; }
     const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
-    if (plein(nx, b.y)) b.vx *= -.4; else b.x = nx;
-    if (plein(b.x, ny)) b.vy *= -.4; else b.y = ny;
+    if (plein(nx, b.y, b.z)) b.vx *= -.4; else b.x = nx;
+    if (plein(b.x, ny, b.z)) b.vy *= -.4; else b.y = ny;
     b.ang += b.va * dt;
     const sp = Math.hypot(b.vx, b.vy);
     if (sp > 40 && state.rng() < 6 * dt) events.push({ type: 'goutte', x: b.x, y: b.y, z: b.z, etype: b.etype });   // .1 par image à 60 i/s
-    if (b.z === 0 && b.vz === 0 && sp < 6) {
+    if (b.z === sol && b.vz === 0 && sp < 6) {
       b.rest += dt;
       if (b.rest > .25) { b.pose = true; b.vx = b.vy = b.va = 0; }
     }

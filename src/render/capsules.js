@@ -2,8 +2,8 @@
 // pack de modèles n'est pas chargé ou s'il n'a pas pu l'être (message à l'écran, le jeu continue).
 import * as THREE from 'three';
 
-const COUL = { joueur: 0xc45a24, zombie: 0x8fa07a, runner: 0xb8322a, brute: 0xf07a1a, spitter: 0x9be04a };
-const HAUT = { zombie: 46, runner: 40, brute: 70, spitter: 50 };
+const COUL = { joueur: 0xc45a24, zombie: 0x8fa07a, runner: 0xb8322a, brute: 0xf07a1a, spitter: 0x9be04a, pillard: 0xb3261e };
+const HAUT = { zombie: 46, runner: 40, brute: 70, spitter: 50, pillard: 46 };
 
 export function createCapsules(scene) {
   const geo = new THREE.CapsuleGeometry(1, 1.2, 4, 10);

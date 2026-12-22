@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TILE_VILLE as T } from '../sim/city.js';
 import { COMMERCES, STATION } from '../sim/stripmall.js';
 import { percer } from './occlusion.js';
-import { POLICE_TEXTE } from './hud.js';
+import { detruire, ecrire as poserTexte, semer as poserBoites } from './decor.js';
 
 const MUR_H = 80, HAUT_BOUTIQUE = 84, FONDU = 5;     // unités (hauteurMur, buildingMesh.js) ; vitesse d'effacement des toits (/s)
 const BORDEAUX = '#7d2430', CREME = '#e6decd', SOMBRE = '#3a3a3d', ACIER = '#8f979e';
@@ -17,46 +17,20 @@ const ZINC = ['#7c8489', '#6f777c'], BOIS = '#8a6238';
 const PRODUITS = [['#b8402f', '#d8b04a', '#8a9a4a', '#d9d2c2'], ['#2f6fa8', '#c9453a', '#3f8f5a', '#e8e4d8'], ['#e9e6de', '#8fb8cf', '#d59ab0', '#c8d6a4'], ['#e07b2f', '#4a78c0', '#d8c33a', '#9a4fa0'], ['#7c8489', '#b5552f', '#3f4a52', '#c9a227']];
 const alea = (a, b, c = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 974634497)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-// ---------- textes d'enseigne ----------
-function panneauTexte(lignes, fond, encre, l, h) {
-  const k = 3, cv = document.createElement('canvas'); cv.width = Math.round(l * k); cv.height = Math.round(h * k);
-  const c = cv.getContext('2d'); c.fillStyle = fond; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = encre; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const poids = lignes.map(q => q[1]), total = poids.reduce((a, b) => a + b, 0); let y = 0;
-  for (const [texte, p] of lignes) {
-    const bande = cv.height * p / total; let px = bande * .82; const police = () => { c.font = `900 ${px}px ${POLICE_TEXTE}`; };
-    police(); const w = c.measureText(texte).width, place = cv.width * .92; if (w > place) { px *= place / w; police(); }
-    c.fillText(texte, cv.width / 2, y + bande / 2 + px * .04); y += bande;
-  }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
-
 export function createStripmall(scene) {
   let g = null, map = null, toit = null, auvent = null, interieur = null, neons = null, rideau = null, enseigne = null, moteur = null, voyant = null, tr = false;
   let vuToit = 1, vuAuvent = 1, leve = 0, sombre = 0, eclaire = 0, t = 0;
 
   function retirer() {
     if (!g) return;
-    scene.remove(g); g.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    detruire(scene, g);
     g = map = toit = auvent = interieur = neons = rideau = enseigne = moteur = voyant = null; sombre = eclaire = leve = 0; vuToit = vuAuvent = 1;
   }
 
   // boites : [x, y, z, w, h, d, couleur], coin minimum, unités, repère du plan → un seul maillage
-  function semer(parent, boites, { ombre = true, efface = false, lumineux = false } = {}) {
-    const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); percer(mat); if (efface) mat.transparent = true;
-    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, boites.length), _m = new THREE.Matrix4(), _c = new THREE.Color();
-    boites.forEach(([x, y, z, w, h, d, couleur], i) => {
-      if (tr) [x, z, w, d] = [z, x, d, w];
-      m.setMatrixAt(i, _m.makeScale(w, h, d).setPosition(x + w / 2, y + h / 2, z + d / 2)); m.setColorAt(i, _c.set(couleur));
-    });
-    m.castShadow = ombre; m.receiveShadow = !lumineux; m.frustumCulled = false; parent.add(m); return m;
-  }
+  const semer = (parent, boites, o) => poserBoites(parent, boites, { ...o, tr });
   // Panneau écrit, face au sud, centré en (x, y, z)
-  function ecrire(parent, lignes, fond, encre, x, y, z, l, h, { efface = false } = {}) {
-    const tex = panneauTexte(lignes, fond, encre, l, h), mat = percer(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: .12 })); if (efface) mat.transparent = true;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(l, h), mat);
-    if (tr) { m.position.set(z, y, x); m.rotation.y = Math.PI / 2; } else m.position.set(x, y, z);
-    parent.add(m); return m;
-  }
+  const ecrire = (parent, lignes, fond, encre, x, y, z, l, h, o) => poserTexte(parent, lignes, fond, encre, x, y, z, l, h, { ...o, tr });
 
   // Bandeau, enseigne, piliers et toiture d'une boutique ; b : { c, r, l, p } en cases
   function facade(B, b, { nom, bandeau, encre }, store) {

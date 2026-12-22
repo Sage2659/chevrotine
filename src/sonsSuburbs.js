@@ -17,7 +17,7 @@ export const TENUS = {
   tiroir: ['suburbs/tiroir.mp3', .12, 5, .55], sac: ['suburbs/sac.mp3', .1, 4], bandage: ['suburbs/bandage.mp3', .07, 2.4],
   alarme: ['suburbs/alarme.mp3', .16, 8.6], grillons: ['suburbs/grillons.mp3', .04, 12],
 };
-const PORTEE = { intrigue: 22, alerte: 45, alarme: 70 };   // m : au-delà, on n'entend plus
+const PORTEE = { intrigue: 22, alerte: 45, alarme: 70, tir: 60, arme: 30 };   // m : au-delà, on n'entend plus
 const ALARME_MIN = .12;                             // l'alarme reste audible de partout : elle attire les zombies
 const PORTIERE_S = .7;                              // s : on ouvre la portière, puis on fouille
 
@@ -28,7 +28,9 @@ export const attenuation = (d, portee) => Math.max(0, 1 - d / portee) ** 1.5;
 export function sonsBrefs(events, state) {
   const out = new Map(), p = state.player, ajouter = (nom, v = 1) => { if (v > .03 && v > (out.get(nom) || 0)) out.set(nom, v); };
   for (const e of events) switch (e.type) {
-    case 'intrigue': case 'alerte': ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
+    case 'tirPillard': ajouter(e.weapon, attenuation(distance(p, e), PORTEE.tir) * .8); break;   // leurs armes : les sons du héros, selon la distance
+    case 'alerte': case 'intrigue': if (e.humain) { if (e.type === 'alerte') ajouter('refermer', attenuation(distance(p, e), PORTEE.arme)); break; }   // un humain arme son fusil, il ne grogne pas
+      ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
     case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
     case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : 'portiere'); break;
     case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
@@ -36,7 +38,7 @@ export function sonsBrefs(events, state) {
     case 'essouffle': ajouter('souffle'); break;
     case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
     case 'boutique': ajouter('option'); break;
-    case 'fouille': if (e.sorte === 'voiture' || e.sorte === 'pickup') ajouter('portiere'); break;
+    case 'fouille': if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
     case 'soin': if (e.k === 'nourriture') ajouter('manger'); break;
   }
   return [...out];
@@ -48,8 +50,8 @@ export function sonsTenus(state) {
   if (!r || state.over) return out;
   if (r.fouille) {
     const { c, t } = r.fouille;
-    if (c.sorte === 'cadavre' || c.sorte === 'voisin') out.push(['sac', 1]);
-    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && (c.sorte !== 'voiture' || t > PORTIERE_S)) out.push(['tiroir', 1]);
+    if (c.sorte === 'cadavre' || c.sorte === 'voisin' || c.sorte === 'pillard') out.push(['sac', 1]);
+    else if (c.sorte !== 'pickup' && c.sorte !== 'feu' && c.sorte !== 'echelle' && (c.sorte !== 'voiture' && c.sorte !== 'police' || t > PORTIERE_S)) out.push(['tiroir', 1]);
   }
   if (p.soin && p.soin.k !== 'nourriture') out.push(['bandage', 1]);
   const sonnent = r.alarmes.filter(a => !a.moteur);    // plusieurs alarmes : une seule boucle, la plus proche

@@ -18,6 +18,7 @@
 //     retomber à la même distance qu'avant.
 import { ETYPES } from './config.js';
 import { solidCell } from './game.js';
+import { hauteurToit, toitEn } from './couvert.js';
 import { eclater } from './gibs.js';
 import { lancerJeu, tirerFils } from './marionnette.js';
 
@@ -68,10 +69,11 @@ function toutEffacer(t) {
   for (const b of t.pris) t.bloc[b] = 0;
   t.pris.length = 0;
 }
-// Hauteur du tas de corps en ce point (0 : sol nu, ou hors carte).
+// Hauteur du sol en ce point, tas de corps et toits praticables compris (0 : sol nu, ou hors carte).
 export function groundAt(state, x, y) {
   const t = state.tas, c = Math.floor(x / HMC), r = Math.floor(y / HMC);
-  return c < 0 || r < 0 || c >= t.cols || r >= t.rows ? 0 : hauteur(t, c, r);
+  const h = c < 0 || r < 0 || c >= t.cols || r >= t.rows ? 0 : hauteur(t, c, r);
+  return state.map.toits ? Math.max(h, hauteurToit(state.map, x, y)) : h;
 }
 
 // ---------- relief des corps figés ----------
@@ -107,7 +109,7 @@ function cuire(state, c) {
 // Hauteur sous un point d'un corps figé, sans compter ce corps.
 export function supportAt(state, c, x, y) {
   const k = Math.floor(x / HMC), r = Math.floor(y / HMC), X = (k + .5) * HMC, Y = (r + .5) * HMC;
-  let h = 0;
+  let h = hauteurToit(state.map, x, y);
   for (const o of state.corpses) {
     if (o === c || !o.settled || !o.cuit || k < o.box[0] || k > o.box[1] || r < o.box[2] || r > o.box[3]) continue;
     for (const s of SEGS) if (present(o, s[4])) h = Math.max(h, dessus(o, s, X, Y));
@@ -151,8 +153,9 @@ export function frapperCadavre(state, c, ang, cause) {
 export function clearRagdolls(state) { state.corpses.length = 0; toutEffacer(state.tas); state.corpsT = 0; }
 
 // ---------- murs ----------
-const plein = (state, x, y) => solidCell(state.map, Math.floor(x / state.map.tile), Math.floor(y / state.map.tile));
-const bloque = (state, x, y, m) => plein(state, x - m, y) || plein(state, x + m, y) || plein(state, x, y - m) || plein(state, x, y + m);
+// Au-dessus d'un toit praticable (couvert.js), rien n'arrête un corps : il s'y pose, ou tombe dans la rue.
+const plein = (state, x, y, z) => solidCell(state.map, Math.floor(x / state.map.tile), Math.floor(y / state.map.tile)) && !(state.map.toits && z > hauteurToit(state.map, x, y) - 10 && toitEn(state.map, x, y));
+const bloque = (state, x, y, m, z = 0) => plein(state, x - m, y, z) || plein(state, x + m, y, z) || plein(state, x, y - m, z) || plein(state, x, y + m, z);
 
 // ---------- vie d'un corps ----------
 // Ajoute à state.corpses le corps d'un ennemi mort et le renvoie. cause : voir hurtEnemy.
@@ -204,7 +207,7 @@ function corps(state, e, cause) {
   pts.forEach((p, i) => {
     const m = M * (expl ? rand(state, .8, 1.2) : ELAN[i]) * rand(state, .85, 1.15), a = ha + rand(state, -.35, .35);
     const vz = haut * (expl || e.souleve ? rand(state, .8, 1.2) : ELAN[i]), marge = RAYONS[i] * H;
-    for (let t = .8; t > -.1 && bloque(state, p.x, p.y, marge); t -= .2) { p.x = e.x + (p.x - e.x) * t; p.y = e.y + (p.y - e.y) * t; }   // mort contre un mur
+    for (let t = .8; t > -.1 && bloque(state, p.x, p.y, marge, z0 + 1); t -= .2) { p.x = e.x + (p.x - e.x) * t; p.y = e.y + (p.y - e.y) * t; }   // mort contre un mur
     p.px = p.x; p.py = p.y;
     p.ox = p.x - Math.cos(a) * m * RD_PAS; p.oy = p.y - Math.sin(a) * m * RD_PAS; p.oz = p.z - vz * RD_PAS;
   });
@@ -256,8 +259,8 @@ function pas(state, c) {
     const vx = (p.x - p.ox) * k, vy = (p.y - p.oy) * k, vz = (p.z - p.oz) * .99;
     _depart[i * 2] = p.ox = p.px = p.x; _depart[i * 2 + 1] = p.oy = p.py = p.y; p.oz = p.pz = p.z;
     p.x += vx; p.y += vy; p.z += vz - G;
-    if (bloque(state, p.x, p.py, m)) p.x = p.px - vx * .3;
-    if (bloque(state, p.x, p.y, m)) p.y = p.py - vy * .3;
+    if (bloque(state, p.x, p.py, m, p.pz)) p.x = p.px - vx * .3;
+    if (bloque(state, p.x, p.y, m, p.pz)) p.y = p.py - vy * .3;
     if (poser(state, p, m, p.pz)) { p.oz = p.z + Math.min(0, vz) * .15; p.ox = p.x - vx * .55; p.oy = p.y - vy * .55; }
   }
   if (c.jeu) tirerFils(c, RD_PAS);                  // marionnette : des fils le tiennent (relevé, mort lente)
@@ -272,8 +275,8 @@ function pas(state, c) {
     const p = pts[i], m = RAYONS[i] * H, x0 = _depart[i * 2], y0 = _depart[i * 2 + 1];
     borner(p, x0, y0);
     // les tiges ont pu tirer un point dans un mur : il garde sa place d'avant (sauf s'il y était déjà)
-    if (bloque(state, p.x, p.y, m) && !bloque(state, x0, y0, m)) {
-      if (!bloque(state, p.x, y0, m)) p.y = y0; else if (!bloque(state, x0, p.y, m)) p.x = x0; else { p.x = x0; p.y = y0; }
+    if (bloque(state, p.x, p.y, m, p.pz) && !bloque(state, x0, y0, m, p.pz)) {
+      if (!bloque(state, p.x, y0, m, p.pz)) p.y = y0; else if (!bloque(state, x0, p.y, m, p.pz)) p.x = x0; else { p.x = x0; p.y = y0; }
     }
     poser(state, p, m, p.pz);
   }

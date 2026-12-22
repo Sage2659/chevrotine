@@ -17,6 +17,7 @@ export const HAUT_DEFAUT = 48;                      // hauteur sans arme connue 
 // sous le viseur.
 export const hauteurVisee = state => HAUT_DEFAUT + (state.player.z0 || 0);
 export const RACCORD = 160;                         // unités de trajet
+const HAUT_PILLARD = 44, HAUT_CIBLE = 40;            // canon d'un pillard, poitrine visée
 const PAS_MAX = .06;                                // s simulées au plus dans une image
 const LONG_MIN = 14;                                // unités : au ralenti ou à bout portant, un trait plus court ne se verrait pas
 
@@ -44,6 +45,16 @@ export function createProjectiles() {
     s.canon = a; s.lx = mx - b.x - ux * a; s.ly = my - b.y - uy * a; s.x = mx; s.y = my;
     if (bouche) s.h = bouche.y;
   }
+  // Triple-deckers : d'un toit vers le sol, ou l'inverse, la balle descend ou monte jusqu'à sa cible, à s.pente unités du départ.
+  function pencher(s, b, state) {
+    s.pente = 0; s.h1 = s.h;
+    if (b.pillard) { s.h = HAUT_PILLARD + (b.z0 || 0); s.h1 = HAUT_CIBLE + (b.z1 || 0); s.pente = b.dz || 0; return; }
+    if (!state.map.toits) return;
+    let c = null, d = 700;
+    for (const e of state.enemies) { const dx = e.x - b.ox, dy = e.y - b.oy, t = dx * s.ux + dy * s.uy; if (t > 0 && t < d && Math.abs(dx * s.uy - dy * s.ux) < e.r + 12) { d = t; c = e; } }
+    if ((c ? c.toit || 0 : 0) === (b.toit || 0) && (c || !b.toit)) return;
+    s.h1 = HAUT_CIBLE + (c && c.z0 || 0); s.pente = c ? d : 340;
+  }
   function avancer(s, b, map) {
     const surPlace = b.x === s.bx && b.y === s.by;
     if (surPlace && b.life === s.vie) return;       // pause : le trait reste entier
@@ -54,7 +65,7 @@ export function createProjectiles() {
     if (s.loin <= 0 && b.life > 0) return;          // encore dans l'arme
     const f = b.life > 0 ? Math.max(0, 1 - s.loin / RACCORD) : 0;   // arrêtée : exactement au point touché
     s.x = b.x + s.lx * f; s.y = b.y + s.ly * f;
-    if (f && isWall(map, s.x, s.y)) { s.x = b.x; s.y = b.y; }       // l'écart de côté ne la fait pas entrer dans un mur
+    if (f && !map.toits && isWall(map, s.x, s.y)) { s.x = b.x; s.y = b.y; }       // l'écart de côté ne la fait pas entrer dans un mur
   }
   const nettoyer = (s, b) => { if (s.image !== image) { suivis.delete(b); libres.push(s); } };
 
@@ -64,7 +75,7 @@ export function createProjectiles() {
       const bs = state.bullets;
       for (let i = 0; i < bs.length; i++) {
         let s = suivis.get(bs[i]);
-        if (!s) { s = libres.pop() || {}; naissance(s, bs[i], state.events, bouche, dt); suivis.set(bs[i], s); }
+        if (!s) { s = libres.pop() || {}; naissance(s, bs[i], state.events, bouche, dt); pencher(s, bs[i], state); suivis.set(bs[i], s); }
         avancer(s, bs[i], state.map); s.image = image;
       }
       if (suivis.size > bs.length) suivis.forEach(nettoyer);
@@ -72,7 +83,8 @@ export function createProjectiles() {
     trait(b, out) {
       const s = suivis.get(b), finie = !(b.life > 0);
       if (!s || s.montree || (s.loin <= 0 && !finie)) return false;
-      out.x1 = s.x; out.y1 = s.y; out.x0 = s.x0; out.y0 = s.y0; out.h = s.h;
+      out.x1 = s.x; out.y1 = s.y; out.x0 = s.x0; out.y0 = s.y0;
+      out.h = s.pente ? s.h + (s.h1 - s.h) * Math.min(1, Math.hypot(s.x - s.ox, s.y - s.oy) / s.pente) : s.h;
       const recule = finie ? LONG_MIN : Math.min(LONG_MIN, s.loin);     // jamais derrière le canon, sauf tir à bout portant
       if (s.loin <= 0 || Math.hypot(s.x - s.x0, s.y - s.y0) < recule) { out.x0 = s.x - s.ux * recule; out.y0 = s.y - s.uy * recule; }
       return true;

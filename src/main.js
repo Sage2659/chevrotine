@@ -42,6 +42,7 @@ import { createConteneurs, createLampe } from './render/conteneurs.js';
 import { createCartePlein } from './render/cartePlein.js';
 import { createAbri } from './render/abri.js';
 import { createStripmall } from './render/stripmall.js';
+import { createTripledeckers } from './render/tripledeckers.js';
 import { createAlarmes } from './render/alarmes.js';
 import { GENEREES, carteDe } from './sim/missions.js';
 import { runBench } from './render/bench.js';
@@ -53,6 +54,7 @@ const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
+const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
 // Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
 const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
@@ -125,7 +127,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), alarmes = createAlarmes(view.scene); let lampe = null;
+  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), alarmes = createAlarmes(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !boutique.ouverte); };
@@ -159,7 +161,7 @@ try {
       if (state.rogue && !suite) state.rogue.quartier = quartier;
       input.roguelite = !!state.rogue;
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
-      abri.preparer(monde.map, pack); stripmall.preparer(monde.map); alarmes.preparer(monde.map);   // leur décor, ou rien ailleurs
+      abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); alarmes.preparer(monde.map);   // leur décor, ou rien ailleurs
       chauffer();
     },
     abandonner() { boutique.fermer(state); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
@@ -231,7 +233,7 @@ try {
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
-    garde('Conteneurs', () => { conteneurs.sync(state); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); stripmall.sync(state, dtMonde); alarmes.sync(state, dtMonde); });
+    garde('Conteneurs', () => { conteneurs.sync(state); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); alarmes.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
 
     const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
@@ -240,7 +242,7 @@ try {
       const [a, b] = state.joueurs, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * Math.min(1, dt * 3);
       view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
-    } else { view.setZoomEnPlus(1); view.follow(p.x, p.y, dt); }
+    } else { view.setZoomEnPlus(1); const k = p.toit ? p.z0 * VERS_LE_HAUT : 0; view.follow(p.x - k, p.y - k, dt); }   // sur un toit, la caméra monte avec lui
     if (ville && state.rogue && ville.lumieres) ville.lumieres.regler(state.rogue.heure, stripmall.sombre, stripmall.eclaire);   // l'heure se lit dans la lumière
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);

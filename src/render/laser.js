@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { ETYPES, WEAPONS } from '../sim/config.js';
 import { isWall } from '../sim/arena.js';
+import { arrete } from '../sim/couvert.js';
 import { BARREL_R } from '../sim/game.js';
 import { carAtXY } from '../sim/cars.js';
 import { ECART_DUAL, laserAllume, PORTEES_LASER } from '../sim/weapons.js';
@@ -39,13 +40,17 @@ const PAS = 4;                                      // unités entre deux points
 const HAUT_RAMPANT = 13, HAUT_BARIL = 22, HAUT_VOITURE = 24;
 // Corps dessiné, à l'échelle 1, relevé sur les personnages : poitrine, demi-largeur sûre, avancée du point vers le tireur. Les zombies
 // marchent penchés : leur poitrine est devant leur axe (PENCHE) ; un rampant traîne son corps derrière lui.
-const HAUT_CORPS = 42, DEMI_CORPS = 5, AVANT_CORPS = 3, PENCHE = { zombie: 8, runner: 8, spitter: 3, brute: 3 }, PENCHE_RAMPANT = -5;
+const HAUT_CORPS = 42, DEMI_CORPS = 5, AVANT_CORPS = 3, PENCHE = { zombie: 8, runner: 8, spitter: 3, brute: 3, pillard: 1 }, PENCHE_RAMPANT = -5;
 // Distance à laquelle la ligne entre dans le cercle de rayon r autour de o ; Infinity si elle passe à côté ou s'il est derrière.
 function entree(o, r, x, y, ux, uy) {
   const dx = o.x - x, dy = o.y - y, t = dx * ux + dy * uy, e2 = r * r - (dx * uy - dy * ux) ** 2, e = e2 > 0 ? Math.sqrt(e2) : -1;
   return e < 0 || t + e <= 0 ? Infinity : Math.max(0, t - e);
 }
+const _balle = { x: 0, y: 0, ox: 0, oy: 0, vx: 0, vy: 0, toit: 0 };
 export function obstacle(state, x, y, ux, uy, max, out) {
+  const { map, player: p } = state, haut0 = p && p.toit || 0;
+  // triple-deckers : la ligne passe par-dessus les obstacles bas et le toit où il est, comme ses balles (couvert.js)
+  const mur_ = map.toits ? (a, b) => { _balle.x = a; _balle.y = b; _balle.ox = x; _balle.oy = y; _balle.vx = ux; _balle.vy = uy; _balle.toit = haut0; return arrete(state, _balle); } : (a, b) => isWall(map, a, b);
   let d = max, haut = Infinity, mur = false, ennemi = null, voiture = -1;
   for (let i = 0; i < state.enemies.length; i++) {
     const e = state.enemies[i], t = e.dead ? Infinity : entree(e, e.r + 2, x, y, ux, uy);        // mêmes rayons que les balles (game.js)
@@ -56,9 +61,9 @@ export function obstacle(state, x, y, ux, uy, max, out) {
     if (t < d) { d = t; ennemi = null; haut = HAUT_BARIL; }
   }
   for (let t = 0; t < d; t += PAS) {
-    if (!isWall(state.map, x + ux * t, y + uy * t)) continue;
+    if (!mur_(x + ux * t, y + uy * t)) continue;
     voiture = carAtXY(state.map, x + ux * t, y + uy * t); ennemi = null; mur = voiture < 0; haut = mur ? Infinity : HAUT_VOITURE;
-    let a = Math.max(0, t - PAS); for (let i = 0; i < 6; i++) { const m = (a + t) / 2; if (isWall(state.map, x + ux * m, y + uy * m)) t = m; else a = m; }
+    let a = Math.max(0, t - PAS); for (let i = 0; i < 6; i++) { const m = (a + t) / 2; if (mur_(x + ux * m, y + uy * m)) t = m; else a = m; }
     d = a; break;
   }
   out.d = d; out.touche = d < max; out.haut = haut; out.mur = mur; out.ennemi = ennemi; out.voiture = voiture;

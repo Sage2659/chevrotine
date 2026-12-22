@@ -17,6 +17,8 @@ import { incarner, plusProche, tomber, reanimer, retenir } from './coop.js';
 import { initRogue, updateRogue, allureRogue, actionsRogue, entendre } from './rogue.js';
 import { percevoir, alerter } from './furtif.js';
 import { avancerExecution } from './executions.js';
+import { arrete, memeNiveau } from './couvert.js';
+import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 
 export const DT_MAX = 0.05;
 export const PLAYER_R = 14, PLAYER_SPEED = 205, PLAYER_HP = 100;
@@ -97,6 +99,7 @@ function casesDesHeros(state) {
   const { map } = state, J = state.joueurs || [state.player], out = [];
   for (const p of J) {
     if (p.aTerre && J.length > 1) continue;
+    if (p.toit) { for (const e of map.toits[p.toit - 1].echelles) out.push(caseEn(map, e.pied[0], e.pied[1])); continue; }   // sur un toit : on le rejoint par l'escalier
     out.push(clamp(Math.floor(p.y / map.tile), 0, map.rows - 1) * map.cols + clamp(Math.floor(p.x / map.tile), 0, map.cols - 1));
   }
   return out.length ? out : [caseEn(map, J[0].x, J[0].y)];
@@ -121,18 +124,21 @@ function caseEn(map, x, y) {
 }
 
 // Case pleine pour la marche : mur, bâtiment, eau, arbre… ou hors carte.
+const casePleine = (map, c, r) => solidCell(map, c, r);
 export function solidCell(map, c, r) {
   return c < 0 || r < 0 || c >= map.cols || r >= map.rows || isSolid(map, r * map.cols + c);
 }
 
 // Pousse un cercle {x,y,r} hors des tuiles-murs (hors carte = mur).
+// Sur un toit (o.toit, couvert.js), c'est l'inverse : il ne quitte pas ce toit.
 export function collideWalls(map, o) {
   const T = map.tile;
+  const plein = o.toit ? (_, c, r) => c < 0 || r < 0 || c >= map.cols || r >= map.rows || map.toitDe[r * map.cols + c] !== o.toit : casePleine;
   for (let pass = 0; pass < 2; pass++) {
     const c0 = Math.floor((o.x - o.r) / T), c1 = Math.floor((o.x + o.r) / T);
     const r0 = Math.floor((o.y - o.r) / T), r1 = Math.floor((o.y + o.r) / T);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      if (!solidCell(map, c, r)) continue;
+      if (!plein(map, c, r)) continue;
       const rx = c * T, ry = r * T;
       const nx = clamp(o.x, rx, rx + T), ny = clamp(o.y, ry, ry + T);
       const dx = o.x - nx, dy = o.y - ny, d2 = dx * dx + dy * dy;
@@ -142,7 +148,7 @@ export function collideWalls(map, o) {
         const opts = [[o.x - rx, -1, 0], [rx + T - o.x, 1, 0], [o.y - ry, 0, -1], [ry + T - o.y, 0, 1]];
         opts.sort((a, b) => a[0] - b[0]);
         for (const [, sx, sy] of opts) {
-          if (!solidCell(map, c + sx, r + sy)) {
+          if (!plein(map, c + sx, r + sy)) {
             if (sx) o.x = sx < 0 ? rx - o.r : rx + T + o.r; else o.y = sy < 0 ? ry - o.r : ry + T + o.r;
             break;
           }
@@ -153,6 +159,7 @@ export function collideWalls(map, o) {
 }
 
 function collideBarrels(state, o) {
+  if (o.toit) return;
   for (const b of state.barrels) {
     if (b.exploded) continue;
     const dx = o.x - b.x, dy = o.y - b.y, rr = o.r + BARREL_R, d2 = dx * dx + dy * dy;
@@ -324,12 +331,12 @@ export function hurtEnemy(state, e, dmg, kx = 0, ky = 0, cause = 'bullet', arme 
     }
   }
   // pistolet : une balle dans la tête l'arrache parfois ; il continue
-  if (cause === 'bullet' && e.reac === 'tete' && e.hp > 0 && !e.headless && e.type !== 'brute' && !e.crawl && (hacher(e.id, e.reacN + 50) & 7) < TETE_ARRACHEE) loseHead(state, e);
+  if (cause === 'bullet' && e.reac === 'tete' && e.hp > 0 && !e.headless && e.type !== 'brute' && e.type !== 'pillard' && !e.crawl && (hacher(e.id, e.reacN + 50) & 7) < TETE_ARRACHEE) loseHead(state, e);
   if (cause === 'blade' && sens) { e.hitAng = Math.atan2(ky, kx) - sens * Math.PI / 2 * (incline > 0 ? .6 : incline < 0 ? .2 : 1); e.coupe = sens; e.coupeBas = incline > 0 ? 1 : 0; }
   e.souleve = (cause === 'melee' || cause === 'blade') && incline < 0;   // uppercut : le corps décolle (ragdoll.js)
   if (cause === 'melee') e.coupe = sens || 0;   // la lame file vers la gauche du héros si sens = 1
   state.events.push({ type: 'hit', x: e.x, y: e.y, id: e.id, etype: e.type, crawl: !!e.crawl, z0: e.z0 || 0, dmg, cause, weapon: arme, ang: Math.atan2(ky, kx), zone: e.reac && (cause === 'bullet' || cause === 'heavy') ? e.reac : null });
-  if (e.hp <= 0) killEnemy(state, e, cause, arme); else { rollLimbs(state, e, cause); tomberRampant(state, e); if (state.rogue) alerter(state, e); }
+  if (e.hp <= 0) killEnemy(state, e, cause, arme); else { rollLimbs(state, e, cause); tomberRampant(state, e); if (state.rogue && cause !== 'morsure') alerter(state, e); if (e.type === 'pillard' && (e.geste === 'vise' || e.geste === 'tire')) { e.geste = 'cache'; e.gesteT = .35; e.viseT = 0; } }   // touché : il rate son tir
   e.coupe = 0; e.coupeBas = 0; e.souleve = false;
 }
 
@@ -380,6 +387,7 @@ export function killEnemy(state, e, cause, arme = null) {
   else if (!eclate && (execute || !agoniser(state, e, cause))) spawnRagdoll(state, e, cause);   // éclaté : il ne reste que des morceaux
   state.events.push({ type: 'death', x: e.x, y: e.y, id: e.id, etype: e.type, cause, weapon: arme, ang: e.hitAng ?? e.ang, headless: !!e.headless, crawl: !!e.crawl, z0: e.z0 || 0, eclate, execution: !!e.execute });
   if (e.type === 'spitter') eclaboussure(state, e);
+  if (e.type === 'pillard' && state.rogue) mortPillard(state, e, eclate);
   if (!state.rogue && state.rng() < (e.type === 'brute' ? .6 : .15)) dropPickup(state, e.x, e.y);   // roguelite : on fouille, rien ne tombe
 }
 
@@ -467,7 +475,7 @@ export function explode(state, x, y, radius, dmg, echelleVoitures = 1, rampants 
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < radius + e.r) {
       const f = 1 - .5 * Math.min(1, d / radius), k = 560 * f / Math.max(d, 1);
-      if (rampants && e.type !== 'brute' && !e.crawl && state.rng() < rampants) {
+      if (rampants && e.type !== 'brute' && e.type !== 'pillard' && !e.crawl && state.rng() < rampants) {
         loseLeg(state, e, 'L'); loseLeg(state, e, 'R');
         hurtEnemy(state, e, Math.min(dmg * f, e.hp * .5), (e.x - x) * k * .4, (e.y - y) * k * .4, 'explosion');   // jamais mortel
         if (!e.dead && d < radius * PART_FEU) e.burn = BRULURE_S * .3;
@@ -499,6 +507,7 @@ export function allure(c) {
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map;
+  if (p.leveT > 0) p.leveT -= dt;                    // accroupi, il se relève le temps de tirer (couvert.js)
   const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
   const ml = Math.hypot(mx, my);
@@ -548,10 +557,12 @@ function oterBalles(state) {
   for (let i = 0; i < l.length; i++) if (l[i].life > 0) l[n++] = l[i];
   l.length = n;
 }
+// Triple-deckers : d'un toit vers la rue, la balle descend (z0, z1, dz : couvert.js) ; sinon elle reste à hauteur de canon.
+const hauteurBalle = b => 44 + (b.pillard ? b.z0 + (b.z1 - b.z0) * Math.min(1, Math.hypot(b.x - b.ox, b.y - b.oy) / b.dz) : 0);
 // Balle arrêtée par une case pleine : ramenée à sa dernière place libre. impact { x, y, ang } : mur ou bâtiment ; une voiture
 // a son propre événement.
 function arreterAuMur(state, b, dx, dy) {
-  if (!toucherVoiture(state, b)) state.events.push({ type: 'impact', x: b.x - dx, y: b.y - dy, ang: Math.atan2(b.vy, b.vx) });
+  if (!toucherVoiture(state, b)) state.events.push({ type: 'impact', x: b.x - dx, y: b.y - dy, ang: Math.atan2(b.vy, b.vx), ...(state.map.toits && { h: hauteurBalle(b) }) });
   b.x -= dx; b.y -= dy; b.life = -2;
 }
 
@@ -564,13 +575,18 @@ function updateBullets(state, dt) {
     b.life -= dt;
     for (let s = 0; s < steps && b.life > -1; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
-      if (isWall(map, b.x, b.y)) { arreterAuMur(state, b, b.vx * dt / steps, b.vy * dt / steps); break; }
+      if (arrete(state, b)) { arreterAuMur(state, b, b.vx * dt / steps, b.vy * dt / steps); break; }
       let hit = false;
       for (const br of state.barrels) {
         if (!br.exploded && br.fuse < 0 && Math.hypot(br.x - b.x, br.y - b.y) < BARREL_R) { igniteBarrel(state, br); hit = true; break; }
       }
+      if (!hit && b.pillard) for (const p of state.joueurs) {   // tirée par un pillard : elle blesse le héros et les zombies, pas les siens
+        if (p.aTerre || Math.hypot(p.x - b.x, p.y - b.y) >= p.r) continue;
+        hurtPlayer(state, b.dmg, p); hit = true; break;
+      }
       if (hit) { b.life = -2; break; }
       for (const e of state.enemies) {
+        if (b.pillard && e.type === 'pillard') continue;
         const dx = e.x - b.x, dy = e.y - b.y, rr = e.r + 2;
         if (dx * dx + dy * dy >= rr * rr) continue;
         const k = knockbackSpeed(b.dmg, b.kb) / Math.hypot(b.vx, b.vy);
@@ -641,8 +657,33 @@ function rapprocher(state, e) {
   const p = spawnPoint(state);
   if (!p) { e.perduT = -SURSIS_S; return false; }
   if (e.chute) relever(state, e);
-  e.x = p[0]; e.y = p[1]; e.z0 = 0; e.kvx = e.kvy = 0; e.stagger = 0; e.auSol = 0; e.perduT = 0;
+  e.x = p[0]; e.y = p[1]; e.z0 = 0; e.toit = 0; e.kvx = e.kvy = 0; e.stagger = 0; e.auSol = 0; e.perduT = 0;
   return true;
+}
+
+// Triple-deckers. Vrai s'il a agi : il se jette sur un pillard plus proche que le héros ; il rejoint le héros sur son toit par
+// l'escalier de secours, un à la fois ; il en redescend quand le héros n'y est plus ; la horde de la nuit va au camp (e.camp).
+const PIED_ECHELLE = 30, MONTEE_S = 1.1;             // unités ; s entre deux zombies sur les escaliers
+function zombieEnVille(state, e, p, d, dt) {
+  const { map } = state, G = state.rogue && state.rogue.pillards, avancer = (x, y, arret = 0) => {
+    const dx = x - e.x, dy = y - e.y, m = Math.hypot(dx, dy) || 1; e.ang = Math.atan2(dy, dx);
+    moveEnemy(state, e, dt, m > arret ? dx / m : 0, m > arret ? dy / m : 0);
+    e.anim = e.crawl ? 'crawl' : e.atkAnim > 0 ? 'attack' : m <= arret ? 'idle' : e.type === 'runner' ? 'run' : 'walk'; return m;
+  };
+  const changer = ([x, y], toit) => { e.toit = toit; e.x = x; e.y = y; e.stagger = Math.max(e.stagger, .5); e.lent = 0; if (G) G.montee = state.time + MONTEE_S; };
+  const libre = !G || state.time >= G.montee;
+  if (e.toit && e.toit !== p.toit) { const l = map.toits[e.toit - 1].echelles[0]; if (avancer(l.haut[0], l.haut[1], 10) < PIED_ECHELLE && libre) changer(l.pied, 0); return true; }
+  if (!e.toit && p.toit && !e.crawl) for (const l of map.toits[p.toit - 1].echelles) {
+    if (Math.hypot(l.pied[0] - e.x, l.pied[1] - e.y) < PIED_ECHELLE + 14) { if (libre) changer(l.haut, p.toit); else avancer(l.pied[0], l.pied[1], 20); return true; }
+  }
+  if (!G) return false;
+  const q = proieDe(state, e, d);
+  if (q) { const m = avancer(q.x, q.y, e.r + q.r); if (m < e.r + q.r + 5 && e.atkCd <= 0 && !(e.stagger > 0)) mordre(state, e, q); return true; }
+  if (e.camp && d > 200) {                            // vers le camp, tant que le héros n'est pas tout près
+    const s = G.champ && fieldStep(map, G.champ, e.x, e.y); if (!s) { e.camp = false; return false; }
+    avancer((s.c + .5) * map.tile, (s.r + .5) * map.tile); if (G.champ[Math.floor(e.y / map.tile) * map.cols + Math.floor(e.x / map.tile)] < 5) e.camp = false; return true;
+  }
+  return false;
 }
 
 function updateEnemies(state, dt) {
@@ -669,8 +710,9 @@ function updateEnemies(state, dt) {
       continue;
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
+    if (e.type === 'pillard') { agirPillard(state, e, p, dt, moveEnemy); continue; }   // humain armé (pillards.js)
     if (e.type === 'brute' && geantLance(state, e, dt, d)) continue;   // il ramasse un corps et le lance (rare)
-    if ((!state.rogue || e.etat === 'alerte') && estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
+    if (!e.camp && (!state.rogue || e.etat === 'alerte') && estPerdu(state, e, d, dt) && rapprocher(state, e)) continue;
     if (state.rogue) {                              // roguelite : calme ou intrigué, il erre ou va voir (furtif.js)
       const m = percevoir(state, e, p, dt);
       if (m) {
@@ -681,8 +723,9 @@ function updateEnemies(state, dt) {
         continue;
       }
     }
+    if (map.toits && zombieEnVille(state, e, p, d, dt)) continue;   // triple-deckers : il mord un pillard, monte sur un toit ou en descend
     let ux = 0, uy = 0, recule = false, face = null;
-    const cracheur = e.type === 'spitter', vu = d < (cracheur ? 340 : 170) && lineClear(state, e.x, e.y, p.x, p.y);
+    const cracheur = e.type === 'spitter', vu = d < (cracheur ? 340 : 170) && (e.toit ? memeNiveau(e, p) : lineClear(state, e.x, e.y, p.x, p.y));
     if (cracheur && vu) {   // garde ses distances et crache, toujours face au joueur
       if (d < 190) { recule = true; ux = -dx / (d || 1); uy = -dy / (d || 1); }
       else if (d >= 300) { ux = dx / d; uy = dy / d; }
@@ -697,7 +740,7 @@ function updateEnemies(state, dt) {
     if (cracheur) { e.shootCd = (e.shootCd || 0) - dt; if (vu && e.shootCd <= 0) spit(state, e); }
     const px = e.x, py = e.y, contact = d < e.r + p.r && !recule;
     moveEnemy(state, e, dt, contact ? 0 : ux, contact ? 0 : uy);
-    if (d < e.r + p.r + 4 && e.atkCd <= 0 && !(e.stagger > 0)) {
+    if (d < e.r + p.r + 4 && memeNiveau(e, p) && e.atkCd <= 0 && !(e.stagger > 0)) {
       const manchot = ETYPES[e.type].arms && e.armL === false && e.armR === false;
       hurtPlayer(state, ETYPES[e.type].dmg * (manchot ? .7 : 1) * (e.crawl ? .6 : 1));
       e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35;
@@ -712,14 +755,14 @@ function updateEnemies(state, dt) {
     const a = list[i]; if (a.enExec) continue;      // le héros est collé à lui
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
-      if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute && !b.enExec) {   // un corps à terre (ou porté par un géant) ne pousse personne
+      if (d2 < rr * rr && d2 > 1e-4 && !a.chute && !b.chute && !b.enExec && memeNiveau(a, b)) {   // un corps à terre (ou porté par un géant) ne pousse personne
         const d = Math.sqrt(d2), pen = (rr - d) / 2, ux = dx / d, uy = dy / d, wa = b.r / rr, wb = a.r / rr;
         a.x -= ux * pen * wa * 2; a.y -= uy * pen * wa * 2; b.x += ux * pen * wb * 2; b.y += uy * pen * wb * 2;
       }
     }
     for (const p of state.joueurs) {
       const dx = p.x - a.x, dy = p.y - a.y, rr = a.r + p.r, d2 = dx * dx + dy * dy;
-      if (d2 < rr * rr && d2 > 1e-4 && !p.aTerre) {
+      if (d2 < rr * rr && d2 > 1e-4 && !p.aTerre && memeNiveau(a, p)) {
         const d = Math.sqrt(d2), pen = rr - d;
         p.x += dx / d * pen * .5; p.y += dy / d * pen * .5; a.x -= dx / d * pen * .5; a.y -= dy / d * pen * .5;
       }
@@ -750,7 +793,7 @@ function finirLesTirs(state, dt) {
     b.life -= dt;
     for (let s = 0; s < steps && b.life > 0; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
-      if (isWall(map, b.x, b.y)) { b.x -= b.vx * dt / steps; b.y -= b.vy * dt / steps; b.life = 0; }
+      if (arrete(state, b)) { b.x -= b.vx * dt / steps; b.y -= b.vy * dt / steps; b.life = 0; }
       else if (state.enemies.some(e => pres(e, e.r + 2)) || state.barrels.some(o => !o.exploded && pres(o, BARREL_R))) b.life = 0;
     }
   }

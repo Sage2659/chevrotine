@@ -105,6 +105,16 @@ export function createActors(scene, packId, opts = {}) {
     if (avant2) avant2.liberer();
   }
 
+  // Un pillard : son arme en main, en joue tant qu'il est sur ses gardes, accroupi derrière son abri. tirs : ses coups de feu de l'image.
+  function tenirPillard(c, e, tire) {
+    c.holdWeapon(e.arme || null);
+    const garde = e.etat === 'alerte' && !e.enExec && !e.chute;
+    c.setAiming(!!e.arme && !e.enExec && !e.chute); c.setRepos(!garde || e.geste === 'va' || e.geste === 'fuit');
+    if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
+    if (tire) c.kick(forceTir(WEAPONS[e.arme]));
+    c.setPlie(e.bas && !e.chute ? ACCROUPI : 0);
+  }
+
   const varianteDeId = (id, role) => (role === 'hero' || id === undefined ? 0 : varianteDe(id, pack.roles[role].desc));
   function newActor(role, type, x, y, id, lookHeros) {   // lookHeros : seulement le héros 2 (sinon, le look courant)
     const variante = varianteDeId(id, role);
@@ -261,7 +271,7 @@ export function createActors(scene, packId, opts = {}) {
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
     // roguelite : accroupi, genoux pliés ; pendant une exécution, ses gestes à lui (execPose.js)
     const ex = p.exec && !mort ? poseExecution(p.exec.genre, p.exec.t, p.exec.arme) : null;
-    c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.accroupi ? ACCROUPI : 0);
+    c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.accroupi && !(p.leveT > 0) ? ACCROUPI : 0);
     animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
     if (hero.saut !== undefined && hero.saut < ELAN_S) {   // coup vertical : il saute, et retombe quand le coup part
       hero.saut += dt; const u = Math.min(1, hero.saut / ELAN_S); c.object3D.position.y += 4 * u * (1 - u) * SAUT_H;
@@ -322,6 +332,7 @@ export function createActors(scene, packId, opts = {}) {
         // il tourne pour de vrai, pas d'un coup : l'angle affiché rattrape le sien (à terre : celui de son corps)
         if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;
         else { const d = Math.atan2(Math.sin(e.ang - a.cap), Math.cos(e.ang - a.cap)); a.cap += d * (1 - Math.exp(-TOURNE_ZOMBIE * dt)); }
+        if (e.arme) tenirPillard(a.character, e, state.events.some(v => v.type === 'tirPillard' && v.id === e.id));
         animate(a, e.x, e.y, e.z0, a.cap, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
       }
       for (const [id, a] of vivants) {

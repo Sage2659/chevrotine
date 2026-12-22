@@ -4,7 +4,7 @@
 // Lancée vers le point visé (PORTEE_GRENADE au plus, arrêtée avant un mur), elle vole VOL_S puis reste au sol ; elle explose
 // MECHE_S après le lancer (explode de game.js : ennemis, barils, voitures, et le joueur s'il est trop près).
 // Événements : grenadeThrow { x, y, tx, ty }, grenadeVide { x, y } (plus rien en poche).
-import { isWall } from './arena.js';
+import { hauteurToit, murPour } from './couvert.js';
 
 export const RAMPANTS_GRENADE = .7;                // part des zombies touchés qui survivent en rampant
 export const GRENADES_DEPART = 3, GRENADES_MAX = 5;
@@ -23,10 +23,10 @@ export function lancerGrenade(state, ax, ay) {
   if (d < 1) { dx = Math.cos(p.angle); dy = Math.sin(p.angle); d = 1; }
   const ux = dx / d, uy = dy / d, loin = Math.min(PORTEE_GRENADE, Math.max(PORTEE_MIN, d));
   let l = 0;
-  while (l + PAS <= loin && !isWall(state.map, p.x + ux * (l + PAS), p.y + uy * (l + PAS))) l += PAS;
+  while (l + PAS <= loin && !murPour(state.map, p, p.x + ux * (l + PAS), p.y + uy * (l + PAS))) l += PAS;
   const tx = p.x + ux * Math.max(0, l - 4), ty = p.y + uy * Math.max(0, l - 4);
   p.grenades--; p.grenadeCd = CADENCE_GRENADE;
-  state.grenades.push({ x: p.x, y: p.y, z: 20, x0: p.x, y0: p.y, tx, ty, t: 0, posee: false });
+  state.grenades.push({ x: p.x, y: p.y, z: 20, x0: p.x, y0: p.y, z0: p.toit ? p.z0 : 0, z1: hauteurToit(state.map, tx, ty), tx, ty, t: 0, posee: false });
   state.events.push({ type: 'grenadeThrow', x: p.x, y: p.y, tx, ty });
   return true;
 }
@@ -40,7 +40,7 @@ export function updateGrenades(state, dt, explode) {
     g.t += dt;
     const k = Math.min(1, g.t / VOL_S);
     g.x = g.x0 + (g.tx - g.x0) * k; g.y = g.y0 + (g.ty - g.y0) * k;
-    g.z = k < 1 ? 20 * (1 - k) + HAUT_VOL * 4 * k * (1 - k) : 0;
+    g.z = g.z1 + (k < 1 ? (g.z0 - g.z1 + 20) * (1 - k) + HAUT_VOL * 4 * k * (1 - k) : 0);
     if (k >= 1 && !g.posee) state.events.push({ type: 'grenadeSol', x: g.x, y: g.y });
     g.posee = k >= 1;
     if (g.t >= MECHE_S) explode(state, g.x, g.y, RAYON_GRENADE, DEGATS_GRENADE, 1, RAMPANTS_GRENADE);

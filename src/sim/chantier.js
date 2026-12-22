@@ -8,7 +8,7 @@ export const T = TILE_VILLE;
 export const COTES = ['N', 'E', 'S', 'W'], DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const VOIT_L = 2.2, VOIT_l = .9, VOIT_PV = 260;      // cases (city.js : 4,4 m × 1,8 m)
 // Types de case (arena.js)
-export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15;
+export const SOL = 0, BATI = 1, ROUTE = 2, PAVE = 3, HERBE = 4, EAU = 5, MUR = 6, TROTTOIR = 7, VOITURE = 8, BOIS = 9, ARBRE = 10, HAIE = 11, RAYON = 12, CARRELAGE = 13, RIDEAU = 14, MOBILIER = 15, SAC = 16, GRILLAGE = 17, PALISSADE = 18;
 
 export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', '#1f2a3a', '#7a2f4f', '#c9c3b5', '#e0b13a'];
 export const COULEUR_PICKUP = '#b83a32';
@@ -38,6 +38,15 @@ export const SORTES = {
   station: { nom: 'la station-service', duree: 4, bruit: 3 },
   generateur: { nom: 'le groupe électrogène', duree: 3, bruit: 6 },
   jerrican: { nom: 'le jerrican', duree: 1, bruit: 1 },
+  // triple-deckers (echelle : on monte sur un toit ou on en descend, rogue.js ; pillard : son corps, pillards.js)
+  appart: { nom: 'l’appartement', duree: 3, bruit: 2 },
+  superette: { nom: 'la supérette', duree: 4, bruit: 3 },
+  alcool: { nom: 'le marchand d’alcool', duree: 3, bruit: 3 },
+  centre: { nom: 'le centre social', duree: 4, bruit: 2 },
+  police: { nom: 'la voiture de police', duree: 3, bruit: 4 },
+  munitions: { nom: 'la caisse de munitions', duree: 2, bruit: 1 },
+  pillard: { nom: 'le corps du pillard', duree: 1.3, bruit: 0 },
+  echelle: { nom: 'l’escalier de secours', duree: .9, bruit: 3 },
 };
 
 // mulberry32 : suite de tirages 0…1 fixée par la graine.
@@ -114,6 +123,13 @@ export function chantier(rng, cols, rows, measureText) {
       case 'armurerie': b.push({ k: 'arme', id: 'shotgun', n: 10 }, { k: 'cartouches', n: alea(4, 6) }, { k: 'grenade', n: 2 }); break;
       case 'station': b.push({ k: 'nourriture', n: 2 }, { k: 'pansement', n: 1 }); dollars(20, 45); break;
       case 'jerrican': b.push({ k: 'essence', n: 1 }); break;
+      // triple-deckers
+      case 'appart': if (si(.55)) b.push({ k: 'nourriture', n: 1 }); if (si(.35)) b.push({ k: 'pansement', n: 1 }); if (si(.2)) b.push({ k: 'bandage', n: 1 }); if (si(.45)) dollars(8, 35); if (si(.3)) b.push({ k: 'cartouches', n: alea(1, 3) }); break;
+      case 'superette': b.push({ k: 'nourriture', n: 3 }); if (si(.5)) b.push({ k: 'pansement', n: 1 }); dollars(20, 55); break;
+      case 'alcool': b.push({ k: 'cartouches', n: alea(3, 5) }); dollars(25, 60); break;
+      case 'centre': b.push({ k: 'trousse', n: 1 }, { k: 'bandage', n: 2 }, { k: 'nourriture', n: 2 }); break;
+      case 'police': b.push({ k: 'arme', id: 'pistol', n: 18 }, { k: 'cartouches', n: alea(3, 5) }); break;
+      case 'munitions': b.push({ k: 'cartouches', n: alea(4, 7) }, { k: 'balles', n: alea(12, 24) }); if (si(.6)) b.push({ k: 'grenade', n: 1 }); if (si(.4)) b.push({ k: 'bandage', n: 1 }); break;
       default: break;
     }
     return b;
@@ -125,4 +141,25 @@ export function chantier(rng, cols, rows, measureText) {
   }
 
   return { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, idx, dans, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, etiquette };
+}
+
+// Échange colonnes et rangées : la carte vue dans un miroir posé sur sa diagonale. Les façades sud deviennent des façades est.
+export function retourner(m) {
+  const { cols, rows } = m, k = i => (i % cols) * rows + Math.floor(i / cols);
+  const table = (src, Type) => { const o = new Type(src.length); for (let i = 0; i < src.length; i++) o[k(i)] = src[i]; return o; };
+  const point = o => { [o.x, o.y] = [o.y, o.x]; if (o.ang !== undefined) o.ang = Math.PI / 2 - o.ang; };
+  const paire = p => p.reverse(), boite = ([c0, r0, c1, r1]) => [r0, c0, r1, c1];
+  Object.assign(m, { cols: rows, rows: cols, grid: table(m.grid, Uint8Array), bid: table(m.bid, Uint16Array), carAt: table(m.carAt, Uint16Array) });
+  for (const l of [m.trees, m.lamps, m.cars, m.zombies, m.conteneurs, m.labels, m.marques, [m.objectif, m.essence, m.sortie, m.ralliement].filter(Boolean)]) l.forEach(point);
+  for (const z of m.zombies) if (z.ronde) z.ronde.forEach(paire);
+  for (const c of m.conteneurs) if (c.vers) paire(c.vers);
+  for (const q of m.labels) [q.tx, q.ty] = [q.ty, q.tx];
+  for (const q of m.marques) [q.ux, q.uy] = [q.uy, q.ux];
+  for (const v of m.cars) v.cells = v.cells.map(k);
+  for (const b of m.buildings) { const [[c0, r0], , [c1, r1]] = b.pts; b.pts = [[r0, c0], [r1, c0], [r1, c1], [r0, c1]]; if (b.face) b.face = 'E'; }
+  m.barrels.forEach(paire); m.start = [m.start[1], m.start[0]]; if (m.rideau) m.rideau = m.rideau.map(k);
+  for (const l of m.centerLines) l.forEach(paire); for (const r of m.roads) r.pts.forEach(paire);
+  if (m.magasin) m.magasin = boite(m.magasin); if (m.camp) m.camp = boite(m.camp);
+  for (const t of m.toits || []) { t.rect = boite(t.rect); t.blocs.forEach(paire); for (const e of t.echelles) { paire(e.pied); paire(e.haut); } }
+  return m;
 }

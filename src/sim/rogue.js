@@ -14,6 +14,8 @@ import { WEAPONS, WEAPON_LIST } from './config.js';
 import { creerEnnemi, spawnPoint, MAX_VIVANTS } from './game.js';
 import { GRENADES_MAX } from './grenades.js';
 import { intriguer, PAR_METRE } from './furtif.js';
+import { armer, initPillards, renfortsPillards, updatePillards } from './pillards.js';
+import { memeNiveau } from './couvert.js';
 import { isSolid } from './arena.js';
 import { computeField } from './field.js';
 import { CARRELAGE, RIDEAU } from './chantier.js';
@@ -26,6 +28,7 @@ export const AVANT_NUIT_S = 420;                     // 7 min de l'aube à la nu
 // Jauge de tapage : seuils, décroissance (/s) après CALME_S s sans bruit fort.
 export const NERVEUX = 60, HORDE = 130, DECROIT = 3, CALME_S = 4;
 export const HORDE_TAILLE = 10, HORDE_PAS = .7;      // zombies d'une horde, s entre deux
+const PART_CAMP = .6;                                // part des zombies de la nuit qui vont d'abord au camp des pillards
 // Bruits (m) : allures, armes (par coup ou tir), explosion.
 export const BRUIT_ALLURE = { accroupi: 0, marche: 3, course: 8 };
 export const BRUIT_ARME = { couteau: 1, bat: 6, pied: 6, barre: 6, hache: 6, katana: 3, pistol: 25, dual: 25, double: 45, shotgun: 45, autoshotgun: 45 };
@@ -41,7 +44,7 @@ export const PORTEE_FOUILLE = 46, PORTEE_VOITURE = 74;   // unités, du héros a
 export const SOINS = { pansement: { gain: 20, duree: 0, nom: 'pansement' }, nourriture: { gain: 15, duree: 1, nom: 'nourriture' }, bandage: { gain: 40, duree: 2, nom: 'bandage' }, trousse: { gain: 80, duree: 4, nom: 'trousse de soins' } };
 // Usure des armes contondantes trouvées : coups qui portent avant qu'elles cassent.
 export const USURE = { bat: 45, pied: 60, barre: 55, hache: 40, katana: 80 };
-export const DECOUVERTE = { jour: 11, nuit: 6, lampe: 9 };   // cases : rayon de ce que le héros découvre
+export const DECOUVERTE = { jour: 11, nuit: 6, lampe: 9, toit: 1.6 };   // cases : rayon de ce que le héros découvre
 
 export function initRogue(state) {
   const { map } = state, p = state.player;
@@ -58,14 +61,15 @@ export function initRogue(state) {
   state.events.length = 0;
   state.events.push({ type: 'start' });
   if (map.abri) Object.assign(state.rogue, { heure: HEURE_ABRI, cles: true, vus: state.rogue.vus.fill(1) });
-  Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0 });
+  Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0, toit: 0, leveT: 0 });
   // armes : le couteau et le double canon (6 cartouches) ; rien ne se gagne au score
   for (const w of WEAPON_LIST) { const a = state.arsenal[w.id]; a.unlocked = false; a.ammo = 0; a.mag = 0; a.horsJeu = true; }
   const c = state.arsenal.couteau; c.unlocked = true; c.ammo = Infinity; c.horsJeu = false;
   const d = state.arsenal.double; d.unlocked = true; d.ammo = 6; d.mag = 2; d.horsJeu = false;
   p.weapon = 'couteau';
   p.grenades = 0;
-  for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; }
+  if (map.camp) initPillards(state);
+  for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; if (z.type === 'pillard') armer(state, e, z); }
   decouvrir(state);
 }
 
@@ -95,6 +99,7 @@ export function entendre(state) {
   for (let i = r.evN; i < ev.length; i++) {
     const e = ev[i];
     if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
+    else if (e.type === 'tirPillard') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon], null, false);   // leurs tirs attirent aussi, sans compter dans le tapage
     else if (e.type === 'explosion') {
       bruit(state, e.x, e.y, BRUIT_EXPLOSION);
       state.cars.forEach((v, n) => { if (antivol(state, n) && Math.hypot(v.x - e.x, v.y - e.y) < ALARME_SOUFFLE) sonner(state, v.x, v.y, n); });
@@ -115,6 +120,7 @@ function renfort(state, etat) {
   const e = creerEnnemi(state, state.rng() < (state.rogue.nuit ? .3 : .15) ? 'runner' : 'zombie', pt[0], pt[1]);
   e.etat = etat; if (etat === 'alerte') e.horde = true;
   if (state.rogue.nuit) e.speed *= 1.2;
+  if (state.rogue.pillards) e.camp = state.rng() < PART_CAMP;   // la horde de la nuit attaque le camp
   return e;
 }
 
@@ -122,16 +128,20 @@ export function updateRogue(state, dt) {
   const r = state.rogue, p = state.player;
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
   const avantNuit = state.map.avantNuit || AVANT_NUIT_S; r.heure = heureDe(r.t, avantNuit);
-  if (!r.nuit && r.heure >= NUIT) { r.nuit = true; state.events.push({ type: 'nuit' }); }
+  if (!r.nuit && r.heure >= NUIT) {
+    r.nuit = true; if (r.pillards) { const { ralliement: q, tile: T } = state.map; r.tapage = 0; r.pillards.champ = computeField(state.map, Math.floor(q.x / T), Math.floor(q.y / T)); }   // la rue du camp
+    state.events.push({ type: 'nuit' }); }
+  const humains = !!r.pillards && !r.nuit; if (r.pillards) updatePillards(state, dt);   // triple-deckers (pillards.js)
   // la jauge retombe doucement quand on se fait oublier
   r.calmeT += dt;
   if (r.calmeT > CALME_S) r.tapage = Math.max(0, r.tapage - DECROIT * dt);
   if (!r.nerveux && r.tapage >= NERVEUX) {
-    r.nerveux = true; state.events.push({ type: 'nerveux' });
+    r.nerveux = true; if (!humains) state.events.push({ type: 'nerveux' });
     for (const e of state.enemies) if (Math.hypot(e.x - p.x, e.y - p.y) < 40 * PAR_METRE) intriguer(state, e, p.x, p.y);
-    for (let i = 0; i < 3; i++) { const e = renfort(state, 'intrigue'); if (e) { e.cible = { x: p.x, y: p.y }; e.intrigueT = 20; } }
+    if (humains) renfortsPillards(state, 2); else for (let i = 0; i < 3; i++) { const e = renfort(state, 'intrigue'); if (e) { e.cible = { x: p.x, y: p.y }; e.intrigueT = 20; } }
   } else if (r.nerveux && r.tapage < NERVEUX / 2 && !r.horde) r.nerveux = false;
-  if (!r.horde && r.tapage >= HORDE) {
+  if (humains && r.tapage >= HORDE) { renfortsPillards(state, 3); r.tapage = NERVEUX; }   // pas de horde le jour : la bande rapplique
+  if (!humains && !r.horde && r.tapage >= HORDE) {
     // déclenchée par une alarme, loin du héros : elle court vers l'alarme (un appât)
     const loin = r.alarmes.find(a => !a.moteur && Math.hypot(a.x - p.x, a.y - p.y) > APPAT_M * PAR_METRE) || null;
     r.hordes++; r.horde = { reste: HORDE_TAILLE + (r.nuit ? 6 : 0), pasT: 1.5, vivants: [], appat: loin };
@@ -191,8 +201,8 @@ export function actionsRogue(state, input, dt) {
   // conteneur le plus proche, pas encore fouillé
   let proche = null, dmin = Infinity;
   for (const c of state.conteneurs) {
-    if (c.fouille) continue;
-    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'pickup' ? PORTEE_VOITURE : PORTEE_FOUILLE;
+    if (c.fouille || !memeNiveau(c, p)) continue;
+    const d = Math.hypot(c.x - p.x, c.y - p.y), max = r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' ? PORTEE_VOITURE : PORTEE_FOUILLE;
     if (d < max && d < dmin) { dmin = d; proche = c; }
   }
   r.proche = proche;
@@ -219,8 +229,9 @@ function commencerFouille(state, c) {
 }
 
 function finirFouille(state, c) {
-  const r = state.rogue;
+  const r = state.rogue, p = state.player;
   if (r.abri && c.sorte !== 'pickup') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); servir(state, c); return; }
+  if (c.sorte === 'echelle') { [p.x, p.y] = c.vers; p.toit = c.versToit; state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); decouvrir(state); return; }   // sur le toit, ou en bas
   c.fouille = true;
   state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte });
   if (c.sorte === 'pickup') {                        // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
@@ -286,14 +297,14 @@ function soigner(state, s) {
 // Marque les cases que le héros voit : rayons qui s'arrêtent au premier mur, bâtiment ou haie (découverts eux aussi).
 export function decouvrir(state) {
   const { map, player: p } = state, r = state.rogue, T = map.tile;
-  const R = r.nuit || r.noir ? (p.lampe ? DECOUVERTE.lampe : DECOUVERTE.nuit) : DECOUVERTE.jour, c0 = p.x / T, r0 = p.y / T;
+  const R = (r.nuit || r.noir ? (p.lampe ? DECOUVERTE.lampe : DECOUVERTE.nuit) : DECOUVERTE.jour) * (p.toit ? DECOUVERTE.toit : 1), c0 = p.x / T, r0 = p.y / T;
   for (let a = 0; a < 96; a++) {
     const ux = Math.cos(a * Math.PI / 48), uy = Math.sin(a * Math.PI / 48);
     for (let d = 0; d <= R; d += .5) {
       const c = Math.floor(c0 + ux * d), rr = Math.floor(r0 + uy * d);
       if (c < 0 || rr < 0 || c >= map.cols || rr >= map.rows) break;
       const k = rr * map.cols + c; r.vus[k] = 1;
-      const t = map.grid[k];
+      const t = map.grid[k]; if (p.toit) continue;   // d'un toit, on voit par-dessus tout
       if (t === 1 || t === 6 || t === 11 || (isSolid(map, k) && t !== 8 && t !== 10 && t !== 5)) break;
     }
   }

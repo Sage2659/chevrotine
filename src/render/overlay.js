@@ -14,6 +14,7 @@ import { REANIME_S } from '../sim/coop.js';
 import { invite, QUARTIERS } from '../sim/abri.js';
 import { etape, missionDe } from '../sim/missions.js';
 import { reglee } from '../sim/ameliorations.js';
+import { aCouvert } from '../sim/couvert.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -149,6 +150,8 @@ export function createOverlay(canvas, opts = {}) {
       case 'hordeFin': banniere('LA HORDE EST PASSÉE', '', VERT, 2.2); return true;
       case 'nuit': banniere('LA NUIT TOMBE', 'Ils arrivent de partout', BLEU, 3.5); return true;
       case 'objectif': banniere(...missionDe(state).annonce, VERT, 3.5); return true;
+      case 'renforts': banniere('DES RENFORTS', 'Tout ce bruit a rameuté d’autres pillards', ROUGE, 3); return true;
+      case 'releveZombie': texteFlottant(e.x, e.y, 'Il se relève…', ROUGE, 15, 1.6); return true;
       case 'courant': banniere('LE COURANT REVIENT', 'Le rideau de la réserve est ouvert · ils ont entendu', VERT, 3.5); return true;
       case 'message': texteFlottant(p.x, p.y, e.texte, '#fff', 15, 1); return true;
       case 'alarme': texteFlottant(e.x, e.y, 'ALARME !', ROUGE, 18, 0); return true;
@@ -159,8 +162,9 @@ export function createOverlay(canvas, opts = {}) {
       default: return false;
     }
   }
-  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…' };
+  const ACTIONS = { feu: 'Vous soufflez un peu…', pickup: 'Le pick-up démarre…', generateur: 'Vous tirez sur le lanceur…', jerrican: 'Vous prenez un jerrican…', echelle: 'Vous grimpez…' };
   const VERBES = { generateur: 'Démarrer', jerrican: 'Prendre' };
+  const verbeDe = c => c.sorte === 'echelle' ? (c.versToit ? 'Monter sur le' : 'Descendre du') : VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
   // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
   function rogue(state, view) {
@@ -177,14 +181,14 @@ export function createOverlay(canvas, opts = {}) {
     if (r.fouille) { anneau(r.fouille.t / r.fouille.c.duree, JAUNE); etiquette(ACTIONS[r.fouille.c.sorte] || `Fouille de ${r.fouille.c.nom}…`, sx, sy + 30); }
     else if (p.soin) { anneau(p.soin.t / p.soin.duree, VERT); etiquette(`${NOM_SOIN[p.soin.k]}…`, sx, sy + 30); }
     else if (r.proche) {
-      const c = r.proche, [x, y] = view.groundToScreen(c.x, c.y, c.sorte === 'voiture' || c.sorte === 'pickup' ? 60 : 40);
+      const c = r.proche, [x, y] = view.groundToScreen(c.x, c.y, (c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' ? 60 : 40) + (c.z || 0));
       if (r.abri) { const i = invite(state, c); etiquette(i.ok ? touche + i.texte : i.texte, x, y - 10, !i.ok ? '#ccc' : c.sorte === 'pickup' ? VERT : JAUNE); }
       else {
-      const m = missionDe(state), sonne = c.antivol && !r.sonnees.has(c.voiture), verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : VERBES[c.sorte] || 'Fouiller';
-      etiquette(`${touche}${verbe} ${c.nom}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : JAUNE);
+      const m = missionDe(state), sonne = c.antivol && !r.sonnees.has(c.voiture), verbe = c.sorte === 'pickup' ? (r.cles ? m.partir : m.manque) : verbeDe(c);
+      etiquette(`${touche}${verbe} ${c.sorte === 'echelle' ? 'toit' : c.nom}${sonne ? (p.accroupi ? ' · alarme' : ' · alarme ! accroupissez-vous') : ''}`, x, y - 10, c.sorte === 'pickup' ? (r.cles ? VERT : '#ccc') : sonne ? ROUGE : JAUNE);
       }
     }
-    if (p.accroupi) etiquette('ACCROUPI', sx, sy + (r.fouille || p.soin ? 50 : 30), '#9fb3c8');
+    if (p.accroupi) { const abrite = state.map.toits && aCouvert(state, p); etiquette(abrite ? 'À COUVERT' : 'ACCROUPI', sx, sy + (r.fouille || p.soin ? 50 : 30), abrite ? VERT : '#9fb3c8'); }
   }
 
   function dessinerBanniere(b) {

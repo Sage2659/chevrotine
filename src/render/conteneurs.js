@@ -13,6 +13,7 @@ const FORMES = {
   palette: [[44, 5, 36, '#8a6238', 0], [38, 20, 15, '#b08a55', -8], [36, 14, 14, '#9a7848', 8]],
   jerrican: [[17, 22, 9, '#b8302a', -7], [6, 4, 5, '#1f1f22', -7], [17, 22, 9, '#a32a25', 5]],
   voisin: [[18, 7, 34, '#6b4b8a', 0], [11, 10, 11, '#d8b08c', 22], [6, 5, 14, '#2c2f36', -22]],
+  munitions: [[40, 16, 24, '#56623c', 0], [41, 3, 25, '#3b4429', 0], [12, 4, 25.5, '#d8c33a', 0]],
 };
 
 export function createConteneurs(scene) {
@@ -34,7 +35,7 @@ export function createConteneurs(scene) {
         const m = new THREE.Mesh(geo, mat(couleur, false)); m.scale.set(w, h, d); m.position.set(0, h / 2, z);
         m.castShadow = true; m.receiveShadow = true; m.userData.couleur = couleur; groupe.add(m); boites.push(m);
       }
-      groupe.position.set(c.x, 0, c.y); groupe.rotation.y = (c.id * 2.399) % (Math.PI * 2);
+      groupe.position.set(c.x, c.z || 0, c.y); groupe.rotation.y = (c.id * 2.399) % (Math.PI * 2);
       g.add(groupe); objets.push({ c, groupe, boites, fouille: false });
     }
   }

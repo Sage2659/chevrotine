@@ -1,15 +1,16 @@
 // Arène 36×26 identique à l'ancien buildArena(). Aucune variable globale. Règles communes à toutes les cartes.
 // Types de case (map.grid) : 0 sol libre, 1 bâtiment, 2 chaussée, 3 pavé, 4 herbe, 5 eau, 6 mur, 7 trottoir,
 // 8 voiture garée, 9 sous-bois, 10 arbre, 11 haie (ancien:124-127) ; magasin (stripmall.js) : 12 rayon, 13 carrelage, 14 rideau de fer,
-// 15 mobilier d'extérieur (pompe, benne : les balles passent au-dessus).
+// 15 mobilier d'extérieur (pompe, benne : les balles passent au-dessus) ; triple-deckers (tripledeckers.js) : 16 sacs de sable (bas : on tire
+// par-dessus), 17 grillage (on voit et on tire au travers), 18 palissade. Qui est protégé par quoi : couvert.js.
 import { TILE } from './config.js';
 
 export const COLS = 36, ROWS = 26;
 export const idx = (c, r, cols = COLS) => r * cols + c;
 export const ARENA_SPAWNS = [[17,0],[18,0],[17,25],[18,25],[0,12],[0,13],[35,12],[35,13]];
-//              0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15
-const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1];   // arrête la marche, les corps et la vue
-const ARRETE = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0];   // arrête les projectiles
+//              0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18
+const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1];   // arrête la marche, les corps et la vue
+const ARRETE = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1];   // arrête les projectiles
 // i : index d'une case de la carte.
 export const isSolid = (map, i) => SOLIDE[map.grid[i]] === 1;
 export const blocksShot = (map, i) => ARRETE[map.grid[i]] === 1;

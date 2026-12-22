@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const CLIP_KEYS = ['idle', 'walk', 'run', 'shoot', 'attack', 'hit', 'death'];
-export const ROLE_KEYS = ['hero', 'zombie', 'runner', 'brute', 'spitter'];
+export const ROLE_KEYS = ['hero', 'zombie', 'runner', 'brute', 'spitter', 'pillard'];
 const CLIP_RAMPE = 'crawl';   // clé facultative : zombie au sol (sans elle, la marche est basculée, voir actors.js)
 
 const R = '../../assets/packs/realiste/';
@@ -45,6 +45,8 @@ const zonesHaut = (haut, bas, peau = 'peau') => ({
   bassin: bas, cuisses: bas, mollets: bas, pieds: CHAUSSURES,
 });
 const CORPS = 'MI_Superhero_Male';
+// Pillards : foulard sur le bas du visage, puis coiffe (haut du crâne et arrière de la tête).
+const FOULARD = [{ type: 'devant', zones: ['tete'], largeur: 1.2, plafond: .52, couleur: 'foulard' }, { type: 'calotte', zones: ['tete'], couleur: 'coiffe', haut: .34, front: .2, nuque: .62 }];
 
 // Pack choisi quand rien n'est enregistré (et pour la mesure) : indépendant de l'ordre des clés.
 export const PACK_DEFAUT = 'realiste';
@@ -112,6 +114,14 @@ export const PACKS = {
         clips: { ...zombieClips },
         variantes: [{ outfit: 'cracheurBoucher' }, { outfit: 'cracheurBlouse' }],
       },
+      // humain armé des triple-deckers (sim/pillards.js) : gilet pare-balles, foulard rouge sur le nez, casque, bonnet ou casquette
+      pillard: {
+        url: BODY, animUrls: [UAL1], scale: BASE_SCALE, outfit: 'pillard', yeux: '#1b1512',
+        recolor: { corps: CORPS, zones: zonesHaut('veste', 'pantalon'), motifs: FOULARD },
+        extras: ['gilet'],
+        clips: { idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', shoot: 'Pistol_Shoot', attack: 'Punch_Cross', hit: 'Hit_Chest', death: 'Death01' },
+        variantes: [{ outfit: 'pillardCuir' }, { outfit: 'pillardTreillis' }, { outfit: 'pillardJean', extras: [] }],
+      },
     },
   },
   // Un autre pack peut être ajouté ici sans changer PACK_DEFAUT. Avec des matériaux séparés, son
@@ -138,6 +148,10 @@ export const OUTFITS = {
   bruteCuir: { peau: '#b09a8c', gilet: '#2b2522', bande: '#8a8f94', pantalon: '#3a3a3e' },
   cracheurBoucher: { peau: '#a9b08f', haut: '#cfd2c4', pantalon: '#2e2f33', tablier: '#9e3b34', acide: '#9be04a' },
   cracheurBlouse: { peau: '#9fa985', haut: '#4f8f8a', pantalon: '#4a7f7a', tablier: '#8a8f86', acide: '#9be04a' },
+  pillard: { veste: '#6b6148', gilet: '#33373a', bande: '#4a4f52', pantalon: '#3d4250', peau: '#d8a47c', foulard: '#b3261e', coiffe: '#4d5a3a' },
+  pillardCuir: { veste: '#2b2726', gilet: '#5a4a36', bande: '#6f5d45', pantalon: '#46505e', peau: '#8a5a3c', foulard: '#c02c22', coiffe: '#1f1f22' },
+  pillardTreillis: { veste: '#55603f', gilet: '#2f3a2b', bande: '#454f36', pantalon: '#6a6248', peau: '#e6b893', foulard: '#a8231c', coiffe: '#3c4238' },
+  pillardJean: { veste: '#7d7f84', pantalon: '#3c5a85', peau: '#c98f66', foulard: '#b3261e', coiffe: '#7a1f1a' },
 };
 
 // Descripteur de la variante i d'un rôle (0 : la tenue du rôle lui-même) : les champs donnés par la variante remplacent

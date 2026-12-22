@@ -633,8 +633,10 @@ export function createFx(scene, opts = {}) {
         if (e.type === 'shot') {
           const ec = eclatTir(e.weapon);
           tir(e, bouche, ec[0], ec[1], ECLAIR); secouer(secousseTir(e.weapon));
+        } else if (e.type === 'tirPillard') {           // même éclair, sans secousse : ce n'est pas le héros qui tire
+          const c = Math.cos(e.ang), s = Math.sin(e.ang), h = 44 + (e.z0 || 0); lumTir.l.color.copy(ECLAIR); allumer(lumTir, e.x + c * 8, h + 6, e.y + s * 8, eclatTir(e.weapon)[0] * .7, 150, FLASH_S); flash(e.x + c * 5, h, e.y + s * 5, eclatTir(e.weapon)[1]);
         } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) { secouer(e.hits > 0 ? 18 : 12); fracas(e); } else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
-        } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, b ? b.y : HAUT_DEFAUT); }
+        } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, e.h || (b ? b.y : HAUT_DEFAUT)); }
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);
           if (e.etype === 'brute') ecailler(e);   // le géant se défait voxel par voxel

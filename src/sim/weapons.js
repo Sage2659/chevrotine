@@ -14,6 +14,7 @@
 //     −1, l'inverse ; incline 1 : en diagonale, de haut en bas (0 : à plat) ; −1 : uppercut, de bas en haut. Cinq coups, au hasard (COUPS).
 import { WEAPON_LIST, WEAPONS } from './config.js';
 import { isWall } from './arena.js';
+import { memeNiveau, murPour } from './couvert.js';
 import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
 import { frapperCadavre } from './ragdoll.js';
@@ -23,6 +24,7 @@ import { reglee } from './ameliorations.js';
 export { WEAPON_LIST, WEAPONS };
 
 const BOUCHE = 22;                                  // distance du joueur au départ des balles
+const LEVE_TIR = .7;                                 // s debout après un tir accroupi (couvert.js)
 const HASARD = .5;                                  // écart d'un plomb dans son secteur (0 : au milieu, 1 : tout le secteur)
 export const REPOS_S = 3;                           // option « recharge auto » (state.rechargeAuto) : après tant de s sans tirer
 export const ECART_DUAL = 7;                        // unités, de l'axe du héros à la ligne de tir de chaque pistolet akimbo
@@ -139,7 +141,8 @@ export function laserAllume(state) {
 // ---------- tir ----------
 export function shootBullet(state, x, y, a, w) {
   const sp = w.speed * (.92 + state.rng() * .16);
-  state.bullets.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id });
+  const p = state.player;
+  state.bullets.push({ x, y, ox: p.x, oy: p.y, toit: p.toit || 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id });
 }
 
 // Plombs : un par secteur égal de la gerbe, avec un léger hasard. Une balle seule : n'importe où dans l'ouverture.
@@ -149,20 +152,22 @@ function fireBullets(state, w, st) {
   if (w.dual) { st.side = -st.side; sx += -ay * ECART_DUAL * st.side; sy += ax * ECART_DUAL * st.side; }
   // canon enfoncé dans un mur : les balles partent d'avant lui, sinon elles en ressortiraient par un coin
   let bx = p.x, by = p.y;
-  for (let k = 1; k <= 6; k++) { const x = p.x + (sx - p.x) * k / 6, y = p.y + (sy - p.y) * k / 6; if (isWall(state.map, x, y)) break; bx = x; by = y; }
+  for (let k = 1; k <= 6; k++) { const x = p.x + (sx - p.x) * k / 6, y = p.y + (sy - p.y) * k / 6; if (murPour(state.map, p, x, y)) break; bx = x; by = y; }
   for (let i = 0; i < n; i++) {
     const h = state.rng() * 2 - 1, part = n > 1 ? (2 * i + 1 + h * HASARD) / n - 1 : h;
     shootBullet(state, bx, by, p.angle + part * ouverture, w);
   }
+  if (p.accroupi) p.leveT = LEVE_TIR;                // il se relève le temps de tirer : il n'est plus à couvert
   state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
   if (w.recul) { p.rvx = (p.rvx || 0) - Math.cos(p.angle) * w.recul; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * w.recul; }   // léger recul du héros (game.js)
 }
 
 // ---------- mêlée ----------
 // Le chemin du coup est-il libre ? Seul ce qui arrête une balle l'arrête : murs, bâtiments, voitures.
-function cheminLibre(map, x0, y0, x1, y1) {
+function cheminLibre(map, p, x1, y1) {
+  const x0 = p.x, y0 = p.y;
   const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 5);
-  for (let i = 1; i < n; i++) if (isWall(map, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+  for (let i = 1; i < n; i++) if (murPour(map, p, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
   return true;
 }
 const frappees = [], touches = [];                  // voitures, ennemis touchés par le coup en cours                               // voitures déjà touchées par le coup en cours
@@ -197,7 +202,7 @@ function aPortee(state, o, reach, demi) {
   const p = state.player, dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
   if (d >= reach + o.r) return false;
   if (d > o.r && ecartAngle(Math.atan2(dy, dx), p.angle) > demi + Math.asin(o.r / d)) return false;
-  return cheminLibre(state.map, p.x, p.y, o.x, o.y);
+  return memeNiveau(o, p) && cheminLibre(state.map, p, o.x, o.y);
 }
 // Roguelite : l'arme trouvée s'use d'un cran (coup qui porte, exécution) et finit par casser ; le couteau reste.
 export function user(state, arme) {
@@ -235,13 +240,13 @@ function fireMelee(state, w, st, vertical = false) {
     for (const c of state.corpses) {
       if (touches.includes(c.id)) continue;          // tué par ce coup-ci : le coup suivant l'écrasera
       const m = c.pts[1], dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
-      if (d < reach + 12 && d < dmin && (d < 8 || ecartAngle(Math.atan2(dy, dx), p.angle) < demi + .2) && cheminLibre(map, p.x, p.y, m.x, m.y)) { cible = c; dmin = d; }
+      if (d < reach + 12 && d < dmin && (d < 8 || ecartAngle(Math.atan2(dy, dx), p.angle) < demi + .2) && cheminLibre(map, p, m.x, m.y)) { cible = c; dmin = d; }
     }
     if (cible) { hits++; frapperCadavre(state, cible, p.angle, cause); }
   }
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
-  for (let i = -1; i <= 1; i++) {
+  if (!p.toit) for (let i = -1; i <= 1; i++) {
     const a = p.angle + i * demi * .7, c = Math.cos(a), s = Math.sin(a);
     let d = 0; while (d < w.reach && !isWall(map, p.x + c * d, p.y + s * d)) d += 3;
     const x = p.x + c * d, y = p.y + s * d, n = d < w.reach ? carAtXY(map, x, y) : -1;

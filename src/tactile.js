@@ -7,6 +7,7 @@
 // Moitié gauche : stick de déplacement, né sous le doigt. Moitié droite : glisser vise et tire ; garder le doigt sans glisser tire
 // sur l'ennemi visible le plus proche.
 import { WEAPONS } from './sim/config.js';
+import { vue } from './sim/couvert.js';
 import { isWall } from './sim/arena.js';
 import { invite } from './sim/abri.js';
 
@@ -14,7 +15,7 @@ export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de cour
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
-const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS' };
+const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER' };
 const INTERAGIR = 16;                              // bouton propre au tactile (input.js) : fouiller sans recharger
 
 export function estTactile(params, media = q => !!globalThis.matchMedia && matchMedia(q).matches) {
@@ -22,6 +23,8 @@ export function estTactile(params, media = q => !!globalThis.matchMedia && match
   return force === '1' || force !== '0' && media('(hover: none) and (pointer: coarse)');
 }
 
+// Peut-on toucher l'ennemi e d'où est le héros ? Toits et obstacles bas compris (couvert.js) sur la carte qui en a.
+const touchable = (map, p, e) => (map.toits ? vue(map, p, e, true) : libre(map, p.x, p.y, e.x, e.y));
 function libre(map, x, y, tx, ty) {
   const d = Math.hypot(tx - x, ty - y), ux = (tx - x) / (d || 1), uy = (ty - y) / (d || 1);
   for (let t = PAS_MUR; t < d; t += PAS_MUR) if (isWall(map, x + ux * t, y + uy * t)) return false;
@@ -37,7 +40,7 @@ export function cibleAidee(state, aimX, aimY, proche, portee = proche ? PORTEE_P
     if (d > portee) continue;
     let q = Math.abs(Math.atan2(dy, dx) - a); if (q > Math.PI) q = Math.PI * 2 - q;
     const note = proche ? d : q + d / 3000;
-    if (!proche && q > CONE || note >= mieux || !libre(state.map, p.x, p.y, e.x, e.y)) continue;
+    if (!proche && q > CONE || note >= mieux || !touchable(state.map, p, e)) continue;
     mieux = note; cible = e;
   }
   return cible;
@@ -147,10 +150,10 @@ export function createTactile(racine, opts = {}) {
   function majRogue(state) {
     const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null;
     const n = r ? Object.values(p.soins).reduce((a, b) => a + b, 0) : 0;
-    const ok = !!c && (r.abri ? invite(state, c).ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
+    const ok = !!c && (r.abri ? invite(state, c).ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || '') : ''},${ok},${n},${p.accroupi},${p.lampe}` : '';
     if (cle === vuRogue) return;
     vuRogue = cle; racine.classList.toggle('rogue', !!r); if (!r) return;
-    agir.hidden = !c; if (c) agir.textContent = VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
+    agir.hidden = !c; if (c) agir.textContent = c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
     nbSoins.textContent = n; soin.classList.toggle('vide', !n);
     baisser.classList.toggle('allume', !!p.accroupi); lampe.classList.toggle('allume', !!p.lampe);
   }

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 
 export const RAYON_TROU = 110, RAYON_ENNEMI = 50, MAX_CACHES = 8, PORTEE_CACHES = 500;
 const TORSE = 32, RAMPANT = 12, PIED = 13, MARGE = 4, DUREE = .25;
+const PERCHE = 130;                                  // sur un toit (triple-deckers) : ce qui est sous ses pieds reste entier
 // x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Le premier est celui du joueur.
 const trous = Array.from({ length: MAX_CACHES + 1 }, () => new THREE.Vector4());
 const uTrous = { value: trous }, uNbTrous = { value: 1 };   // uNbTrous : rang du dernier trou ouvert + 1
@@ -53,7 +54,7 @@ export function troue(x, h, y) {
   if (h <= PIED) return false;
   for (let i = 0; i < uNbTrous.value; i++) {
     const t = trous[i], dx = x - t.x, dy = y - t.z, s = (dx + dy) * Math.SQRT1_2;
-    if (s > MARGE && Math.hypot((dx - dy) * Math.SQRT1_2, (h - t.y) * .8660254 - s * .5) < .8 * t.w) return true;
+    if (s > MARGE && (t.y < PERCHE || h - t.y > PIED - TORSE) && Math.hypot((dx - dy) * Math.SQRT1_2, (h - t.y) * .8660254 - s * .5) < .8 * t.w) return true;
   }
   return false;
 }
@@ -83,7 +84,7 @@ export function percer(materiau) {
         for (int i = 0; i < ${MAX_CACHES + 1}; i++) {
           if (i >= uNbTrous) break;
           vec3 d = vTrou - uTrous[i].xyz; float s = (d.x + d.z) * .70710678;
-          if (s > ${MARGE}.) r = min(r, length(vec2((d.x - d.z) * .70710678, d.y * .8660254 - s * .5)) / max(uTrous[i].w, 1e-3));
+          if (s > ${MARGE}. && (uTrous[i].y < ${PERCHE}. || d.y > ${PIED - TORSE}.)) r = min(r, length(vec2((d.x - d.z) * .70710678, d.y * .8660254 - s * .5)) / max(uTrous[i].w, 1e-3));
         }
         if (r < 1. && smoothstep(.6, 1., r) <= trame(gl_FragCoord.xy) + .01) discard;
       }`);

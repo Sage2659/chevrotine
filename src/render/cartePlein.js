@@ -9,7 +9,7 @@ import { texteHeure } from '../sim/rogue.js';
 import { etape, missionDe } from '../sim/missions.js';
 
 // Couleur de chaque type de case (arena.js), carte découverte.
-const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468'];
+const COULEURS = ['#6f6a5e', '#a1714f', '#3a3d42', '#8a7a62', '#4f6b3a', '#2f5c74', '#16181c', '#8d8a82', '#b83a32', '#4a4f2c', '#2f4a24', '#3c5a2a', '#5b4a36', '#a9a294', '#d0632f', '#5f6468', '#b39a62', '#6b7076', '#6d5236'];
 const RGB = COULEURS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const NOIR = [12, 12, 14];
 
