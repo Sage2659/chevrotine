@@ -7,14 +7,17 @@ import { WEAPON_LIST } from './sim/config.js';
 import { ajouterJoueur2, incarner } from './sim/coop.js';
 import { reprendre } from './sim/abri.js';
 import { suivreDesLeDepart } from './sim/siege.js';
+import { equiper } from './sim/base.js';
+import { donner } from './sim/rogue.js';
 
 // dev (menu développeur) : { actif, zombies, armes, types } : types : seulement ces ennemis ; chaque manche compte `zombies` ennemis ; armes : toutes débloquées, pleines.
 // coop : deux héros (coop.js), chacun avec sa manette.
 // compagnon (roguelite) : le berger allemand est déjà à nous.
+// depart (roguelite, première carte) : ce que la base donne au héros (base.js : preparer).
 // suite (roguelite) : le sac du héros qui change de carte (abri.js : emporter) ; sans lui, tout repart de zéro.
-export function nouvellePartie(state, map, { coop = false, dev = null, suite = null, compagnon = false, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
+export function nouvellePartie(state, map, { coop = false, dev = null, suite = null, depart = null, compagnon = false, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
-  if (suite) reprendre(state, suite);
+  if (suite) reprendre(state, suite); else if (depart && state.rogue) equiper(state, depart, donner);
   if (compagnon && state.rogue) suivreDesLeDepart(state);
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
   actors.reset();                          // vivants, héros, cadavres libérés (ids réutilisés)

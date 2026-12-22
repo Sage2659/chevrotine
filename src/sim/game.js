@@ -13,6 +13,7 @@ import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars }
 import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGrenades } from './grenades.js';
 import { createChien, updateChien } from './chien.js';
 import { geantLance, updateLancers } from './lancer.js';
+import { sursis } from './base.js';
 import { incarner, plusProche, tomber, reanimer, retenir } from './coop.js';
 import { initRogue, updateRogue, allureRogue, actionsRogue, entendre } from './rogue.js';
 import { percevoir, alerter } from './furtif.js';
@@ -280,9 +281,9 @@ function updateWaves(state, dt) {
 
 // ---------- dégâts ----------
 export function hurtPlayer(state, dmg, p = state.player) {
-  if (state.over || p.aTerre) return;
+  if (state.over || p.aTerre || state.rogue && state.rogue.grace > state.time) return;
   p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
-  const fin = p.hp <= 0 && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
+  const fin = p.hp <= 0 && !sursis(state, p) && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
   state.events.push({ type: 'playerHurt', x: p.x, y: p.y, z0: p.z0 || 0, dmg, mort: fin, n: p.n || 0 });
   if (fin) state.over = true;
 }

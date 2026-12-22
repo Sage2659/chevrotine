@@ -20,6 +20,7 @@ import { carAtXY } from './cars.js';
 import { frapperCadavre } from './ragdoll.js';
 import { commencerExecution, executable } from './executions.js';
 import { reglee } from './ameliorations.js';
+import { talent } from './base.js';
 
 export { WEAPON_LIST, WEAPONS };
 
@@ -207,7 +208,7 @@ function aPortee(state, o, reach, demi) {
 // Roguelite : l'arme trouvée s'use d'un cran (coup qui porte, exécution) et finit par casser ; le couteau reste.
 export function user(state, arme) {
   const p = state.player, st = state.arsenal[arme];
-  if (st.usure === undefined || (st.usure -= 1) > 0) return;
+  if (st.usure === undefined || (st.usure -= talent(state, 'poigne') ? 2 / 3 : 1) > 0) return;
   st.unlocked = false; st.ammo = 0; st.usure = undefined; st.cassee = st.horsJeu = true;   // gardée : l'armurier de l'abri peut la refaire (abri.js)
   state.events.push({ type: 'casse', x: p.x, y: p.y, weapon: arme });
   p.weapon = armeDeSecours(state); state.events.push({ type: 'changeArme', weapon: p.weapon });

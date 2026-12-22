@@ -14,6 +14,12 @@ export const MANGER_S = 5, CADENCE_MORSURE = .45;                        // s
 // LIGNE_TIR_PORTEE) ; sinon il rejoint un point à PLACE du joueur. ACCEL_CHIEN : /s, il prend sa vitesse en ~0,3 s.
 export const LAISSE = [26, 95], LIGNE_TIR = .55, LIGNE_TIR_PORTEE = 240, PLACE = 52, ACCEL_CHIEN = 4;
 export const BALADE_ATTENTE = [4, 9], BALADE_S = [1.6, 3.2], BALADE_DIST = [60, 140], VITESSE_BALADE = 95;
+// Dressé au chenil de la base (base.js), niveau 1 : il mange deux fois plus vite ; 2 : il chasse plus loin ; 3 : il s'en prend aux zombies debout
+// alertés à moins de PORTEE_DEBOUT du joueur, un toutes les REPOS_DEBOUT s : il les plaque DEBOUT_S, puis ils tombent.
+export const PORTEE_DEBOUT = 170, REPOS_DEBOUT = 14, DEBOUT_S = 1.6;
+const dresse = state => (state.rogue && state.rogue.base ? state.rogue.base.chenil : 0);
+const portee = state => PORTEE_CHASSE * (dresse(state) > 1 ? 1.5 : 1);
+const debout = (state, e) => dresse(state) > 2 && !e.crawl && (e.type === 'zombie' || e.type === 'runner') && e.etat === 'alerte' && !e.enExec && !e.chute && !(e.auSol > 0);
 const hasard = (n, k) => ((Math.imul(n + 11, 2654435761) ^ Math.imul(k + 3, 40503)) >>> 0) % 1000 / 1000;   // sans state.rng
 const entre = ([a, b], u) => a + (b - a) * u;
 
@@ -41,7 +47,8 @@ function choisirCible(state, c) {
   const p = state.player;
   let mieux = null, dm = Infinity;
   for (const e of state.enemies) {
-    if (!e.crawl || e.dead || e.tenu || e.type === 'brute' || Math.hypot(e.x - p.x, e.y - p.y) > PORTEE_CHASSE) continue;   // un géant à terre est trop gros pour lui
+    const leve = !(c.reposT > 0) && debout(state, e);
+    if (!e.crawl && !leve || e.dead || e.tenu || e.type === 'brute' || Math.hypot(e.x - p.x, e.y - p.y) > (leve ? PORTEE_DEBOUT : portee(state))) continue;   // un géant à terre est trop gros pour lui
     const d = Math.hypot(e.x - c.x, e.y - c.y);
     if (d < dm && lineClear(state, c.x, c.y, e.x, e.y)) { dm = d; mieux = e; }
   }
@@ -71,13 +78,14 @@ export function updateChien(state, dt) {
   const c = state.chien, p = state.player;
   if (!c || c.blesse) return;                        // port : il attend dans son conteneur qu'on le soigne (siege.js)
   if (c.mordCd > 0) c.mordCd -= dt;
+  if (c.reposT > 0) c.reposT -= dt;
   if (Math.hypot(p.x - c.x, p.y - c.y) > TROP_LOIN) {            // perdu (téléporté, coincé) : il rejoint le joueur
     lacher(state, c);
     c.x = p.x - Math.cos(p.angle) * 30; c.y = p.y - Math.sin(p.angle) * 30; collideWalls(state.map, c);
   }
-  let e = c.cible !== null ? state.enemies.find(x => x.id === c.cible && x.crawl && !x.dead) : null;
+  let e = c.cible !== null ? state.enemies.find(x => x.id === c.cible && (x.crawl || c.mange || debout(state, x)) && !x.dead) : null;
   if (!e) c.mange = 0;
-  if (!e || (!c.mange && Math.hypot(e.x - p.x, e.y - p.y) > PORTEE_CHASSE * 1.3)) { if (e) e.tenu = false; e = choisirCible(state, c); c.mange = 0; }
+  if (!e || (!c.mange && Math.hypot(e.x - p.x, e.y - p.y) > portee(state) * 1.3)) { if (e) e.tenu = false; e = choisirCible(state, c); c.mange = 0; }
   c.cible = e ? e.id : null;
   let parcouru = 0;
   if (e) {
@@ -86,9 +94,9 @@ export function updateChien(state, dt) {
     if (!c.mange && d > e.r + c.r + 4) { parcouru = avancer(state, c, e.x, e.y, VITESSE_CHASSE, dt); c.anim = 'run'; }
     else {
       c.ang = Math.atan2(e.y - c.y, e.x - c.x); c.anim = 'attack';
-      if (!c.mange) { e.tenu = true; e.kvx = e.kvy = 0; c.mordCd = CADENCE_MORSURE; state.events.push({ type: 'chienMord', x: e.x, y: e.y, id: e.id }); }
+      if (!c.mange) { c.duree = !e.crawl ? DEBOUT_S : dresse(state) ? MANGER_S / 2 : MANGER_S; if (!e.crawl) c.reposT = REPOS_DEBOUT; e.tenu = true; e.kvx = e.kvy = 0; c.mordCd = CADENCE_MORSURE; state.events.push({ type: 'chienMord', x: e.x, y: e.y, id: e.id }); }
       c.mange += dt;
-      if (c.mange >= MANGER_S) {
+      if (c.mange >= c.duree) {
         c.cible = null; c.mange = 0;
         hurtEnemy(state, e, e.hp + 1, Math.cos(c.ang) * 30, Math.sin(c.ang) * 30, 'melee');
       } else if (c.mordCd <= 0) {

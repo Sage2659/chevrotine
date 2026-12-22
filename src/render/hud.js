@@ -10,6 +10,7 @@ import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
 import { ENDURANCE } from '../sim/weapons.js';
 import { texteHeure } from '../sim/rogue.js';
+import { poids } from '../sim/base.js';
 import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
 import { QUARTIERS } from '../sim/abri.js';
@@ -187,7 +188,7 @@ export function createHud(root, opts = {}) {
 
   const records = opts.records || createRecords();
   function majRecord(state) {
-    if (state.rogue) { poser('recordR', recordEl, state.rogue.montre ? `MONTRE · ${texteHeure(state.rogue.heure)}` : ''); cache.record = undefined; return; }
+    if (state.rogue) { poser('recordR', recordEl, [poids(state.player.sac) ? `SAC ${poids(state.player.sac)}/${state.player.sacMax}` : '', state.rogue.montre ? `MONTRE · ${texteHeure(state.rogue.heure)}` : ''].filter(Boolean).join(' · ')); cache.record = undefined; return; }
     const r = Math.max(records.lire(state.map.id), state.score);
     if (change('record', r)) recordEl.textContent = `Record ${nombre(r)}`;
   }

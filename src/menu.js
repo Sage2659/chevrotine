@@ -5,9 +5,11 @@
 //     sert : cette manette est le dernier appareil utilisé (delaisser : le clavier ou la souris a repris la main).
 //   createMenu(racine, opts) → { montrer(etat), tick(dt), ecran(), carte(), avertir(texte), majSon(), panneauLook() → place du panneau de personnalisation } ; tick : une fois par image, dans tous les états.
 //     opts : partie, records (records.js), look, surApercu(look | null), surLook(look), surOption() (un choix vient de changer), surReessayer(id), bilan() → statistiques de fin,
+//     refuge (la base, refuge.js ; absent : pas de base), surRefuge(nom) (sons de la base : 'batir', 'recolte', 'refus', 'option'),
 //     tactile (téléphone : commandes au doigt, grands boutons), son { lire() → muet, basculer() }, carte, manette, fenetre et page (cibles des événements), autoPause (false : mesures).
 import { LOOK_OPTS, LOOK_DEFAUT, TENUES } from './render/look.js';
 import { ATTRIBUTION } from './render/hud.js';
+import { createRefugeEcran } from './refugeEcran.js';
 
 export function createPartie({ demarrer, abandonner = () => {}, surEtat = () => {} }) {
   let etat = 'title', carte = null, suite = null, pauseDue = false;
@@ -176,6 +178,7 @@ const STYLE = `
   .doigt { font-size: 11.5px; touch-action: manipulation; } .doigt section { overflow-y: auto; }
   .doigt .m-gauche { left: 2.4em; top: 1.6em; bottom: 1.6em; width: 24em; } .doigt .m-liste { margin-top: .8em; } .doigt .m-mot { font-size: 2em !important; min-height: 40px; } .doigt .m-mot.m-jouer { font-size: 2.6em !important; }
   .doigt .m-mot small { opacity: 1; } .doigt .m-cartes { right: 2em; bottom: 2em; } .doigt .m-carte { width: 13.5em; } .doigt .m-apercu { height: 5.4em; } .doigt .m-zombie { display: none; }
+  @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .doigt .m-mot { font-size: 1.7em !important; white-space: nowrap; } .doigt .m-mot.m-jouer { font-size: 2.3em !important; } .doigt .m-mot:not(.m-jouer) small { display: none; } .doigt .m-carte { width: 11.8em; } }   /* téléphone couché : les cartes ne recouvrent pas la liste */
   .doigt .m-bouton { min-height: 44px; } .doigt .m-rangee > * { padding-left: .4em; padding-right: .4em; }
   .doigt .m-pied { left: 2.4em; right: 8px; bottom: 4px; font-size: 10px; position: fixed; } .doigt .m-centre, .doigt .m-look { padding: 10px 12px 26px; } .doigt .m-panneau { padding: 1.4em 1.8em; } .doigt .m-commandes dl { grid-template-columns: 9.5em auto; }
   .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 2.4em; } .doigt .m-fin h2 { font-size: 3em; } .doigt .m-stats { margin-bottom: .7em; }
@@ -186,7 +189,7 @@ const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
   const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
-    coop = { choisir() {}, manettes: () => 0 } } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
+    coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {} } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -224,7 +227,8 @@ export function createMenu(racine, opts) {
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
   const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), jouer2 = mot('jouer2', '2 JOUEURS', 'Coopération · une manette chacun');
-  const secondaires = [jouer2, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
+  const baseB = mot('base', 'LA BASE', 'Bâtir, récolter, partir mieux armé'); baseB.hidden = true;   // montrée une fois la base découverte
+  const secondaires = [baseB, jouer2, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
@@ -243,7 +247,7 @@ export function createMenu(racine, opts) {
   const mentionCom = el('span', {}, ATTRIBUTION), ecranCom = el('section.m-centre', { ecran: 'commandes' }, panneauCom, el('div.m-pied', {}, aide(), mentionCom));
   const pause = [bouton('reprendre', 'REPRENDRE', '.fort'), bouton('commandes', 'COMMANDES'), sons[1], pointsB[1], rechargeB[1], bouton('quitter', 'QUITTER LA PARTIE')];
   const ecranPause = el('section.m-centre', { ecran: 'pause' }, el('div.m-panneau', {}, el('h2', {}, 'PAUSE'), el('p.m-sous', {}, 'La partie est figée. Quitter la partie perd le score en cours.'), el('div.m-colonne', {}, ...pause)));
-  const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), fin = [bouton('jouer', 'REJOUER', '.fort'), bouton('quitter', 'MENU')];
+  const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), finBase = bouton('base', 'LA BASE'), fin = [bouton('jouer', 'REJOUER', '.fort'), finBase, bouton('quitter', 'MENU')]; finBase.hidden = true;
   const finTitre = el('h2', {}, 'VOUS ÊTES TOMBÉ');
   const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, finTitre, finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
   const attente = el('p'), reessayer = bouton('reessayer', 'RÉESSAYER', '.fort'), tard = el('div.m-tard', {}, el('p', {}, 'Le chargement est plus long que prévu.'), reessayer);
@@ -275,6 +279,7 @@ export function createMenu(racine, opts) {
     dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, devTypes, [devArmes], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
   };
+  const maison = refuge && createRefugeEcran(refuge, { tactile: opts.tactile, surSon: surRefuge }); if (maison) ecrans.base = { n: maison.n, rangs: [], defaut: maison.foyer() };
   for (const e of Object.values(ecrans)) racine.append(e.n);
 
   let ecran, etat = 'title', carte = CARTES.some(c => c.id === opts.carte) ? opts.carte : 'city', delai = 0, garde = 0, charge = 0, flecheNeuve = null;
@@ -313,7 +318,7 @@ export function createMenu(racine, opts) {
       : [['Score', nombre(b.score)], [b.vague > 1 ? 'Vagues' : 'Vague', b.vague], ['Éliminés', nombre(b.tues)], ['Meilleur combo', b.combo]];
     finStats.replaceChildren(...stats.map(([t, v]) => el('span', {}, el('b', {}, String(v)), t)));
     finRecord.className = b.nouveau ? 'm-nouveau' : 'm-sous'; finRecord.textContent = b.nouveau ? 'NOUVEAU RECORD !' : `Record ${nombre(records.lire(b.carte))}`;
-    if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.${b.rogue.chien ? ' Le chien reste avec vous.' : ''}` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars sont perdus.`; }
+    if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.${b.rogue.chien ? ' Le chien reste avec vous.' : ''}${b.rogue.decouverte ? ' Mais personne ne vous attendait ici : il faut bâtir votre refuge.' : ''}` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars${b.rogue.sac ? ` et ${b.rogue.sac} matériau${b.rogue.sac > 1 ? 'x' : ''}` : ''} sont perdus.`; }
   }
 
   // --- écrans ---
@@ -323,11 +328,13 @@ export function createMenu(racine, opts) {
     racine.hidden = nom === null;
     for (const [k, e] of Object.entries(ecrans)) e.n.hidden = k !== nom;
     if (nom === 'title') for (const c of cartes) c.rec.textContent = nombre(records.lire(c.id));
+    if (nom === 'title' || nom === 'over') baseB.hidden = finBase.hidden = !(maison && refuge.ouverte());
+    if (nom === 'base') maison.ouvrir();
     if (nom === 'look') { essai = look; majLook(); }
     if (nom === 'over') { majFin(); garde = GARDE; }
     if (nom === 'commandes') mentionCom.hidden = etat === 'pause';   // en pause, celle du HUD reste visible
     if (nom === 'load') { charge = 0; tard.hidden = true; attente.textContent = partie.suite ? partie.suite.attente : (CARTES.find(c => c.id === partie.carte) || CARTES[0]).attente; }
-    const f = nom && nom !== 'load' && (foyer || ecrans[nom].defaut);
+    const f = nom && nom !== 'load' && (foyer || (nom === 'over' && !finBase.hidden && (bilan().rogue || {}).decouverte ? finBase : null) || (nom === 'base' ? maison.foyer() : ecrans[nom].defaut));
     if (f) f.focus({ preventScroll: true }); else if (racine.contains(document.activeElement)) document.activeElement.blur();
   }
   const base = () => (etat === 'pause' ? 'pause' : 'title');
@@ -335,6 +342,8 @@ export function createMenu(racine, opts) {
   function agir(n, clavier) {
     if (garde > 0) return;
     const a = n.dataset.action;
+    if (ecran === 'base') { const r = maison.agir(n, clavier); if (r === 'partir') { coop.choisir(false); choisirCarte('suburbs'); lancer('suburbs'); } else if (r === 'quitter') ouvrir('title', baseB); return; }
+    if (a === 'base') { if (etat !== 'title') partie.toMenu(); ouvrir('base'); return; }
     if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
     else if (a === 'jouer') { if (ecran !== 'over') coop.choisir(false); lancer(ecran === 'over' ? partie.carte : carte); }
     else if (a === 'jouer2') {                      // à deux : deux manettes branchées (le clavier et la souris restent au joueur 1)
@@ -365,7 +374,9 @@ export function createMenu(racine, opts) {
   }
   // Déplace le foyer d'une rangée à l'autre, ou change la valeur de la rangée.
   function bouger(dir) {
-    const { rangs, defaut } = ecrans[ecran]; if (!defaut) return;
+    if (ecran === 'base') { maison.bouger(dir); return; }
+    const { defaut } = ecrans[ecran]; if (!defaut) return;
+    const rangs = ecrans[ecran].rangs.map(l => l.filter(x => !x.hidden)).filter(l => l.length);
     let r = -1, c = -1;
     rangs.forEach((l, i) => { const j = l.indexOf(document.activeElement); if (j >= 0) { r = i; c = j; } });
     if (r < 0) { defaut.focus({ preventScroll: true }); return; }
@@ -379,7 +390,8 @@ export function createMenu(racine, opts) {
   }
   function retour() {
     if (garde > 0) return;
-    if (ecran === 'look' || ecran === 'commandes') ouvrir(base(), foyerAvant);
+    if (ecran === 'base') { if (!maison.retour()) ouvrir('title', baseB); }
+    else if (ecran === 'look' || ecran === 'commandes') ouvrir(base(), foyerAvant);
     else if (ecran === 'pause') partie.setPause(false);
     else if (ecran === 'over') partie.toMenu();
   }
@@ -395,7 +407,7 @@ export function createMenu(racine, opts) {
   // --- souris et clavier ---
   racine.addEventListener('click', e => { const n = e.target.closest('[data-action]'); if (n) agir(n, false); });
   // le foyer va à l'élément cliqué, et reste où il est après un clic à côté
-  racine.addEventListener('mousedown', e => { e.preventDefault(); const n = e.target.closest('.m-option, .m-bouton, .m-carte'); if (n) n.focus({ preventScroll: true }); });
+  racine.addEventListener('mousedown', e => { e.preventDefault(); const n = e.target.closest('.m-option, .m-bouton, .m-carte, .r-piece'); if (n) n.focus({ preventScroll: true }); });
   racine.addEventListener('mousemove', e => {        // seulement si la souris bouge vraiment : un écran qui s'ouvre dessous garde son foyer
     if (!e.movementX && !e.movementY) return;
     const n = e.target.closest('.m-option, .m-bouton, .m-carte'); if (n && n !== document.activeElement) n.focus({ preventScroll: true });
@@ -432,6 +444,7 @@ export function createMenu(racine, opts) {
     },
     tick(dt) {
       if (garde > 0) garde -= dt;
+      if (ecran === 'base') maison.tick(dt);
       if (ecran === 'load' && tard.hidden && (charge += dt) >= (opts.tactile ? DELAI_CHARGE_MOBILE : DELAI_CHARGE)) { tard.hidden = false; reessayer.focus({ preventScroll: true }); }
       if (delai > 0 && (delai -= dt) <= 1e-6) { delai = 0; ouvrir('over'); }
       const l = manette.lire(dt);
@@ -449,6 +462,7 @@ export function createMenu(racine, opts) {
     },
     ecran: () => ecran,
     carte: () => carte,
+    allerBase() { if (maison && etat === 'title') ouvrir('base'); },
     panneauLook: () => ecranLook.firstElementChild.getBoundingClientRect(),
     avertir(t) { erreurEl.textContent = t; erreurEl.hidden = false; },
     majSon,

@@ -10,10 +10,12 @@ import { frameDt } from './frameDt.js';
 import { afficherPanne, createBoucle, createGarde } from './garde.js';
 import { createMonde } from './monde.js';
 import { createRecords } from './records.js';
+import { createRefuge } from './refuge.js';
 import { createMenu, createPartie } from './menu.js';
 import { createTitre } from './titre.js';
 import { stepGame } from './sim/game.js';
 import { QUARTIERS, emporter } from './sim/abri.js';
+import { poids, sacVide } from './sim/base.js';
 import { createInput } from './sim/input.js';
 import { createView } from './render/view.js';
 import { fermerTrou } from './render/occlusion.js';
@@ -59,6 +61,8 @@ const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? param
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const CLE_CHIEN = 'chevrotineChien';                // le berger allemand du port, une fois ramené, suit le joueur à chaque partie roguelite
 const chienSauve = () => { try { return localStorage.getItem(CLE_CHIEN) === '1'; } catch { return false; } };
+const refuge = createRefuge({ chien: chienSauve });   // la base (sim/base.js) ; ?base=1 : ouverte sans avoir gagné, ?base=plein : avec de quoi bâtir (essais)
+if (params.get('base')) refuge.ouvrir(params.get('base') === 'plein');
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
 // Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
 const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
@@ -161,7 +165,7 @@ try {
       const quartier = suite ? suite.sac.quartier : QUARTIER, id = suite ? suite.vers : voulue === 'suburbs' ? carteDe(quartier) : voulue;
       if (monde.id !== id || !actors.isReady()) await peindre();
       await chargerCarte(id, GENEREES.includes(id), quartier); await pret;   // roguelite : un nouveau quartier à chaque partie
-      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue && !monde.map.mode, suite: suite && suite.sac, compagnon: chienSauve() });   // manche sur mesure : seulement à la partie lancée ; roguelite : seul
+      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue && !monde.map.mode, suite: suite && suite.sac, depart: !suite && monde.map.mode === 'roguelite' ? refuge.preparer() : null, compagnon: chienSauve() });   // manche sur mesure : seulement à la partie lancée ; roguelite : seul
       if (state.rogue && !suite) state.rogue.quartier = quartier;
       input.roguelite = !!state.rogue;
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
@@ -179,7 +183,8 @@ try {
       if (etat !== 'play' && etat !== 'pause') carte.fermer();
       // pas de son à l'ouverture ni à la fermeture du menu de pause
       if (etat === 'over' && state.rogue && state.rogue.victoire && state.rogue.chien) try { localStorage.setItem(CLE_CHIEN, '1'); } catch { /* stockage refusé */ }
-      if (etat === 'over') bilan = { rogue: state.rogue && { victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
+      let decouverte = false; if (etat === 'over' && state.rogue && state.rogue.victoire) decouverte = refuge.rapporter({ sac: state.player.sac, quartier: state.rogue.quartier, victoire: true }).ouverte;
+      if (etat === 'over') bilan = { rogue: state.rogue && { decouverte, sac: poids(state.player.sac), victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
       menu.montrer(etat, avant);
     },
   });
@@ -188,6 +193,7 @@ try {
   const recharge = { lire: () => rechargeAuto, basculer() { rechargeAuto = !rechargeAuto; try { localStorage.setItem(CLE_RECHARGE, rechargeAuto ? '1' : '0'); } catch { /* stockage refusé */ } } };
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
+    refuge, surRefuge: nom => audio.play({ batir: 'unlock', recolte: 'pickup', refus: 'empty' }[nom] || 'option'),
     partie, records, carte: CARTE, look, son, points, recharge, dev, tactile: TACTILE,
     coop: { choisir(oui) { coopVoulue = !!oui; }, manettes: () => { try { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected !== false).length; } catch { return 0; } } }, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
@@ -197,6 +203,7 @@ try {
     surOption: () => audio.play('option'),
   });
   hud.montrer(false); overlay.montrer(false);
+  if (params.get('base')) menu.allerBase();
   addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !input.roguelite) son.basculer(); });   // roguelite : M ouvre la carte
   if (TACTILE) document.addEventListener('click', e => { if (e.target.closest('[data-action=jouer]')) pleinEcran(); }, true);
   addEventListener('resize', () => { view.resize(); overlay.resize(); aRedessiner = true; });
@@ -289,6 +296,7 @@ try {
   // Roguelite : le pick-up démarre. Le héros emporte son sac ; l'écran de chargement couvre le changement de carte.
   function changerDeCarte() {
     const vers = state.rogue.passage, sac = emporter(state);
+    if (vers === 'abri') { sac.rapporte = refuge.rapporter({ sac: sac.sac, quartier: state.rogue.quartier }); sac.sac = sacVide(); }   // ce qui atteint un abri est sauvé
     partie.startGame('suburbs', { vers, sac, attente: vers === 'abri' ? 'En route vers l’abri…' : `Quartier ${sac.quartier} sur ${QUARTIERS}…` })
       .catch(e => menu.avertir(`Impossible de continuer la partie : ${e.message}`));
   }
@@ -320,7 +328,7 @@ try {
     } else if (etat === 'pause') {
       audio.taire(); boutique.pause();
       if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms);
-    } else if (etat === 'title') { audio.taire(); if (apercu) renderStudio(dt); else if (fondVisible) renderFond(dt); }
+    } else if (etat === 'title') { audio.taire(); if (apercu) renderStudio(dt); else if (fondVisible && menu.ecran() !== 'base') renderFond(dt); }
   }
   // Attente de la fin du travail GPU : lecture d'un pixel (bloque jusqu'à la fin du rendu).
   const gl = view.renderer.getContext(), pixel = new Uint8Array(4);

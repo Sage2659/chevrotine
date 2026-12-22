@@ -9,7 +9,8 @@
 //     zone (rang dans map.zones, zones.js), traque (zones.js), glaciere, trouvee (la glacière, porter.js : cles suit ce qu'il porte),
 //     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
 //   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
-//   joueur : soins { nourriture, pansement, bandage, trousse }, dollars, accroupi, lampe, marche, soin { k, t, duree }, execT
+//     base (ce que la base apporte à cette partie, base.js : radio, chenil, talents, sursis ; null : rien), grace (state.time jusqu'où rien ne le touche)
+//   joueur : sac { matériau: n }, sacMax (places) ; soins { nourriture, pansement, bandage, trousse }, dollars, accroupi, lampe, marche, soin { k, t, duree }, execT
 // Événements : horde { n, appat (elle court vers une alarme) }, hordeFin, nerveux, nuit, fouille { x, y, duree }, fouilleFin, alarme { x, y }, message { texte },
 //   objectif (de quoi partir), courant { x, y }, victoire ; et 'pickup' { x, y, textes } pour le butin (textes flottants, comme les caisses).
 import { WEAPONS, WEAPON_LIST } from './config.js';
@@ -27,6 +28,7 @@ import { reglee, usureMax } from './ameliorations.js';
 import { memeZone, franchir, zoneEn } from './zones.js';
 import { coucher, endormir, SOMMEIL } from './dormeurs.js';
 import { LENTEUR, PORTES, prendre, poser } from './porter.js';
+import { materiaux, nomMateriau, ranger, sacVide, SAC, talent } from './base.js';
 import { demarrer, initSiege, inviteSiege, pousser, soignerChien, souffler, updateSiege } from './siege.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
@@ -60,7 +62,7 @@ export function initRogue(state) {
     cles: false, montre: false, victoire: false, proche: null, fouille: null, alarmes: [], sonnees: new Set(), courant: false, dedans: false, noir: false, interAvant: false, soinAvant: false,
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, rayon: null, armeDuJour: null, zone: 0, traque: null, passeA: 0, glaciere: null, trouvee: false,
-    siege: null, barricades: [], pousse: null, appuiT: 0, chien: false,
+    siege: null, barricades: [], pousse: null, appuiT: 0, chien: false, base: null, grace: 0, rapporte: null,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
   state.rogue.glaciere = state.conteneurs.find(c => c.sorte === 'glaciere') || null;
@@ -70,7 +72,7 @@ export function initRogue(state) {
   state.events.length = 0;
   state.events.push({ type: 'start' });
   if (map.abri) Object.assign(state.rogue, { heure: HEURE_ABRI, cles: true, vus: state.rogue.vus.fill(1) });
-  Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0, toit: 0, leveT: 0, porte: null, piedT: -1, piedCd: 0 });
+  Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0, toit: 0, leveT: 0, porte: null, piedT: -1, piedCd: 0, sac: sacVide(), sacMax: SAC });
   // armes : le couteau et le double canon (6 cartouches) ; rien ne se gagne au score
   for (const w of WEAPON_LIST) { const a = state.arsenal[w.id]; a.unlocked = false; a.ammo = 0; a.mag = 0; a.horsJeu = true; }
   const c = state.arsenal.couteau; c.unlocked = true; c.ammo = Infinity; c.horsJeu = false;
@@ -213,7 +215,7 @@ export function actionsRogue(state, input, dt) {
   if (r.siege) { pousser(state, input, dt); if (r.pousse) { r.proche = null; return; } }
   // pas : un petit bruit régulier selon l'allure
   r.bruitT -= dt;
-  if (p.moving && r.bruitT <= 0) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course']); }
+  if (p.moving && r.bruitT <= 0) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course'] - (talent(state, 'pas') && !p.accroupi && !p.marche ? 3 : 0)); }
   // conteneur le plus proche, pas encore fouillé
   if (r.glaciere) r.cles = !!p.porte || (r.trouvee && Math.hypot(r.glaciere.x - state.map.sortie.x, r.glaciere.y - state.map.sortie.y) < GLACIERE_PRES);
   let proche = null, dmin = Infinity;
@@ -226,7 +228,7 @@ export function actionsRogue(state, input, dt) {
   if (r.fouille) {
     const f = r.fouille;
     if (p.moving && (input.moveX || input.moveY) && f.t > .15) { r.fouille = null; state.events.push({ type: 'fouilleFin', annulee: true }); }
-    else if ((f.t += dt) >= f.c.duree) { r.fouille = null; finirFouille(state, f.c); }
+    else if ((f.t += dt * (talent(state, 'mains') ? 1.5 : 1)) >= f.c.duree) { r.fouille = null; finirFouille(state, f.c); }
   } else if (input.interagir && proche) commencerFouille(state, proche);
   else if (input.interagir && p.porte) poser(state);
   if (p.soin && (p.soin.t += dt) >= p.soin.duree) { const s = SOINS[p.soin.k]; p.soin = null; soigner(state, s); }
@@ -264,6 +266,7 @@ function finirFouille(state, c) {
   if (c.sorte === 'generateur') { rallumer(state, c); return; }
   const textes = [];
   for (const o of c.butin) textes.push(donner(state, o));
+  for (const o of materiaux(state.map, c)) textes.push(donner(state, o));
   state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: textes.length ? textes : ['Rien'] });
 }
 
@@ -293,6 +296,7 @@ export function donner(state, o) {
     case 'nourriture': case 'pansement': case 'bandage': case 'trousse': p.soins[o.k] += o.n; return `+${o.n} ${SOINS[o.k].nom}`;
     case 'dollars': p.dollars += o.n; return `+${o.n} $`;
     case 'grenade': p.grenades = Math.min(GRENADES_MAX, (p.grenades || 0) + o.n); return '+1 grenade';
+    case 'materiau': { const avant = { ...p.sac }, n = ranger(p, o.id, o.n), l = Object.keys(avant).find(k => p.sac[k] < avant[k]); return n ? `+${n} ${nomMateriau(o.id, n)}${l ? ` · −${avant[l] - p.sac[l]} ${nomMateriau(l, avant[l] - p.sac[l])}` : ''}` : 'Sac à dos plein'; }
     case 'montre': r.montre = true; return 'Une montre';
     case 'cles': case 'essence': r.cles = true; state.events.push({ type: 'objectif' }); return missionDe(state).trouve;
     default: return '';
@@ -312,8 +316,8 @@ export function choisirSoin(state) {
 }
 function soigner(state, s) {
   const p = state.player;
-  p.hp = Math.min(100, p.hp + s.gain);
-  state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: [`+${s.gain} santé`] });
+  const gain = Math.round(s.gain * (talent(state, 'soigneur') ? 1.25 : 1)); p.hp = Math.min(100, p.hp + gain);
+  state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: [`+${gain} santé`] });
 }
 
 // ---------- brouillard ----------

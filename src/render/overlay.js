@@ -145,9 +145,10 @@ export function createOverlay(canvas, opts = {}) {
     const p = state.player;
     switch (e.type) {
       case 'start':
-        if (state.rogue.abri) banniere(state.map.nom, 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4);
+        if (state.rogue.abri) { const q = state.rogue.rapporte; banniere(state.map.nom, q && q.nouveau ? `${q.nouveau} vous rejoindra à la base · ${q.n} matériaux mis en sûreté` : q && q.n ? `${q.n} matériau${q.n > 1 ? 'x' : ''} mis en sûreté · dépensez vos dollars, reposez-vous` : 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4); }
         else banniere(state.map.nom, `${state.rogue.quartier > 1 ? `Quartier ${state.rogue.quartier} sur ${QUARTIERS} · ` : ''}${etape(state).texte} · ${missionDe(state).conseil}`, ORANGE, 4.5);
         return true;
+      case 'sursis': banniere('SECOND SOUFFLE', 'Vous vous relevez · ce sera la seule fois', VERT, 3); return true;
       case 'horde': banniere('LA HORDE', e.appat ? 'Elle court vers l’alarme' : 'Tenez bon, ou fuyez vers la sortie', ROUGE, 3); return true;
       case 'hordeFin': banniere('LA HORDE EST PASSÉE', '', VERT, 2.2); return true;
       case 'nuit': banniere('LA NUIT TOMBE', 'Ils arrivent de partout', BLEU, 3.5); return true;

@@ -10,6 +10,7 @@ import { WEAPONS } from './config.js';
 import { USURE } from './rogue.js';
 import { usureMax } from './ameliorations.js';
 import { garnir } from './boutiques.js';
+import { suivre } from './base.js';
 
 export const QUARTIERS = 5;                          // cartes d'une partie ; un abri entre deux
 export const HEURE_ABRI = 20.2;                      // on y arrive au crépuscule, on en repart à l'aube
@@ -114,7 +115,7 @@ export function emporter(state) {
   for (const id in state.arsenal) { arsenal[id] = {}; for (const k of ARME) arsenal[id][k] = state.arsenal[id][k]; }
   return {
     quartier: r.quartier + (r.abri ? 1 : 0), arsenal, arme: p.weapon, hp: p.hp, soins: { ...p.soins }, dollars: p.dollars, grenades: p.grenades, lampe: p.lampe, laser: state.laser.niveau,
-    montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + r.t,
+    montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + r.t, sac: { ...p.sac }, base: r.base,
   };
 }
 export function reprendre(state, s) {
@@ -122,6 +123,7 @@ export function reprendre(state, s) {
   for (const id in s.arsenal) Object.assign(state.arsenal[id], s.arsenal[id]);
   Object.assign(p, { weapon: s.arme, hp: s.hp, soins: { ...s.soins }, dollars: s.dollars, grenades: s.grenades, lampe: s.lampe });
   Object.assign(r, { quartier: s.quartier, montre: s.montre, executions: s.executions, duree: s.duree });
+  if (s.sac) Object.assign(p.sac, s.sac); if (s.base) suivre(state, s.base); r.rapporte = s.rapporte || null;
   state.kills = s.tues; state.laser.niveau = s.laser || 0;
   if (r.abri) garnir(state);
 }
