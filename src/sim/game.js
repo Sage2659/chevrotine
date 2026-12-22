@@ -33,6 +33,14 @@ export const vagueTaille = n => 6 + 4 * n;
 // la vague grandit d'autant (tailleVague) : en moyenne, deux fois plus de classiques, deux fois moins de brutes, autant des autres.
 // Nuée (toutes les NUEE vagues) : deux fois plus de classiques, autant des autres ; la vague grandit d'autant.
 export const NUEE = 5, estNuee = wave => wave > 0 && wave % NUEE === 0;
+// Manche sur mesure (menu développeur) : seulement les types cochés. Un type pas encore de cette vague prend son poids
+// de la vague 10, pour qu'on puisse avoir des géants dès la première.
+const POIDS_DEV = { zombie: 20, runner: 11, spitter: 6, brute: 3 };
+export function typesVague(state) {
+  const t = poidsVague(state.wave), coches = state.dev && state.dev.types;
+  if (!coches || !coches.length) return t;
+  return coches.map(k => [k, (t.find(x => x[0] === k) || [k, POIDS_DEV[k]])[1]]);
+}
 export function poidsVague(wave) {
   const t = [['zombie', estNuee(wave) ? 40 : 20]];
   if (wave >= 2) t.push(['runner', 1 + wave]);
@@ -192,7 +200,7 @@ function spawnEnemy(state) {
   const { rng, wave } = state;
   const p = spawnPoint(state);
   if (!p) return false;
-  const types = poidsVague(wave);
+  const types = typesVague(state);
   let pick = rng() * types.reduce((s, t) => s + t[1], 0), type = 'zombie';
   for (const [t, w] of types) { pick -= w; if (pick <= 0) { type = t; break; } }
   // seule la brute durcit avec les vagues : le reste de la difficulté vient du nombre

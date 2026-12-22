@@ -46,7 +46,7 @@ const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get(
 const CARTE = ['city', 'arena'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
 // Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
-const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false };
+const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
 let devManche = (() => { try { return { ...DEV_DEFAUT, ...JSON.parse(localStorage.getItem(CLE_DEV) || '{}') }; } catch { return { ...DEV_DEFAUT }; } })();
 const CLE_RECHARGE = 'chevrotineRechargeAuto';   // recharge seule après REPOS_S s sans tirer : désactivée tant que le joueur ne l'allume pas
 let rechargeAuto = (() => { try { return localStorage.getItem(CLE_RECHARGE) === '1'; } catch { return false; } })();
