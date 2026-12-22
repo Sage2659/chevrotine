@@ -88,6 +88,9 @@ const POSES = {
 const OUVERTURE = 38 * Math.PI / 180, CEINTURE = [6.5, 33, 7], CULASSE = [-3.5, 47, 13];
 const REFERENCE = [0, 46, -2];                     // spine_03 dans le clip de visée, debout : point d'ancrage
 const SUIVI = .3;                                  // part du balancement des hanches gardée par le buste
+// Repos (geste.repos 0 → 1, armes à feu) : il ne met pas en joue. Arme baissée de REPOS_BAISSE (rad), mains plus bas
+// (REPOS_BAS), ramenées vers lui (REPOS_RECUL) et vers l'axe du corps (REPOS_AXE : part de l'écart gardée en moins).
+const REPOS_BAISSE = .85, REPOS_BAS = 9, REPOS_RECUL = 6, REPOS_AXE = .35;
 const RECUL_MAX = 2.6, CABRE = 4 * Math.PI / 180;  // unités, radians (la visée reste à moins de 5°)
 const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const lisse = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -170,8 +173,9 @@ export function createAimPose(object3D, clip) {
           m[2] + (Math.cos(a) * COUP.rayon - m[2]) * coup + (DOS_Z - m[2] - (Math.cos(a) * COUP.rayon - m[2]) * coup) * dos);
       } else {
         // canons ouverts : l'arme s'abaisse et la crosse descend, la culasse se présente à la main gauche
-        qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3));
-        placer(pose.main[0], pose.main[1] - ouvert * 5, pose.main[2] + ouvert * 1.5);
+        const rp = geste.repos || 0;
+        qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3 + rp * REPOS_BAISSE));
+        placer(pose.main[0] * (1 - REPOS_AXE * rp), pose.main[1] - ouvert * 5 - rp * REPOS_BAS, pose.main[2] + ouvert * 1.5 - rp * REPOS_RECUL);
       }
       const rg = geste.range || 0, dos = AU_DOS(id);
       const ranger = (ou, k) => { if (k > 0) { placer(...ou, _rg); prise.lerp(_rg, k); } };
@@ -185,7 +189,7 @@ export function createAimPose(object3D, clip) {
           g2.updateWorldMatrix(true, false); prise.lerp(lieu(g2, main), lisse(r, .72, .86));
         }
         saisir('l', taille);
-      } else if (pose.gauche) { placer(...pose.gauche); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); saisir('l', taille); }
+      } else if (pose.gauche) { const rp = pose.garde ? 0 : geste.repos || 0, [gx, gy, gz] = pose.gauche; placer(gx * (1 - REPOS_AXE * rp), gy - rp * REPOS_BAS, gz - rp * REPOS_RECUL); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); saisir('l', taille); }
       else if (incline === 2 && pose.garde && coup > .05) {   // coup vertical : la main gauche saisit le manche au-dessus de la droite
         prise.addScaledVector(main.set(0, 0, 1).applyQuaternion(qArme), DEUX_MAINS * taille); saisir('l', taille);
       }

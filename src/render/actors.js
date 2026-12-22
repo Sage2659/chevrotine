@@ -47,6 +47,7 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
 const TOURNE = 16;                         // 1/s : vitesse à laquelle le héros se tourne vers sa visée
+const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
@@ -148,7 +149,9 @@ export function createActors(scene, packId, opts = {}) {
       a.chute = false; a.sol = false; a.character.setPosture(0, 0, 0);
       a.fondu = figerPose(a.character); a.fonduT = 0; a.fonduRot = o.rotation.y;
     }
-    const recule = e && e.type === 'spitter' && (x - a.x) * Math.cos(ang) + (y - a.y) * Math.sin(ang) < 0;   // marche en arrière
+    // marche en arrière : le cracheur qui garde ses distances ; le héros qui recule face à sa visée (petits pas rapides)
+    const dx = x - a.x, dy = y - a.y, avance = dx * Math.cos(ang) + dy * Math.sin(ang);
+    const recule = e ? e.type === 'spitter' && avance < 0 : a === hero && avance < -RECUL_COS * Math.hypot(dx, dy);
     if (dt > 0) {
       const inst = Math.hypot(x - a.x, y - a.y) / dt;
       a.v += (inst - a.v) * Math.min(1, LISSAGE * dt);
@@ -159,12 +162,12 @@ export function createActors(scene, packId, opts = {}) {
     if (e && e.crawl) ramper(a, e, dt);
     else {
       if (anim === 'auSol' || anim === 'releve') anim = 'idle';   // sans corps tombé (capsules, tests) : debout
-      const clip = clipFor(anim, a.v);
+      const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
         a.clip = clip;
       }
-      a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? -1 : 1));
+      a.character.setSpeed(rate(clip, a.v) * (recule && clip === 'walk' ? (e ? -1 : -PAS_RECUL) : 1));
     }
     if (e) {
       if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
@@ -216,6 +219,7 @@ export function createActors(scene, packId, opts = {}) {
     const c = hero.character;
     c.holdWeapon(armeAffichee(state), state.events.some(e => e.type === 'changeArme'));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!state.over);
+    c.setRepos(!!p.repos);
     if (state.over) c.setUpperClip(null);
     else {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);

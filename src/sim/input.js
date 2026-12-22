@@ -1,8 +1,7 @@
 // Entrées : clavier, souris, manette. Tout accès DOM passe par les paramètres (testable).
 const DEAD = 0.2;
-// Le viseur ne va pas plus loin que VISEE_MAX du héros (souris comme manette) : viser loin est plus dur.
-export const VISEE_MAX = 230;
-const PORTEE = 130, PORTEE_STICK = 100;   // distance visée à la manette : 130, plus 100 stick droit à fond (VISEE_MAX), 50 sans stick
+// Le viseur est toujours à VISEE_MAX du héros (souris comme manette) : la souris, le stick ne donnent que la direction.
+export const VISEE_MAX = 184;
 const KEYS = {
   up: ['KeyW', 'KeyZ', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'KeyQ', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
 };
@@ -18,7 +17,9 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
   const m = { px: 0, py: 0, seen: false, down: false, droit: false };
   let stepReq = 0, indexReq = null, reloadReq = false, laserReq = false, grenadeReq = false, usePad = false;
   let padSuivant = false, padPrecedent = false, padRecharge = false, padLaser = false, padGrenade = false;   // boutons d'arme à l'image précédente
-  let lastAim = [1, 0], portee = PORTEE + PORTEE_STICK / 2;
+  // manette : il met en joue tant que le stick droit est poussé ou qu'il tire, et encore VISE_TENUE lectures après
+  const VISE_TENUE = 30; let viseN = 0;
+  let lastAim = [1, 0];   const portee = VISEE_MAX;
 
   const rel = e => {
     const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
@@ -99,19 +100,19 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
       const ml = Math.hypot(wx, wy);
       if (ml > .01) { out.moveX = wx / Math.max(1, ml); out.moveY = wy / Math.max(1, ml); }
       if (usePad && g) {
-        portee = PORTEE + PORTEE_STICK * (aimStick ? Math.min(1, Math.hypot(aimStick[0], aimStick[1])) : .5);
         if (aimStick) { const [x, y] = stickToWorld(aimStick[0], aimStick[1]), l = Math.hypot(x, y) || 1; lastAim = [x / l, y / l]; }
         else if (ml > .3) { const l = Math.hypot(out.moveX, out.moveY) || 1; lastAim = [out.moveX / l, out.moveY / l]; }
         out.aimX = player.x + lastAim[0] * portee; out.aimY = player.y + lastAim[1] * portee;
         out.fire = padFire || m.down || !!m.droit; out.vertical = padVertical || !!m.droit && !m.down;
+        viseN = aimStick || out.fire ? VISE_TENUE : Math.max(0, viseN - 1);
+        out.repos = viseN === 0;   // arme baissée : il ne vise pas (la souris, elle, vise toujours)
       } else if (m.seen && screenToGround) {
         const r = screenToGround(m.px, m.py);
         if (r) {
           let gx = Array.isArray(r) ? r[0] : r.x, gy = Array.isArray(r) ? r[1] : r.y;
           const l = Math.hypot(gx - player.x, gy - player.y);
-          if (l > VISEE_MAX) { gx = player.x + (gx - player.x) * VISEE_MAX / l; gy = player.y + (gy - player.y) * VISEE_MAX / l; out.borne = true; }   // ramené au bord
-          out.aimX = gx; out.aimY = gy;
           if (l > 1) lastAim = [(gx - player.x) / l, (gy - player.y) / l];
+          out.aimX = player.x + lastAim[0] * VISEE_MAX; out.aimY = player.y + lastAim[1] * VISEE_MAX; out.borne = true;   // toujours à la même distance
         }
         out.fire = m.down || !!m.droit;
       } else out.fire = m.down || !!m.droit;

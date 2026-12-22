@@ -25,6 +25,7 @@ const VITESSE_POSTURE = 10;                        // 1/s
 // Coup de mêlée : l'arme se lance sur le côté en DEPART_S, balaie ensuite l'arc en BALAYAGE_S, reste au bout, puis revient en RETOUR_S.
 export const DEPART_S = .03, BALAYAGE_S = .15, RETOUR_S = .24, RANGE_S = .2;   // RANGE_S : ranger l'arme, puis sortir l'autre
 const lisse01 = u => u * u * (3 - 2 * u);
+const REPOS_VITESSE = 12;                          // /s : passage repos ↔ visée
 const DEPASSE = 28 * Math.PI / 180;                // le mouvement déborde largement l'arc touché, des deux côtés : un geste ample
 
 // Réaction à une balle (setReaction) : rotations ajoutées à des os après le mixer, dans le repère du personnage (X : sa gauche,
@@ -72,7 +73,8 @@ export function createCharacter(loadedPack, role, outfit) {
   let speed = 1;
   let armeId = null, modeles = [], tireur = null;  // modèles accrochés ; tireur : celui du dernier tir
   let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
-  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0, vrille: 0 };   // voir aimPose.js
+  const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0, vrille: 0, repos: 0 };
+  let reposVoulu = 0;                              // 1 : arme à feu baissée (il ne vise pas), atteint en ~0,2 s   // voir aimPose.js
   let coupT = Infinity, coupDemi = 0, coupTenu = 0, armeT = Infinity, armeD = 1, armeFrappe = false;   // armeFrappe : l'élan a déjà porté l'arme au sol   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
   // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
   const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
@@ -246,6 +248,7 @@ export function createCharacter(loadedPack, role, outfit) {
       tireur = arme;
     },
     // Pose de visée (buste, tête, bras, arme dans l'axe de object3D) après chaque mixer.update.
+    setRepos(oui) { reposVoulu = oui ? 1 : 0; },
     setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = geste.derriere = 0; armeFrappe = false; armeT = Infinity; geste.recharge = -1; coupT = Infinity; } },
     // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
     // zéro. gauche : le coup part de la main gauche (pistolets akimbo) ; muzzleWorld suit.
@@ -301,6 +304,7 @@ export function createCharacter(loadedPack, role, outfit) {
       if (pose) pose.restore();
       mixer.update(dt);
       changer(dt);
+      geste.repos += (reposVoulu - geste.repos) * Math.min(1, dt * REPOS_VITESSE);
       if (vise && modeles.length) {
         if (armeT < armeD) {
           // élan du coup vertical, calé sur le saut : la montée (bras et arme du bas jusqu'au-dessus de la tête, dans le dos)

@@ -108,6 +108,14 @@ try {
   // Personnages : modèles du pack réaliste ; capsules de secours s'il n'a pas pu être chargé (le jeu continue).
   let look = loadLook(), pack = null, modelesKO = false;
   const actors = createActors(view.scene, PACK_DEFAUT, { look, loadPack: async id => { const lp = await loadPack(id); await premiereCarte; return lp; } });
+  // jets de sang : partent des os du zombie tel qu'il est affiché (fx.js)
+  const osDe = new WeakMap();
+  fx.ancrer((id, nom, out) => {
+    const o = actors.objectOf(id); if (!o) return false;
+    let m = osDe.get(o); if (!m) osDe.set(o, m = new Map());
+    let b = m.get(nom); if (b === undefined) m.set(nom, b = o.getObjectByName(nom) || null);
+    if (!b) return false; b.getWorldPosition(out); return true;
+  });
   const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; })
     .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
   const killcam = createKillcam(view.scene);
@@ -235,6 +243,7 @@ try {
       const cmd = input.read(sousCurseur, state.player);
       if (tactile) { tactile.maj(state); tactile.viser(state, cmd); }
       visee[0] = cmd.aimX; visee[1] = cmd.aimY; visee[2] = hauteurVisee(state); viseeBornee = !!cmd.borne;
+      state.player.repos = !!cmd.repos;   // affichage seulement : arme baissée (actors.js)
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
       state.rechargeAuto = rechargeAuto; stepGame(state, cmd, dt);
       choixLaser.retenir(state.laser.actif);

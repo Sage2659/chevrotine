@@ -391,6 +391,11 @@ export function createFx(scene, opts = {}) {
   // (JET_COU). Le sang tombe et tache le sol là où il marche (traces). Clé : id de l'ennemi.
   const JET_BLESSURE = { chance: .45, duree: [2.5, 5], debit: 34 }, JET_COU = { duree: 8, debit: 80 };
   const jets = new Map();
+  // Jets collés au corps affiché : ancre(id, os, out) place out sur l'os de ce zombie (main.js : actors) ; faux sans modèle.
+  let ancre = () => false;
+  const _os = new THREE.Vector3();
+  // os de la blessure selon la hauteur touchée (non mise à l'échelle) : poitrine, ventre, bassin
+  const osBlessure = h => h >= 40 ? 'spine_03' : h >= 28 ? 'spine_01' : 'pelvis';
   function saigner(state, dt) {
     if (!jets.size || !state.enemies) return;
     const vus = new Set();
@@ -405,11 +410,14 @@ export function createFx(scene, opts = {}) {
         if (n < 1 && alea() > n) break;
         const coul = sangDe(e.type);
         if (j.cou) {
-          const h = (e.crawl ? HAUT_SANG_SOL : 56 * sc) + (e.z0 || 0);
-          parts.emettre('sang', e.x + entre(-2, 2), h, e.y + entre(-2, 2), entre(-35, 35), entre(90, 160), entre(-35, 35), 9, entre(1.3, 2.4), coul);
+          let x = e.x, h = (e.crawl ? HAUT_SANG_SOL : 56 * sc) + (e.z0 || 0), y = e.y;
+          if (ancre(e.id, 'neck_01', _os)) { x = _os.x; h = _os.y; y = _os.z; }   // du cou tel qu'on le voit
+          parts.emettre('sang', x + entre(-1, 1), h, y + entre(-1, 1), entre(-35, 35), entre(90, 160), entre(-35, 35), 9, entre(1.3, 2.4), coul);
         } else {
-          const a = (e.ang || 0) + j.rel + entre(-.25, .25), r = (t ? t.r : 13) * .6, v = entre(35, 85), h = (e.crawl ? HAUT_SANG_SOL : j.h * sc) + (e.z0 || 0);
-          parts.emettre('sang', e.x + Math.cos(a) * r, h, e.y + Math.sin(a) * r, Math.cos(a) * v, entre(25, 75), Math.sin(a) * v, 9, entre(1.1, 2), coul);
+          const a = (e.ang || 0) + j.rel + entre(-.25, .25), v = entre(35, 85);
+          let x = e.x, y = e.y, h = (e.crawl ? HAUT_SANG_SOL : j.h * sc) + (e.z0 || 0), r = (t ? t.r : 13) * .6;
+          if (ancre(e.id, e.crawl ? 'spine_02' : osBlessure(j.h), _os)) { x = _os.x; h = _os.y; y = _os.z; r = (t ? t.r : 13) * .3 * sc; }   // de la plaie, sur le corps affiché
+          parts.emettre('sang', x + Math.cos(a) * r, h, y + Math.sin(a) * r, Math.cos(a) * v, entre(25, 75), Math.sin(a) * v, 9, entre(1.1, 2), coul);
         }
       }
     }
@@ -572,6 +580,8 @@ export function createFx(scene, opts = {}) {
   }
 
   const api = {
+    // ancre(id, nomOs, out) → vrai si out a reçu la position de cet os du zombie affiché (coordonnées de la scène)
+    ancrer(f) { ancre = f || (() => false); },
     // Consomme les événements de l'image (sans les modifier). bouche : bout du canon du héros
     // (THREE.Vector3, character.muzzleWorld après actors.sync) ou null.
     handle(events, bouche = null) {
