@@ -65,7 +65,7 @@ export function createTripledeckers(scene) {
     B.push([X - 2, 128, Z - 5, W + 4, 12, 9, '#c9bda4'], [X, 122, Z, W, 6, 5, '#b5a88e'], [X, 48, Z, W, 6, 5, '#c9bda4']);   // corniche, bandeau
     if (sorte) {
       const e = ENSEIGNES[sorte], w = Math.min(W - T * 2.6, e.nom.length * 19 + 24), x = X + (W - T * 2.4) / 2;
-      B.push([x - w / 2 - 4, 47, Z + 2, w + 8, 27, 5, e.bandeau]); ecrire(g, [[e.nom, 1]], e.bandeau, e.encre, x, 60.5, Z + 7.6, w, 23, { tr });
+      B.push([x - w / 2 - 4, 47, Z + 2, w + 8, 27, 5, e.bandeau]); ecrire(g, [[e.nom, 1]], e.bandeau, e.encre, x, 60.5, Z + 7.6, w, 23, { tr, attache: true });
       for (let i = 0, a = x - w / 2; a < x + w / 2 - 10; a += 18, i++) B.push([a, 43, Z + 5, 18, 4, 18, i % 2 ? '#e6decd' : e.bandeau]);
     } else { const x = X + (l / 2 - 1) * T; B.push([x - 26, 46, Z, 52, 5, 20, '#4c5a4a'], [x - 24, 0, Z, 48, 5, 16, MARCHE]); }
     if (echelle >= 0) secours(B, b);
@@ -98,17 +98,17 @@ export function createTripledeckers(scene) {
   }
 
   function construire(m) {
-    const P = m.plan, lots = new Map(); map = m; tr = P.retourne;
+    const P = m.plan, lots = new Map(), murs = new Map(); map = m; tr = P.retourne;
     g = new THREE.Group(); g.name = 'tripledeckers'; scene.add(g);
-    const lot = (c, r) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!lots.has(k)) lots.set(k, []); return lots.get(k); };
-    for (const p of P.porches) porche(lot(p.c, p.r), p);
-    for (const b of P.immeubles) immeuble(lot(b.c, b.r), b);
+    const lot = (c, r, dans = lots) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!dans.has(k)) dans.set(k, []); return dans.get(k); };   // murs : ce qui tient à un immeuble
+    for (const p of P.porches) porche(lot(p.c, p.r, murs), p);
+    for (const b of P.immeubles) immeuble(lot(b.c, b.r, murs), b);
     { const parLot = new Map(); for (const s of P.sacs) { const B = lot(...s); if (!parLot.has(B)) parLot.set(B, []); parLot.get(B).push(s); } for (const [B, l] of parLot) sacs(B, l); }
     for (const p of P.palissades) palissades(lot(...p), [p]);
-    for (const [c, r] of P.clims) lot(c, r).push([c * T + 5, Z_TOIT, r * T + 8, 38, 24, 32, ZINC], [c * T + 9, Z_TOIT + 24, r * T + 12, 30, 3, 24, NOIR_2], [c * T + 2, Z_TOIT, r * T + 5, 44, 3, 38, '#6f6c66']);
+    for (const [c, r] of P.clims) lot(c, r, murs).push([c * T + 5, Z_TOIT, r * T + 8, 38, 24, 32, ZINC], [c * T + 9, Z_TOIT + 24, r * T + 12, 30, 3, 24, NOIR_2], [c * T + 2, Z_TOIT, r * T + 5, 44, 3, 38, '#6f6c66']);
     for (const [c, r] of P.poubelles) lot(c, r).push([c * T + 5, 4, r * T + 7, 86, 30, 34, '#3f5f4a'], [c * T + 3, 34, r * T + 5, 90, 5, 38, '#2f4938'], [c * T + 46, 39, r * T + 7, 3, 2, 34, NOIR]);
     const T0 = P.terrain; terrain(lot(T0[0], T0[1]), T0, P.grilles); camp(lot(m.plan.brasero[0], m.plan.brasero[1]), P);
-    for (const B of lots.values()) if (B.length) semer(g, B, { tr, horsChamp: true });
+    for (const B of lots.values()) if (B.length) semer(g, B, { tr, horsChamp: true }); for (const B of murs.values()) semer(g, B, { tr, horsChamp: true, attache: true });
     ecriteau(P);
     // gyrophares : une barre rouge et bleue sur le toit des voitures de police
     const poses = poseVoitures(m);

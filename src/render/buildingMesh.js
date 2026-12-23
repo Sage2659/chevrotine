@@ -65,17 +65,19 @@ function champ(cotes, [x0, y0, x1, y1], max) {
   return { d, quel };
 }
 
+// Les bâtiments effacés (rase.js) ne cachent plus rien : numéros, et 'grand' pour l'hôpital ou le grand magasin.
+export const caches = new Set();
 // Le point (x, y), à la hauteur z, est-il caché à la caméra par un bâtiment ? (rayon vers elle : 30° de pente, azimut 45°)
 const MONTEE = Math.SQRT2 * Math.tan(Math.PI / 6), PAS_RAYON = 6;
 export function masque(map, x, y, z) {
-  const { larg, haut, h } = relief(map);
+  const { larg, haut, h, own } = relief(map);
   // strip mall : le magasin géant est couvert d'un toit que relief ignore ; ce qui est dessous ne se montre pas au travers
-  const M = map.magasin, toit = map.hautMagasin || TOIT_MAGASIN, sous = (a, b) => M && a > M[0] * map.tile && a < M[2] * map.tile && b > M[1] * map.tile && b < M[3] * map.tile;
+  const M = !caches.has('grand') && map.magasin, toit = map.hautMagasin || TOIT_MAGASIN, sous = (a, b) => M && a > M[0] * map.tile && a < M[2] * map.tile && b > M[1] * map.tile && b < M[3] * map.tile;
   if (sous(x, y)) return false;
   for (let d = PAS_RAYON; z + d * MONTEE < HAUT_MAX; d += PAS_RAYON) {
     const c = Math.floor((x + d) / PAS), r = Math.floor((y + d) / PAS);
     if (c < 0 || r < 0 || c >= larg || r >= haut) return false;
-    if (h[r * larg + c] * Z > z + d * MONTEE || (z + d * MONTEE < toit && sous(x + d, y + d))) return true;
+    if ((h[r * larg + c] * Z > z + d * MONTEE && !caches.has(own[r * larg + c])) || (z + d * MONTEE < toit && sous(x + d, y + d))) return true;
   }
   return false;
 }
@@ -93,7 +95,7 @@ export function devantHeros(map, x, y, z0 = 0) {
       if (masque(map, X, Y, z0 + z)) return true;
       for (let d = 8; d < 250; d += 12) {
         const h = z0 + z + d * MONTEE, t = lire(X + d, Y + d); if ((t === 15 ? 74 : HAUTS[t]) > h && (t === 15 || t === 19 || !lui(X + d, Y + d))) return true;
-        const v = map.interieurs && chezQui(map, X + d, Y + d); if (v && v !== chez && hautMaison(v) > h) return true;   // la maison d'à côté, avec son toit
+        const v = map.interieurs && chezQui(map, X + d, Y + d); if (v && v !== chez && !v.masse && hautMaison(v) > h) return true;   // la maison d'à côté, avec son toit
         if (h > 60 && h < 190 && (lire(X + d + 40, Y + d) === 10 || lire(X + d, Y + d + 40) === 10 || lire(X + d - 40, Y + d) === 10 || lire(X + d, Y + d - 40) === 10)) return true;   // la ramure déborde de sa case
       }
     }
@@ -404,6 +406,7 @@ let materiau = null;
 export function materiauBati() {
   if (materiau) return materiau;
   materiau = new THREE.MeshLambertMaterial({ name: 'bati', vertexColors: true });
+  materiau.userData.bati = true;                     // s'efface avec son immeuble (rase.js)
   materiau.shadowSide = THREE.FrontSide;             // les faces arrière n'existent pas
   const uniformes = { uMotifs: { value: planche() }, uVolets: { value: VOLETS.map(v => new THREE.Color(v)) } }, M = MOTIFS;
   materiau.onBeforeCompile = s => {

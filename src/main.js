@@ -24,6 +24,7 @@ import { createCasse } from './render/casse.js';
 import { createElements } from './render/elements.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createVoile } from './render/voile.js';
+import { createRase } from './render/rase.js';
 import { PACKS, PACK_DEFAUT, loadPack } from './render/packs.js';
 import { loadLook, saveLook } from './render/look.js';
 import { createStudio, cadreLook } from './render/studio.js';
@@ -143,7 +144,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
+  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
@@ -256,7 +257,7 @@ try {
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
-    garde('Conteneurs', () => { conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); });
+    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
 
     const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)

@@ -1,6 +1,6 @@
 // Outils communs aux décors du mode roguelite (stripmall.js, tripledeckers.js, downtown.js) : boîtes et panneaux écrits, posés dans le repère du
 // plan, façades au sud. tr : la carte est retournée le long de sa diagonale, X et Z sont échangés. Tout est percé autour du héros.
-//   semer(parent, boites, options) → InstancedMesh ; boites : [x, y, z, w, h, d, couleur], coin minimum, unités ; pied : hauteur qui ne se perce jamais (occlusion.js)
+//   semer(parent, boites, options) → InstancedMesh ; boites : [x, y, z, w, h, d, couleur], coin minimum, unités ; pied : hauteur qui ne se perce jamais, attache : tient à un immeuble fermé et s'efface avec lui (occlusion.js)
 //   ecrire(parent, lignes, fond, encre, x, y, z, l, h, options) → Mesh ; lignes : [[texte, poids]] ; (x, y, z) : le milieu
 //   detruire(scene, groupe) : le retire et libère tout
 import * as THREE from 'three';
@@ -21,8 +21,8 @@ function panneauTexte(lignes, fond, encre, l, h) {
 }
 
 const cube = () => new THREE.BoxGeometry(1, 1, 1);
-export function semer(parent, boites, { ombre = true, efface = false, lumineux = false, tr = false, horsChamp = false, pied = 0 } = {}) {
-  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); mat.userData.grain = !lumineux; mat.userData.pied = pied; percer(mat); if (efface) mat.transparent = true;
+export function semer(parent, boites, { ombre = true, efface = false, lumineux = false, tr = false, horsChamp = false, pied = 0, attache = false } = {}) {
+  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); mat.userData.grain = !lumineux; mat.userData.pied = pied; mat.userData.attache = attache; percer(mat); if (efface) mat.transparent = true;
   const m = new THREE.InstancedMesh(cube(), mat, boites.length), _m = new THREE.Matrix4(), _c = new THREE.Color();
   boites.forEach(([x, y, z, w, h, d, couleur], i) => {
     if (tr) [x, z, w, d] = [z, x, d, w];
@@ -31,8 +31,8 @@ export function semer(parent, boites, { ombre = true, efface = false, lumineux =
   m.castShadow = ombre; m.receiveShadow = !lumineux; m.frustumCulled = horsChamp; if (horsChamp) m.computeBoundingSphere();   // horsChamp : non dessiné quand il sort de l'écran
   parent.add(m); return m;
 }
-export function ecrire(parent, lignes, fond, encre, x, y, z, l, h, { efface = false, tr = false } = {}) {
-  const tex = panneauTexte(lignes, fond, encre, l, h), mat = percer(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: .12 })); if (efface) mat.transparent = true;
+export function ecrire(parent, lignes, fond, encre, x, y, z, l, h, { efface = false, tr = false, attache = false } = {}) {
+  const tex = panneauTexte(lignes, fond, encre, l, h), mat = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: .12 }); mat.userData.attache = attache; percer(mat); if (efface) mat.transparent = true;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(l, h), mat);
   if (tr) { m.position.set(z, y, x); m.rotation.y = Math.PI / 2; } else m.position.set(x, y, z);
   parent.add(m); return m;

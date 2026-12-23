@@ -1,6 +1,6 @@
 // Les bâtiments où l'on entre (sim/interieurs.js) : murs, fenêtres, portes, sols, meubles, toit, enseignes. De dehors, une maison fermée comme les
 // autres ; dès que le héros y entre, le toit, les étages et les murs du sud et de l'est s'effacent, il ne reste que leur pied. Les murs
-// coupés sont fins, à tranche claire, et les cloisons basses ; une maison qui cacherait celle-ci devient une dalle sombre (b.masse).
+// coupés sont fins, à tranche claire, et les cloisons basses ; une maison qui cacherait celle-ci devient une dalle sombre (b.masse), comme celle qui cache la rue près de lui (b.rase : rase.js).
 //   createInterieurs(scene) → { preparer(map), sync(state, dt), sombre (0…1 : le héros est à l'intérieur), ouvert (la dernière maison ouverte ou null), hauteur }
 // Trois lots de boîtes par bâtiment : F, la coque (murs du fond, pieds de mur) ; I, l'intérieur (dessiné seulement de près) ; D, le dessus (ce qui s'efface).
 import * as THREE from 'three';
@@ -12,7 +12,7 @@ import { BOIS, BOIS_2, BOUGIES, DRAPS, LUEUR, METAL, METAL_2, NOIR, SANG, poserM
 const H = 100, PIED = 7, EP = 9, PORTE = 80, APPUI = 34, LINTEAU = 78;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur, côté pièce (sa case en fait 48)
 const CLOISON = 24, EP_C = 8, ENTIER = 48, CLAIR = .45;   // cloisons : hauteur, épaisseur ; ENTIER : meubles et murs ne se percent qu'au-dessus ; CLAIR : lumière en plus chez lui
 const PRES = 9 * T, FONDU = .22;                     // l'intérieur se dessine à moins de PRES ; s d'effacement
-const BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#d8d0bb', PLATRE = '#9a927f', SANG_2 = '#45100e';
+const BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#d8d0bb', PLATRE = '#9a927f', SANG_2 = '#45100e', TRANCHE = '#8f8878', SEUIL = '#8a5a34';
 const PAPIERS = { salon: ['#6d7a63', '#84664e', '#7a7468'], cuisine: ['#a29a7c', '#8fa092'], chambre: ['#6b7086', '#86707a', '#78806a'], enfant: ['#7f93a3', '#a58f6a'], bains: ['#8fa6a6'], garage: ['#77736b'], refuge: ['#6b6354'], epicerie: ['#8f8a76'], pharmacie: ['#a5b0a8'], laverie: ['#7f9aa0'], diner: ['#8f4a40'], armurerie: ['#6a6250'], sherif: ['#7d7a68'], quincaillerie: ['#7d7258'], bar: ['#5e4038'], banque: ['#6f7f78'], bureaux: ['#807b6a'], entrepot: ['#6d6259'] };
 const SOLS = {
   salon: ['lames', '#6a4c33', '#5e432d'], cuisine: ['damier', '#a39c88', '#55524a'], chambre: ['uni', '#5d5a66', '#575462'], enfant: ['uni', '#6d6a4a', '#686546'], bains: ['damier', '#a3adac', '#7d8b8c'], garage: ['uni', '#5b5a57', '#565552'], refuge: ['lames', '#5e4a36', '#54412f'],
@@ -117,7 +117,7 @@ export function createInterieurs(scene) {
       const [texte, encre] = MESSAGES[Math.floor(q(97) * 5)]; ecrire(dessusG, [[texte, 1]], '#b5ad98', encre, x0 + large * .5, HT - 24, z1 + 5.6, Math.min(120, large * .5), 34, { efface: true });
     }
     const coque = semer(g, F, { horsChamp: true, pied: ENTIER }), interieur = semer(g, I, { horsChamp: true, pied: ENTIER }), dessus = semer(dessusG, D, { efface: true, horsChamp: true });
-    const flammes = bougies.length ? semer(g, bougies, { ombre: false, lumineux: true }) : null, dalle = semer(g, [[x0 + 10, 0, z0 + 10, large - 20, 5, prof - 20, '#26241f'], [x0 + 16, 5, z0 + 16, large - 32, .6, prof - 32, '#1c1b18']], { horsChamp: true });
+    const flammes = bougies.length ? semer(g, bougies, { ombre: false, lumineux: true }) : null, dalle = semer(g, socle(b, x0, z0, large, prof), { horsChamp: true });
     interieur.visible = dalle.visible = false; b.masse = false;
     liste.push({ b, dalle, flammes, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus, coque, plages, HH });
   }
@@ -166,6 +166,13 @@ export function createInterieurs(scene) {
     if (q(92) < .3) { const a = long * .62, s = court - pas * 3.4; P(a, HT + dh * 4, s, 46, 1, 26, '#2f5a7a'); for (const o of [0, 40]) P(a + o, HT + dh * 4 + 1, s, 6, 4, 8, '#8a4a3a'); }   // bâche bleue tenue par des briques
   }
 
+  // Ce qui reste d'une maison effacée : une dalle sombre, le pied des murs à tranche claire (rase.js en fait autant des immeubles fermés), un seuil de bois à chaque porte.
+  function socle(b, x, z, l, p) {
+    const e = 12, B = [[x + e, 0, z + e, l - 2 * e, 9, p - 2 * e, '#26241f'], [x, 0, z, l, 10.4, e, TRANCHE], [x, 0, z + p - e, l, 10.4, e, TRANCHE], [x, 0, z + e, e, 10.4, p - 2 * e, TRANCHE], [x + l - e, 0, z + e, e, 10.4, p - 2 * e, TRANCHE]];
+    for (const [c, r, k] of b.portes) B.push(k === 'N' || k === 'S' ? [c * T, 0, k === 'N' ? z - .4 : z + p - e, T, 11, e + .4, SEUIL] : [k === 'W' ? x - .4 : x + l - e, 0, r * T, e + .4, 11, T, SEUIL]);
+    return B;
+  }
+
   // Vitre brisée : l'appui et le linteau restent, tout ce qui est entre les deux part (vitre, montants, planches clouées, rideaux).
   function vitrer(o, c, r, p) {
     [o.coque, o.interieur, o.lot].forEach((m, j) => { const M = m.instanceMatrix.array; for (let i = p[0][j]; i < p[1][j]; i++) { const y = M[i * 16 + 13], h = M[i * 16 + 5]; if (y > APPUI + 1 && y < LINTEAU && h < 60) effacerBoites(m, i, i + 1); } });
@@ -181,7 +188,7 @@ export function createInterieurs(scene) {
   return {
     get sombre() { return sombre; }, get ouvert() { return ouvert && ouvert.b; }, get hauteur() { return ouvert ? ouvert.HH : H; },
     preparer(m) {
-      retirer(); for (const b of m.interieurs || []) b.ferme = 1; if (!m.interieurs || !m.interieurs.length) return;
+      retirer(); for (const b of m.interieurs || []) { b.ferme = 1; b.rase = false; } if (!m.interieurs || !m.interieurs.length) return;
       map = m; g = new THREE.Group(); g.name = 'interieurs'; scene.add(g); m.interieurs.forEach(construire);
     },
     // Un mur, une cloison, une vitre ou un meuble a cédé (render/casse.js) : ses boîtes, retirées. Le toit et les étages tiennent toujours.
@@ -196,7 +203,7 @@ export function createInterieurs(scene) {
       sombre += ((ici ? 1 : 0) - sombre) * (dt ? Math.min(1, dt * 6) : 1);
       const feu = .8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7);
       for (const o of liste) {
-        const but = o.b === ici || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici; o.coque.visible = !(o.dalle.visible = o.b.masse);
+        const but = o.b === ici || o.b.rase || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici; o.coque.visible = !(o.dalle.visible = o.b.masse);
         o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
         if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
         if (o.k === but) continue;

@@ -2,6 +2,7 @@
 // lumière, courant). Un fichier de modèles par carte : elements/*.js.
 //   createElements(scene) → { preparer (state) à chaque partie, sync (state, dt) }. Lit state.elements et state.flaques, n'y touche jamais.
 import * as THREE from 'three';
+import { chezQui } from '../sim/interieurs.js';
 import { creerKit } from './elements/outils.js';
 import { suburbs } from './elements/suburbs.js';
 import { stripmall } from './elements/stripmall.js';
@@ -45,13 +46,13 @@ export function createElements(scene) {
   return {
     preparer(state) {
       kit.retirer(); objets = []; liste = state.elements && state.elements.liste || null; if (!liste) return;
-      for (const e of liste) { const f = MODELES[e.sorte]; if (!f) continue; const K = kit.pour(e, state.map); const maj = f(K, e, state.map); objets.push({ e, K, maj, dx: K.g.position.x - e.x, dz: K.g.position.z - e.y, fixe: e.sorte === 'grue' }); }
+      for (const e of liste) { const f = MODELES[e.sorte]; if (!f) continue; const K = kit.pour(e, state.map); const maj = f(K, e, state.map); objets.push({ e, K, maj, dx: K.g.position.x - e.x, dz: K.g.position.z - e.y, fixe: e.sorte === 'grue', chez: chezQui(state.map, e.x, e.y) }); }
     },
     sync(state, dt) {
       if (!state.elements || state.elements.liste !== liste) { hote.visible = false; return; } hote.visible = true; t += dt; const p = state.player;
       for (const o of objets) {
         const { e, K } = o; if (!o.fixe) { K.g.position.x = e.x + o.dx; K.g.position.z = e.y + o.dz; }
-        const b = K.b; K.g.visible = Math.hypot(e.x - p.x, e.y - p.y) < PRES && !(b && b.ferme < .5); if (o.maj) o.maj(state, dt, t);
+        const b = K.b; K.g.visible = Math.hypot(e.x - p.x, e.y - p.y) < PRES && !(b && b.ferme < .5) && !(o.chez && o.chez.masse); if (o.maj) o.maj(state, dt, t);
       }
       zones(state);
     },

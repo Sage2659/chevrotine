@@ -55,7 +55,7 @@ export function createDowntown(scene) {
     for (const x of [X, X + W - 6]) B.push([x, 0, Z, 6, H - 14, 3, l === 5 ? mur : PIERRE]);
     if (sorte) {
       const e = ENSEIGNES_VILLE[sorte], w = Math.min(W - 40, e.nom.length * 19 + 24), x = X + W / 2;
-      B.push([x - w / 2 - 4, 47, Z + 2, w + 8, 27, 5, e.bandeau]); ecrire(ville, [[e.nom, 1]], e.bandeau, e.encre, x, 60.5, Z + 7.6, w, 23);
+      B.push([x - w / 2 - 4, 47, Z + 2, w + 8, 27, 5, e.bandeau]); ecrire(ville, [[e.nom, 1]], e.bandeau, e.encre, x, 60.5, Z + 7.6, w, 23, { attache: true });
       if (sorte !== 'banque') for (let k = 0, a = X + 8; a < X + W - 12; a += 18, k++) B.push([a, 43, Z + 5, Math.min(18, X + W - 8 - a), 4, 19, k % 2 ? CREME : e.bandeau]);
       else for (const a of [X + 10, X + W / 2 - 46, X + W / 2 + 32, X + W - 24]) B.push([a, 0, Z, 14, 47, 9, CREME], [a - 2, 0, Z, 18, 7, 11, '#cfc6b2']);
     }
@@ -194,16 +194,16 @@ export function createDowntown(scene) {
   }
 
   function construire(m) {
-    const P = m.plan, lots = new Map(); map = m; tr = P.retourne;
+    const P = m.plan, lots = new Map(), murs = new Map(); map = m; tr = P.retourne;
     g = new THREE.Group(); g.name = 'downtown'; ville = new THREE.Group(); dedans = new THREE.Group(); g.add(ville); ville.add(dedans); scene.add(g);
-    const lot = (c, r) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!lots.has(k)) lots.set(k, []); return lots.get(k); };
+    const lot = (c, r, dans = lots) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!dans.has(k)) dans.set(k, []); return dans.get(k); };   // murs : ce qui tient à un immeuble
     const droit = ([a, b, c, d]) => (tr ? [b, a, d, c] : [a, b, c, d]), H = P.hopital;   // les zones sont dans le repère de la carte
     const Z = m.zones.map(z => droit(z.rect)), chez = (c, r) => (c >= H.c && c < H.c + H.l && r >= H.r && r < H.r + H.p ? 'rdc' : Math.max(0, Z.findIndex(([a, b, e, f]) => c >= a && c < e && r >= b && r < f)));
 
-    P.immeubles.forEach((b, i) => immeuble(lot(b.c, b.r), b, i));
-    for (const p of P.perrons) perron(lot(p.c, p.r), p);
+    P.immeubles.forEach((b, i) => immeuble(lot(b.c, b.r, murs), b, i));
+    for (const p of P.perrons) perron(lot(p.c, p.r, murs), p);
     for (const q of P.tentes) lot(...q).push(...tente(q));
-    for (const { c, r, l, p, h } of P.tours) { const B = lot(c, r), X = c * T, S = (r + p) * T, W = l * T, y = hauteurMur(h); B.push([X + 60, y, r * T + 200, 150, 34, 110, ZINC[0]], [X + W - 220, y, r * T + 300, 110, 26, 90, ZINC[1]], [X + W / 2 - 70, 48, S, 140, 7, 40, NOIR], [X + W / 2 - 66, 0, S, 7, 48, 5, NOIR], [X + W / 2 + 59, 0, S, 7, 48, 5, NOIR]); }
+    for (const { c, r, l, p, h } of P.tours) { const B = lot(c, r, murs), X = c * T, S = (r + p) * T, W = l * T, y = hauteurMur(h); B.push([X + 60, y, r * T + 200, 150, 34, 110, ZINC[0]], [X + W - 220, y, r * T + 300, 110, 26, 90, ZINC[1]], [X + W / 2 - 70, 48, S, 140, 7, 40, NOIR], [X + W / 2 - 66, 0, S, 7, 48, 5, NOIR], [X + W / 2 + 59, 0, S, 7, 48, 5, NOIR]); }
     { const parLot = new Map(); for (const s of P.sacs) { const B = lot(...s); if (!parLot.has(B)) parLot.set(B, []); parLot.get(B).push(s); } for (const [B, l] of parLot) sacs(B, l); }
     if (P.grilles.length) grillage(lot, P.grilles);
 
@@ -225,7 +225,7 @@ export function createDowntown(scene) {
       for (const c of [qc + 14, (qc + qc1) / 2, qc1 - 14]) nom('HARBOR GENERAL', c * T, 34, (qr + 1) * T - 9, annexes[3], 130); }
 
     hopital(P); aerien(P); ambulances(m, P);
-    for (const B of lots.values()) if (B.length) semer(ville, B, { horsChamp: true });
+    for (const B of lots.values()) if (B.length) semer(ville, B, { horsChamp: true }); for (const B of murs.values()) semer(ville, B, { horsChamp: true, attache: true });
   }
 
   // Opacité d'un groupe ; invisible, il ne dessine plus rien mais projette toujours son ombre.
@@ -241,7 +241,7 @@ export function createDowntown(scene) {
       const dans = zone === 0 && x > H.c - .3 && x < H.c + H.l + .3 && z > H.r - .3 && z < H.r + H.p + .3, k = saut ? 1e9 : dt;
       ville.visible = zone === 0; for (const i of [1, 2, 3]) annexes[i].visible = zone === i;
       sombre = vers(sombre, dans || zone ? 1 : 0, k, 3); if (zone) return;
-      vuHaut = vers(vuHaut, dans ? 0 : 1, k); effacer(haut, vuHaut);
+      vuHaut = vers(vuHaut, dans || map.rase ? 0 : 1, k); effacer(haut, vuHaut);
       const [, ar, , ap] = map.plan.aerien; vuPont = vers(vuPont, z > ar - 8 && z < ar + ap + 1 ? .1 : 1, k); effacer(pont, vuPont);
       dedans.visible = vuHaut < .98 || Math.hypot(Math.max(H.c - x, 0, x - H.c - H.l), Math.max(H.r - z, 0, z - H.r - H.p)) < 6;   // par les portes ouvertes
       for (const q of gyros) { const f = Math.floor(t * 3 + q.n) % 2; q.rouge.material.color.set(f ? '#ff3a2e' : '#4a1512'); q.blanc.material.color.set(f ? '#6a6a6a' : '#ffffff'); }

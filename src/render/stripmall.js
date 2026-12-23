@@ -38,18 +38,18 @@ export function createStripmall(scene) {
     for (const x of [X, X + W - 6]) B.push([x, 0, Z, 6, 54, 5, SOMBRE]);
     if (store) for (let x = X + 8, i = 0; x < X + W - 20; x += 24, i++) B.push([x, 49, Z + 5, Math.min(24, X + W - 8 - x), 4, 17, i % 2 ? CREME : bandeau]);
     const n = 1 + Math.floor(alea(b.c, b.r) * 2); for (let i = 0; i < n; i++) { const x = X + W * (.25 + .4 * i), z = b.r * T + 90 + 110 * alea(b.c, i, 3); B.push([x, HAUT_BOUTIQUE - 8, z, 46, 24, 36, ZINC[0]], [x + 6, HAUT_BOUTIQUE + 16, z + 5, 26, 4, 26, SOMBRE]); }
-    ecrire(g, [[nom, 1]], bandeau, encre, X + W / 2, 70, Z + 6.6, l, 27);
+    ecrire(g, [[nom, 1]], bandeau, encre, X + W / 2, 70, Z + 6.6, l, 27, { attache: true });
   }
 
   function construire(m) {
     const P = m.plan, M = P.magasin; map = m; tr = P.retourne;
     g = new THREE.Group(); g.name = 'stripmall'; scene.add(g);
     toit = new THREE.Group(); auvent = new THREE.Group(); interieur = new THREE.Group(); g.add(toit, auvent, interieur);
-    const B = [];
+    const B = [], F = [];                            // F : ce qui tient aux boutiques fermées
 
     // ---------- boutiques, station, panneau publicitaire ----------
-    for (const b of P.commerces) if (!b.ouvert) facade(B, b, COMMERCES[b.sorte], b.sorte === 'diner' || b.sorte === 'laverie' || b.sorte === 'drugstore');
-    facade(B, P.station, STATION, false);
+    for (const b of P.commerces) if (!b.ouvert) facade(F, b, COMMERCES[b.sorte], b.sorte === 'diner' || b.sorte === 'laverie' || b.sorte === 'drugstore');
+    facade(F, P.station, STATION, false);
     { const b = P.commerces.find(q => q.sorte === P.panneau.boutique), X = (b.c + b.l / 2) * T, Z = (b.r + b.p) * T - 34;
       for (const x of [-70, 62]) B.push([X + x, HAUT_BOUTIQUE - 8, Z, 8, 40, 8, SOMBRE], [X + x, HAUT_BOUTIQUE - 8, Z - 40, 8, 8, 40, SOMBRE]);
       B.push([X - 124, 112, Z + 2, 248, 86, 8, BORDEAUX]);
@@ -69,7 +69,7 @@ export function createStripmall(scene) {
       const x = c * T, z = r * T; for (const d of [2, 43]) B.push([x + d, 22, z + 2, 3, 3, 92, '#c9a227'], [x + d, 0, z + 2, 3, 24, 3, '#c9a227'], [x + d, 0, z + 91, 3, 24, 3, '#c9a227']);
       for (let i = 0; i < 5; i++) { const Z = z + 8 + i * 13; B.push([x + 11, 12, Z, 25, 13, 2, ACIER], [x + 11, 12, Z, 2, 13, 22, ACIER], [x + 34, 12, Z, 2, 13, 22, ACIER], [x + 11, 11, Z, 25, 2, 22, '#a9b0b5'], [x + 10, 25, Z - 2, 27, 2.4, 3, '#c43a30']); }
     }
-    const dehors = semer(g, B); dehors.name = 'mall:dehors';
+    semer(g, F, { attache: true }); const dehors = semer(g, B); dehors.name = 'mall:dehors';
     { const x = P.generateur[0] * T, z = P.generateur[1] * T, G = [[4, 0, 5, 88, 8, 38, SOMBRE], [6, 8, 7, 84, 32, 34, '#d9a62b'], [6, 40, 7, 84, 4, 34, '#b98a1f'], [12, 14, 41, 34, 20, 1.6, SOMBRE], [56, 16, 41, 26, 16, 1.6, '#2b2f33'], [74, 44, 14, 6, 16, 6, SOMBRE]];
       for (let i = 0; i < 4; i++) G.push([13, 16 + i * 4.6, 42.4, 32, 1.6, 1, ACIER]);
       moteur = semer(g, G.map(([a, b, c, ...q]) => [x + a, b, z + c, ...q]));
@@ -125,7 +125,7 @@ export function createStripmall(scene) {
       const p = state.player, x = (tr ? p.y : p.x) / T, z = (tr ? p.x : p.y) / T, M = map.plan.magasin;
       // dans le magasin, ou sur le pas d'une porte
       const dedans = x > M.c - .3 && x < M.c + M.l + .3 && z > M.r - .3 && z < M.r + M.p + .3;
-      vuToit = vers(vuToit, dedans ? 0 : 1, dt); effacer(toit, vuToit);
+      vuToit = vers(vuToit, dedans || map.rase ? 0 : 1, dt); effacer(toit, vuToit);
       const [c0, r0, c1, r1] = map.plan.auvent; vuAuvent = vers(vuAuvent, x > c0 - 4 && x < c1 + 1 && z > r0 - 4 && z < r1 + 1 ? .12 : 1, dt); effacer(auvent, vuAuvent);
       interieur.visible = vuToit < .98 || Math.hypot(Math.max(M.c - x, 0, x - M.c - M.l), Math.max(M.r - z, 0, z - M.r - M.p)) < 5;   // par les portes ouvertes
       sombre = vers(sombre, dedans && !r.courant ? 1 : 0, dt, 3); eclaire = vers(eclaire, dedans && r.courant ? 1 : 0, dt, 3);

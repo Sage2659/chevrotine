@@ -112,17 +112,17 @@ export function createPort(scene) {
   }
 
   function construire(m) {
-    const P = m.plan, B = [], L = [], C = []; map = m; tr = P.retourne;
+    const P = m.plan, B = [], L = [], C = [], F = []; map = m;   // F : ce qui tient aux entrepôts tr = P.retourne;
     g = new THREE.Group(); g.name = 'port'; scene.add(g);
     piles(P); const f = ferry(B, L, P.ferry); for (const q of P.grues) grue(C, q);
 
     // ---------- entrepôts : portes roulantes, quai de chargement, enseigne ----------
     for (const e of P.entrepots) { if (e.ouvert) continue;   // rendu par interieurs.js
       const X = e.c * T, S = (e.r + e.p) * T, W = e.l * T, H = hauteurMur(7);
-      B.push([X - 2, H - 5, S - 6, W + 4, 11, 10, '#b5a88e']);
-      for (const c of e.portes) { const x = c * T, w = 4 * T; B.push([x - 6, 0, S, w + 12, 74, 3, NOIR_2], [x, 0, S + 3, w, 68, 1, '#7c8489']); for (let y = 6; y < 66; y += 8) B.push([x, y, S + 4, w, 2, 1, '#666e74']); B.push([x - 8, 0, S + 3, 6, 26, 6, JAUNE], [x + w + 2, 0, S + 3, 6, 26, 6, JAUNE], [x - 10, 74, S, w + 20, 5, 22, '#5f6468']); }
-      const l = Math.min(W - 60, e.nom.length * 20 + 24), x = X + W / 2; B.push([x - l / 2 - 3, H + 4, S - 10, l + 6, 36, 5, NOIR_2]); ecrire(g, [[e.nom, 1]], '#ded5bf', '#33291f', x, H + 22, S - 4.4, l, 30);
-      for (let i = 0; i < 3; i++) B.push([X + W * (.18 + .3 * i), H, (e.r + 2 + 3 * alea(e.c, i)) * T, 70, 26, 50, i % 2 ? '#7c8489' : '#6f777c']);
+      F.push([X - 2, H - 5, S - 6, W + 4, 11, 10, '#b5a88e']);
+      for (const c of e.portes) { const x = c * T, w = 4 * T; F.push([x - 6, 0, S, w + 12, 74, 3, NOIR_2], [x, 0, S + 3, w, 68, 1, '#7c8489']); for (let y = 6; y < 66; y += 8) F.push([x, y, S + 4, w, 2, 1, '#666e74']); F.push([x - 8, 0, S + 3, 6, 26, 6, JAUNE], [x + w + 2, 0, S + 3, 6, 26, 6, JAUNE], [x - 10, 74, S, w + 20, 5, 22, '#5f6468']); }
+      const l = Math.min(W - 60, e.nom.length * 20 + 24), x = X + W / 2; F.push([x - l / 2 - 3, H + 4, S - 10, l + 6, 36, 5, NOIR_2]); ecrire(g, [[e.nom, 1]], '#ded5bf', '#33291f', x, H + 22, S - 4.4, l, 30, { attache: true });
+      for (let i = 0; i < 3; i++) F.push([X + W * (.18 + .3 * i), H, (e.r + 2 + 3 * alea(e.c, i)) * T, 70, 26, 50, i % 2 ? '#7c8489' : '#6f777c']);
     }
 
     // ---------- quai : bittes, bord jaune, bouées, feu du chenil ----------
@@ -131,7 +131,7 @@ export function createPort(scene) {
     for (let i = 0; i < 5; i++) { const x = (8 + 18 * i + 8 * alea(i, P.ferry.c)) * T, z = (9.5 + 3 * alea(P.ferry.c, i)) * T; B.push([x, 0, z, 22, 12, 22, i % 2 ? ROUGE : '#3f7a55'], [x + 5, 12, z + 5, 12, 20, 12, i % 2 ? ROUGE : '#3f7a55'], [x + 9, 32, z + 9, 4, 5, 4, CREME]); }
     { const { c, r } = P.chenil, X = c * T, S = (r + 3) * T; B.push([X + 5, 3, S - 1.4, T - 10, NIVEAU - 9, 1.2, '#0b0c0e'], [X - 1, 2, S, 3, NIVEAU - 6, 24, '#7d8186'], [X + T - 5, 2, S - 1, 3, NIVEAU - 6, 26, '#8b8f94'], [X + 14, .5, S + 8, 13, .8, 17, '#5a1512'], [X + 25, .5, S + 20, 9, .8, 9, '#6b1a15'], [X + 36, 0, S + 6, 9, 4, 9, '#8f979e']); }
     sacs(B, P.sacs);
-    semer(g, B); semer(g, C);
+    semer(g, B); semer(g, C); semer(g, F, { attache: true });
     feux = semer(g, L, { ombre: false, lumineux: true }); voyant = semer(g, [f.voyant], { ombre: false, lumineux: true });
 
     // la fumée des moteurs

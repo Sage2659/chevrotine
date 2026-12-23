@@ -6,6 +6,8 @@
 //   suivreCaches(ennemis, x, y, cache, zoom, dt)  petits trous des ennemis, une fois par image ; cache(x, y, z) → vrai si
 //                      ce point est caché à la caméra. Chaque trou s'ouvre et se ferme en DUREE secondes. N'alloue rien.
 //   fermerTrou()     plus aucun effacement.
+//   materiau.userData.bati, userData.attache (avant percer) : un immeuble fermé, ou ce qui y tient (enseignes, porches, toits) : il s'efface en
+//                      entier avec lui (rase.js), au-dessus de RASE unités ; uRase : le plan des immeubles autour du héros et l'effacement de chacun.
 //   troue(x, h, y, nx, ny)   vrai si ce point d'un mur est effacé (visée, visee.js) ; nx, ny : la face, vers l'est ou le sud (0, 0 : un dessus).
 // Un fragment s'efface s'il est plus près de la caméra que le personnage (mesuré AU SOL : le mur derrière lui reste entier) et si le
 // personnage est derrière sa face : le mur qu'il longe par dehors ne le cache pas, même plus bas à l'écran, il ne s'ouvre donc jamais ;
@@ -62,14 +64,24 @@ export function troue(x, h, y, nx = 0, ny = 0) {
   return false;
 }
 
+export const MAX_RASES = 24, PLAN_N = 256, AUTRE = 255;
+const RASE = 10.5, PLAN_PAS = 12;                    // PLAN_PAS : PAS de buildingMesh.js
+export const uRase = {
+  uPlan: { value: new THREE.DataTexture(new Uint8Array(PLAN_N * PLAN_N), PLAN_N, PLAN_N, THREE.RedFormat) }, uCoin: { value: new THREE.Vector2() },
+  uRases: { value: new Float32Array(MAX_RASES) }, uNbRases: { value: 0 },
+};
+// Où chercher l'immeuble d'un point [u] : un mur, juste derrière sa face ; ce qui dépasse d'une façade, jusqu’à 52 derrière lui.
+const AUTOUR = [[0, 0], [0, -14], [-14, 0], [6, -14], [-14, -14], [-14, 6], [0, -52], [-52, 0], [6, -52], [-52, 6]];
+const cherche = { bati: 'vec2 q = vTrou.xz - nTrou.xz * 3., t = nTrou.y > .5 ? vec2(2.) : nTrou.zx * 2.; int n = plan(q - t); if (n == 0) n = plan(q + t);', attache: `int n = 0; ${AUTOUR.map(([a, b]) => `if (n == 0) n = plan(vTrou.xz + vec2(${a}., ${b}.));`).join(' ')}` };
+
 const perces = new WeakSet();
 export function percer(materiau) {
   if (perces.has(materiau)) return materiau;
   perces.add(materiau);
-  const pied = materiau.userData.pied || PIED, grain = !!materiau.userData.grain, avant = materiau.onBeforeCompile, cle = materiau.customProgramCacheKey.call(materiau);
+  const pied = materiau.userData.pied || PIED, grain = !!materiau.userData.grain, tient = materiau.userData.bati ? 'bati' : materiau.userData.attache ? 'attache' : '', avant = materiau.onBeforeCompile, cle = materiau.customProgramCacheKey.call(materiau);
   materiau.onBeforeCompile = (shader, renderer) => {
     avant.call(materiau, shader, renderer);
-    shader.uniforms.uTrous = uTrous; shader.uniforms.uNbTrous = uNbTrous;
+    shader.uniforms.uTrous = uTrous; shader.uniforms.uNbTrous = uNbTrous; if (tient) Object.assign(shader.uniforms, uRase);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrou;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 pTrou = vec4(transformed, 1.);
@@ -79,10 +91,13 @@ export function percer(materiau) {
         vTrou = (modelMatrix * pTrou).xyz; }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec4 uTrous[${MAX_CACHES + 1}]; uniform int uNbTrous; varying vec3 vTrou;
+      ${tient ? `uniform sampler2D uPlan; uniform vec2 uCoin; uniform float uRases[${MAX_RASES}]; uniform int uNbRases;
+      int plan(vec2 p) { ivec2 q = ivec2(floor((p - uCoin) / ${PLAN_PAS}.)); return q.x < 0 || q.y < 0 || q.x >= ${PLAN_N} || q.y >= ${PLAN_N} ? 0 : int(texelFetch(uPlan, q, 0).r * 255. + .5); }` : ''}
       float trame2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
       float trame(vec2 a) { return trame2(.5 * a) * .25 + trame2(a); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       vec3 nTrou = normalize(cross(dFdx(vTrou), dFdy(vTrou))); if (nTrou.x + nTrou.y * .8 + nTrou.z < 0.) nTrou = -nTrou;
+      ${tient ? `if (uNbRases > 0 && vTrou.y > ${RASE}) { ${cherche[tient]} if (n > 0 && n <= uNbRases && uRases[n - 1] > trame(gl_FragCoord.xy) * .98 + .01) discard; }` : ''}
       if (vTrou.y > ${pied}.) {
         float r = 1.; bool dessus = nTrou.y > .5;
         for (int i = 0; i < ${MAX_CACHES + 1}; i++) {
@@ -98,6 +113,6 @@ export function percer(materiau) {
       { vec3 q = vTrou - vec3(.7, .6, .7), e = floor(q / 3.6), f = floor(q / vec3(14.4, 28.8, 14.4)); e = fract(e * vec3(.1031, .1030, .0973)); e += dot(e, e.yzx + 33.33); f = fract(f * vec3(.1031, .1030, .0973)); f += dot(f, f.yzx + 33.33);
         diffuseColor.rgb *= (.89 + .2 * fract((e.x + e.y) * e.z)) * (.9 + .14 * fract((f.x + f.y) * f.z)); }`);
   };
-  materiau.customProgramCacheKey = () => cle + '|trou' + pied + (grain ? '|grain' : '');
+  materiau.customProgramCacheKey = () => cle + '|trou' + pied + (grain ? '|grain' : '') + tient;
   return materiau;
 }
