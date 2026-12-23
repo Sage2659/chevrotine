@@ -39,10 +39,13 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
     },
     // Mode roguelite : lumière de l'heure h (6 = aube, 21 = nuit ; voir AMBIANCES).
     // sombre (0…1) : dans un intérieur sans courant ; le soleil reste, c'est le toit qui met l'intérieur à l'ombre. eclaire (0…1) : dans un intérieur éclairé.
-    // carte : son air à elle (AIRS), surtout le jour.
-    regler(h, sombre = 0, eclaire = 0, carte = '') {
+    // carte : son air à elle (AIRS), surtout le jour. dedans (0…1) : dans une maison, il ne fait jamais plus noir que LUEUR ; renvoie ce qu'il a
+    // fallu ajouter (0…1), à retirer de dehors (voile.js).
+    regler(h, sombre = 0, eclaire = 0, carte = '', dedans = 0) {
       ambianceDe(h, _a); teinter(_a, carte); ambiance.color.copy(_a.ac).lerp(NEON, eclaire); ambiance.intensity = _a.ai * (1 - .86 * sombre) * (1 - eclaire) + 1.5 * eclaire;
-      soleil.color.copy(_a.sc); soleil.intensity = _a.si; },
+      soleil.color.copy(_a.sc); soleil.intensity = _a.si;
+      const manque = Math.max(0, 1 - ambiance.intensity / LUEUR) * dedans; ambiance.intensity += (LUEUR - ambiance.intensity) * (manque > 0 ? dedans : 0); ambiance.color.lerp(LUNE, manque * .7);
+      return manque; },
     dispose() { scene.remove(g); soleil.dispose(); },
   };
   api.setPortee(portee);
@@ -64,7 +67,7 @@ function teinter(a, carte) {
   const A = AIRS[carte]; if (!A) return; const j = Math.min(1, a.ai / .7);
   a.ac.lerp(_c0.set(A[0]), A[1] * j); a.sc.lerp(_c0.set(A[2]), A[3] * j); a.si *= 1 - (1 - A[4]) * j; a.ai *= 1 + .5 * j;
 }
-const NEON = new THREE.Color('#f4fbff');
+const NEON = new THREE.Color('#f4fbff'), LUNE = new THREE.Color('#8b97c4'), LUEUR = .6;
 const _a = { ac: new THREE.Color(), sc: new THREE.Color(), ai: 1, si: 1 }, _c0 = new THREE.Color(), _c1 = new THREE.Color();
 export function ambianceDe(h, out = { ac: new THREE.Color(), sc: new THREE.Color(), ai: 1, si: 1 }) {
   const A = AMBIANCES; let i = 0;

@@ -25,11 +25,12 @@ export function createVisee(view) {
   // Le rayon du curseur, depuis la hauteur h, atteint-il la caméra ?
   function visible(h) {
     const ville = map.id === 'city', plafond = ville ? HAUT_MAX : WALL_H; let mur = false;
+    const plein = (x, y, h) => (ville ? hauteurBati(map, x, y) : map.grid[Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile)] === 6 ? WALL_H : 0) > h;
     for (;; h += PAS / RAYON) {
       const x = sol[0] + h * RAYON, y = sol[1] + h * RAYON;
       let dans = false;
-      if (h < plafond) dans = (ville ? hauteurBati(map, x, y) : map.grid[Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile)] === 6 ? WALL_H : 0) > h;
-      if (mur && !dans && !troue(x - PAS, h - PAS / RAYON, y - PAS)) return false;   // sortie du mur : la face que l'on voit
+      if (h < plafond) dans = plein(x, y, h);
+      if (mur && !dans && !troue(x - PAS, h - PAS / RAYON, y - PAS, plein(x, y - PAS, h) ? 0 : 1, plein(x - PAS, y, h) ? 0 : 1)) return false;   // sortie du mur : la face que l'on voit
       if (h >= plafond) return true;
       mur = dans;
     }

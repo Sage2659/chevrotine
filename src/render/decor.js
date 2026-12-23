@@ -1,6 +1,6 @@
 // Outils communs aux décors du mode roguelite (stripmall.js, tripledeckers.js, downtown.js) : boîtes et panneaux écrits, posés dans le repère du
 // plan, façades au sud. tr : la carte est retournée le long de sa diagonale, X et Z sont échangés. Tout est percé autour du héros.
-//   semer(parent, boites, options) → InstancedMesh ; boites : [x, y, z, w, h, d, couleur], coin minimum, unités
+//   semer(parent, boites, options) → InstancedMesh ; boites : [x, y, z, w, h, d, couleur], coin minimum, unités ; pied : hauteur qui ne se perce jamais (occlusion.js)
 //   ecrire(parent, lignes, fond, encre, x, y, z, l, h, options) → Mesh ; lignes : [[texte, poids]] ; (x, y, z) : le milieu
 //   detruire(scene, groupe) : le retire et libère tout
 import * as THREE from 'three';
@@ -21,8 +21,8 @@ function panneauTexte(lignes, fond, encre, l, h) {
 }
 
 const cube = () => new THREE.BoxGeometry(1, 1, 1);
-export function semer(parent, boites, { ombre = true, efface = false, lumineux = false, tr = false, horsChamp = false } = {}) {
-  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); mat.userData.grain = !lumineux; percer(mat); if (efface) mat.transparent = true;
+export function semer(parent, boites, { ombre = true, efface = false, lumineux = false, tr = false, horsChamp = false, pied = 0 } = {}) {
+  const mat = lumineux ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); mat.userData.grain = !lumineux; mat.userData.pied = pied; percer(mat); if (efface) mat.transparent = true;
   const m = new THREE.InstancedMesh(cube(), mat, boites.length), _m = new THREE.Matrix4(), _c = new THREE.Color();
   boites.forEach(([x, y, z, w, h, d, couleur], i) => {
     if (tr) [x, z, w, d] = [z, x, d, w];

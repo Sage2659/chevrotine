@@ -12,6 +12,7 @@ import { materiauVoxel } from './voxel.js';
 import { RARETES } from '../sim/inventaire.js';
 import { memeNiveau } from '../sim/couvert.js';
 import { isSolid } from '../sim/arena.js';
+import { chezQui } from '../sim/interieurs.js';
 
 // Boîtes : [largeur, hauteur, profondeur, couleur, décalage en z, hauteur du bas, décalage en x] (unités ; 36 = 1 m).
 const DROITS = new Set(['chariot', 'casier', 'armoire', 'pharmacie', 'distributeur']);   // parallèles aux murs, face au sud du plan
@@ -72,7 +73,8 @@ export function createConteneurs(scene) {
   eclats.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(ECLATS * 3), 3); eclats.frustumCulled = false; eclats.count = 0; eclats.visible = false; eclats.renderOrder = 3; g.add(eclats);
   const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 6, Math.PI / 4, 0, 'YXZ')), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   let liste = null, objets = [], glaciere = null, faits = 0, meubles = null, poses = [], t = 0;
-  function vider() { for (const o of objets) g.remove(o.groupe); objets = []; liste = null; faits = 0; eclats.visible = false; if (glaciere) g.remove(glaciere.groupe); glaciere = null; }
+  const maisons = new Map();                       // ce qui est dans une maison disparaît avec elle quand elle devient une dalle (interieurs.js : b.masse)
+  function vider() { for (const o of objets) o.groupe.removeFromParent(); for (const q of maisons.values()) g.remove(q); maisons.clear(); objets = []; liste = null; faits = 0; eclats.visible = false; if (glaciere) g.remove(glaciere.groupe); glaciere = null; }
 
   // Pièces mobiles : { groupe, bras: [{ o, axe, angle }], t (0 : fermé … 1 : ouvert) }
   const bras = (parent, mesh, pivot, axe, angle) => { const o = new THREE.Group(); o.position.set(...pivot); o.add(mesh); parent.add(o); return { o, axe, angle, z: pivot[2] }; };
@@ -114,7 +116,8 @@ export function createConteneurs(scene) {
       if (c.sorte === 'caisseArmes') o.bras.push(bras(groupe, boite(41, 4, 29, '#684a2a', 0, 2, 14.5), [0, 24, -14.5], 'x', -1.7));
     }
     if (!o) return;
-    o.c = c; o.fouille = false; o.t = 0; o.groupe.visible = !o.soloOuvert; g.add(o.groupe); objets.push(o);
+    o.c = c; o.fouille = false; o.t = 0; o.groupe.visible = !o.soloOuvert; objets.push(o);
+    const b = o.p || (c.z || 0) > 20 || c.sorte === 'glaciere' ? null : chezQui(state.map, c.x, c.y); if (b && !maisons.has(b)) { const q = new THREE.Group(); maisons.set(b, q); g.add(q); } (b ? maisons.get(b) : g).add(o.groupe);
   }
   function construire(state) {
     vider(); liste = state.conteneurs; poses = state.map.cars && state.map.cars.length ? poseVoitures(state.map) : [];
@@ -125,7 +128,7 @@ export function createConteneurs(scene) {
   function briller(state) {
     const p = state.player, r = state.rogue; let n = 0;
     if (r && !r.abri && !p.porte) for (const c of liste) {
-      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
+      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const b = maisons.size && chezQui(state.map, c.x, c.y); if (b && b.masse) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
       const f = Math.max(0, Math.sin(t * 2.3 + c.id * 1.7)) ** 3, k = Math.min(1, (ECLAT_M - d) / 60) * (.35 + .65 * f), h = (c.z || 0) + (HAUT_ECLAT[c.sorte] || (c.meuble ? 60 : 44)); if (k < .05) continue;
       let x = c.x, y = c.y; const q = c.sorte === 'voiture' && poses[c.voiture]; if (q) { x = q.x - Math.cos(q.ang) * (q.L / 2 - 6); y = q.y - Math.sin(q.ang) * (q.L / 2 - 6); }
       eclats.setMatrixAt(n, _m.compose(_p.set(x + 14, h + 9, y + 14), face, _s.setScalar(9 + 13 * f))); eclats.setColorAt(n, _c.set(c.arme ? RARETES[c.sorte === 'arme' ? c.arme.rarete || 0 : 3].couleur : '#ffe9b0').multiplyScalar(k)); n++;
@@ -139,6 +142,7 @@ export function createConteneurs(scene) {
       if (liste !== state.conteneurs) construire(state); t += dt;
       const retourne = !!(state.map.plan && state.map.plan.retourne); while (faits < liste.length) ajouter(liste[faits++], state, retourne);   // une arme posée s'ajoute en cours de partie
       if (glaciere) { const c = glaciere.c, porte = state.player.porte === c; glaciere.groupe.visible = !porte; glaciere.groupe.position.set(c.x, 0, c.y); }   // par terre ; portée, elle est dans ses mains (actors.js)
+      for (const [b, q] of maisons) q.visible = !b.masse;
       for (const o of objets) {
         if (o.tourne) { o.groupe.visible = !o.c.fouille; o.tourne.rotation.y = t * 1.1 + o.c.id; o.tourne.position.y = 17 + 2 * Math.sin(t * 2 + o.c.id); continue; }
         if (o.fouille !== o.c.fouille) { o.fouille = o.c.fouille; if (o.boites) for (const m of o.boites) m.material = mat(m.userData.couleur, o.fouille); if (o.soloOuvert) o.groupe.visible = o.fouille; if (!o.fouille) o.t = 0; }

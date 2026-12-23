@@ -1,6 +1,7 @@
 // Les bâtiments où l'on entre (sim/interieurs.js) : murs, fenêtres, portes, sols, meubles, toit, enseignes. De dehors, une maison fermée comme les
-// autres ; dès que le héros y entre, le toit, les étages et les murs du sud et de l'est s'effacent, il ne reste que leur pied.
-//   createInterieurs(scene) → { preparer(map), sync(state, dt), sombre (0…1 : le héros est à l'intérieur) }
+// autres ; dès que le héros y entre, le toit, les étages et les murs du sud et de l'est s'effacent, il ne reste que leur pied. Les murs
+// coupés sont fins, à tranche claire, et les cloisons basses ; une maison qui cacherait celle-ci devient une dalle sombre (b.masse).
+//   createInterieurs(scene) → { preparer(map), sync(state, dt), sombre (0…1 : le héros est à l'intérieur), ouvert (la dernière maison ouverte ou null), hauteur }
 // Trois lots de boîtes par bâtiment : F, la coque (murs du fond, pieds de mur) ; I, l'intérieur (dessiné seulement de près) ; D, le dessus (ce qui s'efface).
 import * as THREE from 'three';
 import { TILE_VILLE as T } from '../sim/city.js';
@@ -8,9 +9,10 @@ import { chezQui } from '../sim/interieurs.js';
 import { alea, detruire, ecrire, effacerBoites, semer } from './decor.js';
 import { BOIS, BOIS_2, BOUGIES, DRAPS, LUEUR, METAL, METAL_2, NOIR, SANG, poserMeuble, teinte } from './meubles.js';
 
-const H = 100, PIED = 12, EP = 26, PORTE = 80, APPUI = 34, LINTEAU = 78;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur (sa case en fait 48)
+const H = 100, PIED = 7, EP = 9, PORTE = 80, APPUI = 34, LINTEAU = 78;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur, côté pièce (sa case en fait 48)
+const CLOISON = 24, EP_C = 8, ENTIER = 48, CLAIR = .45;   // cloisons : hauteur, épaisseur ; ENTIER : meubles et murs ne se percent qu'au-dessus ; CLAIR : lumière en plus chez lui
 const PRES = 9 * T, FONDU = .22;                     // l'intérieur se dessine à moins de PRES ; s d'effacement
-const BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#241f1c', SANG_2 = '#45100e';
+const BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#d8d0bb', PLATRE = '#9a927f', SANG_2 = '#45100e';
 const PAPIERS = { salon: ['#6d7a63', '#84664e', '#7a7468'], cuisine: ['#a29a7c', '#8fa092'], chambre: ['#6b7086', '#86707a', '#78806a'], enfant: ['#7f93a3', '#a58f6a'], bains: ['#8fa6a6'], garage: ['#77736b'], refuge: ['#6b6354'], epicerie: ['#8f8a76'], pharmacie: ['#a5b0a8'], laverie: ['#7f9aa0'], diner: ['#8f4a40'], armurerie: ['#6a6250'], sherif: ['#7d7a68'], quincaillerie: ['#7d7258'], bar: ['#5e4038'], banque: ['#6f7f78'], bureaux: ['#807b6a'], entrepot: ['#6d6259'] };
 const SOLS = {
   salon: ['lames', '#6a4c33', '#5e432d'], cuisine: ['damier', '#a39c88', '#55524a'], chambre: ['uni', '#5d5a66', '#575462'], enfant: ['uni', '#6d6a4a', '#686546'], bains: ['damier', '#a3adac', '#7d8b8c'], garage: ['uni', '#5b5a57', '#565552'], refuge: ['lames', '#5e4a36', '#54412f'],
@@ -20,8 +22,8 @@ const SOLS = {
 const DEBRIS = ['#b3ac98', '#8a8372', '#3a332c', '#6a5a44', '#8fa3a6'], MESSAGES = [['HELP US', '#8a1f18'], ['NOT TODAY', '#1d1e21'], ['ALIVE INSIDE', '#8a1f18'], ['GO AWAY', '#1d1e21'], ['GOD LEFT', '#8a1f18']];
 
 export function createInterieurs(scene) {
-  let g = null, map = null, liste = [], bougies = [], flammes = null, t = 0, sombre = 0;
-  function retirer() { if (g) detruire(scene, g); g = map = flammes = null; liste = []; bougies = []; sombre = 0; }
+  let g = null, map = null, liste = [], t = 0, sombre = 0, ouvert = null;
+  function retirer() { if (g) detruire(scene, g); g = map = ouvert = null; liste = []; sombre = 0; }
 
   function sols(b, I) {
     const [c0, r0, c1, r1] = b.rect;
@@ -42,7 +44,7 @@ export function createInterieurs(scene) {
   const papier = p => { const l = PAPIERS[p.genre] || PAPIERS.salon; return l[Math.floor(alea(p.rect[0], p.rect[1], 4) * l.length)]; };
 
   function construire(b, n) {
-    const [c0, r0, c1, r1] = b.rect, F = [], I = [], D = [], x0 = c0 * T, z0 = r0 * T, x1 = c1 * T, z1 = r1 * T, large = x1 - x0, prof = z1 - z0, q = i => alea(n * 7 + c0, r0, i);
+    const [c0, r0, c1, r1] = b.rect, F = [], I = [], D = [], bougies = [], x0 = c0 * T, z0 = r0 * T, x1 = c1 * T, z1 = r1 * T, large = x1 - x0, prof = z1 - z0, q = i => alea(n * 7 + c0, r0, i);
     const HH = b.type === 'mobilhome' ? 88 : H, etages = b.haut || 1, HT = HH * etages, boutique = b.type === 'boutique', joint = teinte(b.couleur, .72), clair = boutique ? '#4a4238' : BLANC;
     const cle = (c, r) => c + ',' + r, portes = new Map(b.portes.map(p => [cle(p[0], p[1]), p[2]])), fen = new Map(b.fenetres.map(p => [cle(p[0], p[1]), p[2]]));
     sols(b, I); const plages = new Map(), noter = (cle, f) => { const a = [F.length, I.length, D.length]; f(); plages.set(cle, [a, [F.length, I.length, D.length]]); };
@@ -73,17 +75,17 @@ export function createInterieurs(scene) {
     const dehors = (c, r, sud, po, fe) => {
       const X = c * T, Z = r * T, P = (u, y, l, h, d, k, B = D) => B.push(sud ? [X + u, y, z1, l, h, d, k] : [x1, y, Z + u, d, h, l, k]), ouvert = y => (fe && y > APPUI && y < LINTEAU) || (po && y < PORTE);
       for (let y = boutique ? 18 : 24; y < HT - 6; y += boutique ? 9 : 12) if (!ouvert(y)) P(0, y, T, 1.5, .9, joint);
-      if (!po) P(0, 0, T, 10, 1.6, '#57524a', F);
+      if (!po) P(0, 0, T, 10, 1.6, '#57524a');
       if (fe === (sud ? 'S' : 'E')) fenetre(sud ? X : x1, sud ? z1 : Z, sud, APPUI, 0);
       for (let e = 1; e < etages; e++) { P(0, e * HH - 3, T, 5, 2, clair); if ((sud ? c - c0 : r - r0) % 2 && c !== c0 && r !== r0) fenetre(sud ? X : x1, sud ? z1 : Z, sud, e * HH + 26, e); }
       P(0, HT - 6, T, 6, 2.4, clair);
     };
     const mur = (c, r) => {
       const X = c * T, Z = r * T, devant = r === r1 - 1 || c === c1 - 1, po = portes.get(cle(c, r)), fe = fen.get(cle(c, r)), k = b.couleur;
-      // le mur du fond se tient côté pièce, celui de devant côté rue : [x, z, l, p] de ce qui s'en voit
-      const sud = r === r1 - 1, est = c === c1 - 1, morceaux = devant ? (sud && est ? [[X, Z + T - EP, T, EP], [X + T - EP, Z, EP, T - EP]] : sud ? [[X, Z + T - EP, T, EP]] : [[X + T - EP, Z, EP, T]]) : c === c0 && r === r0 ? [[X + T - EP, Z + T - EP, EP, EP]] : c === c0 ? [[X + T - EP, Z, EP, T]] : [[X, Z + T - EP, T, EP]];
-      const bloc = (y, y1) => { if (devant && y < PIED) { for (const [a, d, l, p] of morceaux) F.push([a, y, d, l, PIED - y, p, k], [a, PIED, d, l, .6, p, COUPE]); y = PIED; } if (devant) { D.push([X, y, Z, T, y1 - y, T, k]); return; } for (const [a, d, l, p] of morceaux) if (y < HH) F.push([a, y, d, l, Math.min(HH, y1) - y, p, k]); if (y1 > HH) D.push([X, Math.max(y, HH), Z, T, y1 - Math.max(y, HH), T, k]); };   // les étages s'effacent aussi
-      if (devant && !po) I.push([X, .3, Z, T, 1.1, T, '#3f3a33']);
+      // les murs se tiennent côté pièce, le reste de leur case est dehors : [x, z, l, p] de ce qui s'en voit
+      const sud = r === r1 - 1, est = c === c1 - 1, morceaux = devant ? [sud && est ? [X, Z, EP, EP] : sud ? (c === c0 ? [X + T - EP, Z, EP, EP] : [X, Z, T, EP]) : r === r0 ? [X, Z + T - EP, EP, EP] : [X, Z, EP, T]] : c === c0 && r === r0 ? [[X + T - EP, Z + T - EP, EP, EP]] : c === c0 ? [[X + T - EP, Z, EP, T]] : [[X, Z + T - EP, T, EP]];
+      const bloc = (y, y1) => { if (devant) { if (y < PIED) for (const [a, d, l, p] of morceaux) F.push([a, y, d, l, PIED - y, p, PLATRE], [a, PIED, d, l, .8, p, COUPE]); D.push([X, y, Z, T, y1 - y, T, k]); return; } for (const [a, d, l, p] of morceaux) if (y < HH) F.push([a, y, d, l, Math.min(HH, y1) - y, p, k]); if (y1 > HH) D.push([X, Math.max(y, HH), Z, T, y1 - Math.max(y, HH), T, k]); };   // les étages s'effacent aussi
+      if (devant && !po) I.push([X, .3, Z, T, 1.1, T, boutique ? '#55514a' : '#4a4a34']);
 
       if (po) { bloc(PORTE, HT); F.push([X, .3, Z, T, 1.4, T, '#6a6458']); }
       else if (fe && !devant) { bloc(0, APPUI); bloc(LINTEAU, HT); for (const [a, d, l, p] of morceaux) F.push([a, APPUI, d, l, LINTEAU - APPUI, p, '#38474c']); }
@@ -93,11 +95,13 @@ export function createInterieurs(scene) {
     };
     for (let c = c0; c < c1; c++) for (const r of [r0, r1 - 1]) noter(cle(c, r), () => mur(c, r)); for (let r = r0 + 1; r < r1 - 1; r++) for (const c of [c0, c1 - 1]) noter(cle(c, r), () => mur(c, r));
     D.push([x0, PIED, z1, 6, HT - PIED, 2.6, clair], [x1 - 6, PIED, z1, 8.6, HT - PIED, 2.6, clair], [x1, PIED, z1 - 6, 2.6, HT - PIED, 6, clair], [x1, PIED, z0, 2.6, HT - PIED, 6, clair]);
-    // cloisons, coupées à mi-hauteur pour voir derrière
+    // cloisons, fines et coupées bas pour voir derrière ; le sol de la pièce passe dessous
     const plein = (c, r) => { const k = map.grid[r * map.cols + c]; return k === 19 || k === 17 || k === 24; };
     for (const [c, r] of b.cloisons) noter(cle(c, r), () => {
-      const X = c * T, Z = r * T, o = plein(c - 1, r) ? 0 : 15, e = plein(c + 1, r) ? T : 33, no = plein(c, r - 1) ? 0 : 15, s = plein(c, r + 1) ? T : 33;
-      I.push([X + o, 0, Z + 15, e - o, 36, 18, '#8a8373'], [X + 15, 0, Z + no, 18, 36, s - no, '#867f70'], [X + o, 36, Z + 15, e - o, .8, 18, COUPE], [X + 15, 36, Z + no, 18, .8, s - no, COUPE], [X, .3, Z, T, 1.2, T, '#4a4338']);
+      const X = c * T, Z = r * T, u = (T - EP_C) / 2, v = u + EP_C, o = plein(c - 1, r) ? 0 : u, e = plein(c + 1, r) ? T : v, no = plein(c, r - 1) ? 0 : u, s = plein(c, r + 1) ? T : v;
+      const pan = (a, d, l, p) => { if (l > 0 && p > 0) I.push([X + a, 0, Z + d, l, CLOISON, p, PLATRE], [X + a, CLOISON, Z + d, l, .8, p, COUPE]); };
+      pan(o, u, e - o, EP_C); pan(u, no, EP_C, u - no); pan(u, v, EP_C, s - v);
+      const p = pieceEn(b, c - 1, r) || pieceEn(b, c, r - 1) || pieceEn(b, c + 1, r) || pieceEn(b, c, r + 1); I.push([X, .2, Z, T, 1, T, (SOLS[p ? p.genre : 'salon'] || SOLS.salon)[1]]);
     });
     entrees(b, F, I, D, clair, boutique);
     toit(b, D, HT, q, joint);
@@ -112,9 +116,10 @@ export function createInterieurs(scene) {
     } else if ((etages > 1 && q(95) < .5) || q(96) < .12) {   // un drap pendu à la façade, un dernier message
       const [texte, encre] = MESSAGES[Math.floor(q(97) * 5)]; ecrire(dessusG, [[texte, 1]], '#b5ad98', encre, x0 + large * .5, HT - 24, z1 + 5.6, Math.min(120, large * .5), 34, { efface: true });
     }
-    const coque = semer(g, F, { horsChamp: true }), interieur = semer(g, I, { horsChamp: true }), dessus = semer(dessusG, D, { efface: true, horsChamp: true });
-    interieur.visible = false;
-    liste.push({ b, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus, coque, plages, HH });
+    const coque = semer(g, F, { horsChamp: true, pied: ENTIER }), interieur = semer(g, I, { horsChamp: true, pied: ENTIER }), dessus = semer(dessusG, D, { efface: true, horsChamp: true });
+    const flammes = bougies.length ? semer(g, bougies, { ombre: false, lumineux: true }) : null, dalle = semer(g, [[x0 + 10, 0, z0 + 10, large - 20, 5, prof - 20, '#26241f'], [x0 + 16, 5, z0 + 16, large - 32, .6, prof - 32, '#1c1b18']], { horsChamp: true });
+    interieur.visible = dalle.visible = false; b.masse = false;
+    liste.push({ b, dalle, flammes, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus, coque, plages, HH });
   }
 
   // Battants (ouverts ou enfoncés), encadrements, perrons, auvents.
@@ -165,6 +170,7 @@ export function createInterieurs(scene) {
   function vitrer(o, c, r, p) {
     [o.coque, o.interieur, o.lot].forEach((m, j) => { const M = m.instanceMatrix.array; for (let i = p[0][j]; i < p[1][j]; i++) { const y = M[i * 16 + 13], h = M[i * 16 + 5]; if (y > APPUI + 1 && y < LINTEAU && h < 60) effacerBoites(m, i, i + 1); } });
   }
+  const eclaircir = (o, k) => { o.coque.material.color.setScalar(k); o.interieur.material.color.setScalar(k); };
   // La maison a cache-t-elle celle où il est ? (la caméra regarde depuis +x, +z : ce qui est haut de h couvre le sol jusqu'à h / ,82 derrière lui)
   function devant(a, ici) {
     const [c0, r0, c1, r1] = a.rect, [e0, f0, e1, f1] = ici.rect, n = Math.ceil(((a.haut || 1) * 100 + 60) / .82 / T);
@@ -173,11 +179,10 @@ export function createInterieurs(scene) {
   }
 
   return {
-    get sombre() { return sombre; },
+    get sombre() { return sombre; }, get ouvert() { return ouvert && ouvert.b; }, get hauteur() { return ouvert ? ouvert.HH : H; },
     preparer(m) {
       retirer(); for (const b of m.interieurs || []) b.ferme = 1; if (!m.interieurs || !m.interieurs.length) return;
       map = m; g = new THREE.Group(); g.name = 'interieurs'; scene.add(g); m.interieurs.forEach(construire);
-      if (bougies.length) flammes = semer(g, bougies, { ombre: false, lumineux: true });
     },
     // Un mur, une cloison, une vitre ou un meuble a cédé (render/casse.js) : ses boîtes, retirées. Le toit et les étages tiennent toujours.
     oter({ quoi, k, ref, b }) {
@@ -189,12 +194,15 @@ export function createInterieurs(scene) {
       if (!g || state.map !== map) { sombre = 0; return; }
       const p = state.player, ici = p.toit ? null : chezQui(map, p.x, p.y); t += dt;   // sur le toit d'une boutique, il n'est pas dedans
       sombre += ((ici ? 1 : 0) - sombre) * (dt ? Math.min(1, dt * 6) : 1);
+      const feu = .8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7);
       for (const o of liste) {
-        const but = o.b === ici || (ici && devant(o.b, ici)) ? 0 : 1; o.interieur.visible = Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES;
+        const but = o.b === ici || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici; o.coque.visible = !(o.dalle.visible = o.b.masse);
+        o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
+        if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
         if (o.k === but) continue;
         o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.b.ferme = o.k; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
       }
-      if (flammes) flammes.material.color.setScalar(.8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7));
+      if (ouvert) eclaircir(ouvert, 1 + CLAIR * sombre);
     },
   };
 }

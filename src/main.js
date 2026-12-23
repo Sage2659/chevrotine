@@ -23,6 +23,7 @@ import { fermerTrou } from './render/occlusion.js';
 import { createCasse } from './render/casse.js';
 import { createElements } from './render/elements.js';
 import { createInterieurs } from './render/interieurs.js';
+import { createVoile } from './render/voile.js';
 import { PACKS, PACK_DEFAUT, loadPack } from './render/packs.js';
 import { loadLook, saveLook } from './render/look.js';
 import { createStudio, cadreLook } from './render/studio.js';
@@ -142,7 +143,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
+  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
@@ -265,7 +266,9 @@ try {
       zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * Math.min(1, dt * 3);
       view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
     } else { view.setZoomEnPlus(1); const k = p.toit ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, saut = z !== zoneCam; zoneCam = z; view.follow(p.x - k, p.y - k, dt, saut); }   // sur un toit, la caméra monte avec lui
-    if (ville && state.rogue && ville.lumieres) ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id);   // l'heure se lit dans la lumière
+    let manque = 0;
+    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre);   // l'heure se lit dans la lumière
+    voile.sync(view, interieurs, manque);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);
