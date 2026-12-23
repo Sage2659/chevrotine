@@ -2,6 +2,7 @@
 //   LOOK_OPTS [[clé, libellé, [[valeur, libellé], …]], …], LOOK_DEFAUT, loadLook(stockage), saveLook(look, stockage) ;
 //   applyLook(personnage, pack, look) → maillage : habille un personnage tout juste créé (à la place d'applyOutfit et de
 //     voxeliserPersonnage) ; son dispose() rend la géométrie ;
+//   look.habits, facultatif et hors du menu : couleurs de la tenue civile (une tenue « civil… » de packs.js : OUTFITS ; civils.js) ;
 //   preparerLook(pack, look) → { geometry, liberer() } : construit d'avance et retient. La géométrie est partagée par tous ceux
 //     qui portent le même look ; elle est libérée quand le dernier la rend.
 // Le corps nu est mis en cubes une seule fois, puis chaque look est peint et bâti cube par cube sur cette grille, en cubes de 5 cm ;
@@ -13,6 +14,7 @@
 import * as THREE from 'three';
 import { createCharacter } from './characters.js';
 import { applyOutfit, zoneOfBone } from './outfits.js';
+import { OUTFITS } from './packs.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sculpter } from './visage.js';
 import { grilleCorps, afficherVoxels, maillerVoxels, voxeliserPersonnage } from './voxel.js';
@@ -227,9 +229,9 @@ function construire(b, look) {
 
 // Tenue civile : le corps du pack lui-même (tenue A), cube pour cube ; seules la tête et les mains sont sculptées ici.
 function original(pack, b, look) {
-  const { desc } = pack.roles.hero, c = createCharacter(pack, 'hero', desc.outfit);
+  const { desc } = pack.roles.hero, tenue = look.habits || desc.outfit, c = createCharacter(pack, 'hero', tenue);
   try {
-    applyOutfit(c, desc.outfit, desc);
+    applyOutfit(c, tenue, desc);
     return assembler(b, voxeliserPersonnage(c, { yeux: desc.yeux }).geometry.userData.grille, new Set(), look, () => look.skin);
   } finally { c.dispose(); }
 }
@@ -238,7 +240,8 @@ function original(pack, b, look) {
 const enMemoire = new Map();                        // look → { geometry, tenants }
 export const looksEnMemoire = () => enMemoire.size;
 export function preparerLook(pack, look) {
-  const l = valide(look), b = base(pack), cle = b.inverse.elements.join() + JSON.stringify(l);
+  const l = valide(look); if (l.outfit === 'civil' && look && OUTFITS[look.habits]) l.habits = look.habits;
+  const b = base(pack), cle = b.inverse.elements.join() + JSON.stringify(l);
   let e = enMemoire.get(cle), rendu = false;
   if (!e) enMemoire.set(cle, e = { geometry: l.outfit === 'civil' ? original(pack, b, l) : construire(b, l), tenants: 0 });
   e.tenants++;

@@ -1,17 +1,17 @@
 // Mode roguelite : ce qui se fouille et se voit au sol (caisses, établis, corps), et la lampe torche du héros.
-//   createConteneurs(scene) → { sync(state, dt), reset() } : lit state.conteneurs (sim/rogue.js), ne le modifie jamais. Fouillé, un conteneur
+//   createConteneurs(scene) → { preparer(state), sync(state, dt), reset() } : preparer, facultatif, construit tout derrière l'écran de chargement ; lit state.conteneurs (sim/rogue.js), ne le modifie jamais. Fouillé, un conteneur
 //   s'assombrit ; un meuble ouvre sa porte ou son tiroir, une voiture son coffre (hayon : cityProps.js), une caisse son couvercle. Les armes par
 //   terre tournent sur un halo de la couleur de leur rareté ; un éclat signale de près ce qui reste à fouiller.
 //   createLampe(scene) → { sync(state, dt) } : la lampe frontale du héros, dans la direction visée (touche F).
 //   La lumière reste toujours dans la scène (intensité nulle éteinte) : en ajouter ou en retirer recompilerait les shaders.
 import * as THREE from 'three';
-import { devoile } from './vue.js';
 import { buildWeaponModel, CUBE_ARME } from './weaponModels.js';
 import { corpsCivil } from './civils.js';
 import { hayon, poseVoitures } from './cityProps.js';
 import { materiauVoxel } from './voxel.js';
 import { RARETES } from '../sim/inventaire.js';
 import { memeNiveau } from '../sim/couvert.js';
+import { isSolid } from '../sim/arena.js';
 
 // Boîtes : [largeur, hauteur, profondeur, couleur, décalage en z, hauteur du bas, décalage en x] (unités ; 36 = 1 m).
 const DROITS = new Set(['chariot', 'casier', 'armoire', 'pharmacie', 'distributeur']);   // parallèles aux murs, face au sud du plan
@@ -95,10 +95,16 @@ export function createConteneurs(scene) {
     b.getCenter(m.position).negate(); m.traverse(o => { o.castShadow = true; }); tourne.add(m); tourne.position.y = 17; tourne.rotation.z = .3; h.scale.setScalar(46 + r * 9); h.position.y = 1.6; h.renderOrder = 2; groupe.add(tourne, h); groupe.position.set(c.x, c.z || 0, c.y);
     return { groupe, bras: [], tourne };
   }
+  // Un corps ne passe pas dans un mur : premier angle dont la tête et les pieds sont libres (à défaut, le sien).
+  function couche(map, c) {
+    const a0 = (c.id * 2.399) % (Math.PI * 2);
+    for (let i = 0; i < 16; i++) { const a = a0 + i * Math.PI / 8; if ([-36, -24, 24, 36].every(d => !isSolid(map, Math.floor((c.y + Math.cos(a) * d) / map.tile) * map.cols + Math.floor((c.x + Math.sin(a) * d) / map.tile)))) return a; }
+    return a0;
+  }
   function ajouter(c, state, retourne) {
     let o = null;
     if (c.sorte === 'arme') o = arme(c);
-    else if (c.sorte === 'cadavre' || c.sorte === 'voisin') { const groupe = corpsCivil(c.id * 7 + (state.map.seed || 0) % 24, { voisin: c.sorte === 'voisin' }); groupe.position.set(c.x, c.z || 0, c.y); groupe.rotation.y = (c.id * 2.399) % (Math.PI * 2); o = { groupe, bras: [] }; }
+    else if (c.sorte === 'cadavre' || c.sorte === 'voisin') { const groupe = corpsCivil(c.sorte === 'voisin' ? 'voisin' : c.id * 7 + (state.map.seed || 0) % 24); groupe.position.set(c.x, c.z || 0, c.y); groupe.rotation.y = couche(state.map, c); o = { groupe, bras: [] }; }
     else if (c.sorte === 'voiture' && c.voiture >= 0) o = voiture(c, state);
     else if (c.meuble) { const m = meubles && meubles.get(c.id); if (m) o = meuble(c, m); }
     else if (FORMES[c.sorte]) {
@@ -119,7 +125,7 @@ export function createConteneurs(scene) {
   function briller(state) {
     const p = state.player, r = state.rogue; let n = 0;
     if (r && !r.abri && !p.porte) for (const c of liste) {
-      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M || (c.dedans && devoile(...(c.pied || [c.x, c.y])) < .6)) continue;
+      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
       const f = Math.max(0, Math.sin(t * 2.3 + c.id * 1.7)) ** 3, k = Math.min(1, (ECLAT_M - d) / 60) * (.35 + .65 * f), h = (c.z || 0) + (HAUT_ECLAT[c.sorte] || (c.meuble ? 60 : 44)); if (k < .05) continue;
       let x = c.x, y = c.y; const q = c.sorte === 'voiture' && poses[c.voiture]; if (q) { x = q.x - Math.cos(q.ang) * (q.L / 2 - 6); y = q.y - Math.sin(q.ang) * (q.L / 2 - 6); }
       eclats.setMatrixAt(n, _m.compose(_p.set(x + 14, h + 9, y + 14), face, _s.setScalar(9 + 13 * f))); eclats.setColorAt(n, _c.set(c.arme ? RARETES[c.sorte === 'arme' ? c.arme.rarete || 0 : 3].couleur : '#ffe9b0').multiplyScalar(k)); n++;
@@ -127,6 +133,7 @@ export function createConteneurs(scene) {
     eclats.count = n; eclats.visible = n > 0; if (n) { eclats.instanceMatrix.needsUpdate = true; eclats.instanceColor.needsUpdate = true; }
   }
   return {
+    preparer(state) { this.sync(state, 0); },
     sync(state, dt = 1 / 60) {
       if (!state.conteneurs) { if (liste) vider(); return; }
       if (liste !== state.conteneurs) construire(state); t += dt;

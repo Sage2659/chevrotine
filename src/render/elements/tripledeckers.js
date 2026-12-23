@@ -1,4 +1,5 @@
 // Triple-deckers : ce qu'on voit de leurs éléments (sim/elements/tripledeckers.js). Les panneaux de basket viennent de render/tripledeckers.js.
+import { corpsCivil } from '../civils.js';
 import { ACIER, ACIER_2, BOIS, BOIS_2, CREME, JAUNE, KAKI, NOIR, NOIR_2, ROUGE, clouer, figure } from './outils.js';
 
 const TISSUS = ['#d8d2c2', '#7f93a3', '#a0563f', '#c9b98a', '#6b7a5a', '#b7c4c9'];
@@ -19,10 +20,11 @@ export const tripledeckers = {
   },
   prisonnier(K, e) {
     const f = figure(K, { haut: '#a8763a', bas: '#4a5560', cheveux: '#5b3a22' }), corde = K.lot([[0, 6, 0, 17.6, 3, 12.6, '#b3a274'], [0, 13, 0, 19, 3, 12.6, '#b3a274']], f.corps), poteau = K.pivot(0, 0, 0); K.lot([[0, 0, -11, 7, 46, 7, BOIS_2]], poteau); poteau.rotation.y = Math.PI / 2 - e.ang; const px = e.x, py = e.y; let ang = e.ang;
+    const corps = corpsCivil('prisonnier'); corps.visible = false; K.g.add(corps);   // mort : un corps comme les autres
     return (state, dt, t) => {
       K.g.visible = !e.parti; if (e.parti) return; poteau.position.set(px - e.x, 0, py - e.y); corde.visible = !e.libre; ang += Math.atan2(Math.sin(e.ang - ang), Math.cos(e.ang - ang)) * Math.min(1, dt * 10); const R = f.racine, a = e.anim, [bg, bd] = f.bras, [jg, jd] = f.jambes; R.rotation.set(0, Math.PI / 2 - ang, 0); R.position.set(0, 0, 0); f.corps.rotation.x = 0; f.tete.rotation.x = 0; bg.rotation.set(0, 0, 0); bd.rotation.set(0, 0, 0);
       if (a === 'assis') { R.position.y = -21; jg.rotation.x = jd.rotation.x = -1.5; bg.rotation.x = bd.rotation.x = .7; f.tete.rotation.x = .35 + Math.sin(t * 1.4) * .1; return; }
-      if (a === 'mort') { R.rotation.x = -Math.PI / 2; R.rotation.order = 'YXZ'; R.position.y = 6; bg.rotation.z = -1; bd.rotation.z = .6; return; }
+      if (a === 'mort') { R.visible = false; corps.visible = true; corps.rotation.y = -Math.PI / 2 - ang; return; }
       const m = a === 'marche' || (a === 'accroupi' && e.pas !== e.pas0) ? Math.sin(e.pas * .13) * .8 : 0; e.pas0 = e.pas; jg.rotation.x = m; jd.rotation.x = -m; bg.rotation.x = -m * .8; bd.rotation.x = m * .8; if (a === 'accroupi') { R.position.y = -9; f.corps.rotation.x = .5; jg.rotation.x = -.8 + m * .5; jd.rotation.x = .5 - m * .5; } else f.corps.position.y = 27 + Math.sin(t * 2) * .3;
     };
   },

@@ -18,7 +18,6 @@ import { QUARTIERS, emporter } from './sim/abri.js';
 import { poids, sacVide } from './sim/base.js';
 import { createInput } from './sim/input.js';
 import { createView } from './render/view.js';
-import { createVue } from './render/vue.js';
 import { createChaos } from './render/chaos.js';
 import { fermerTrou } from './render/occlusion.js';
 import { createCasse } from './render/casse.js';
@@ -48,6 +47,7 @@ import { createInventaireEcran } from './inventaireEcran.js';
 import { createResolution } from './resolution.js';
 import { createHud } from './render/hud.js';
 import { createConteneurs, createLampe } from './render/conteneurs.js';
+import { modelesCivils } from './render/civils.js';
 import { createCartePlein } from './render/cartePlein.js';
 import { createAbri } from './render/abri.js';
 import { createStripmall } from './render/stripmall.js';
@@ -142,7 +142,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), vue = createVue(), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
+  const conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
@@ -162,7 +162,7 @@ try {
     let b = m.get(nom); if (b === undefined) m.set(nom, b = o.getObjectByName(nom) || null);
     if (!b) return false; b.getWorldPosition(out); return true;
   });
-  const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; })
+  const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; modelesCivils(lp); })
     .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
   const killcam = createKillcam(view.scene);
   const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam };
@@ -179,7 +179,7 @@ try {
       if (state.rogue && !suite) state.rogue.quartier = quartier;
       input.roguelite = !!state.rogue;
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
-      abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state);   // leur décor, ou rien ailleurs
+      conteneurs.preparer(state); abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state);   // leur décor, ou rien ailleurs
       chauffer();
     },
     abandonner() { boutique.fermer(state); butin.fermer(state); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
@@ -231,7 +231,6 @@ try {
   function renderFrame(dt) {
     const p = state.player, ville = monde.ville, dtMonde = dt * state.echelleTemps;
     const t0 = performance.now();
-    garde('Champ de vision', () => vue.sync(state, dt));
     if (actors.isReady() && !modelesKO) {
       try { actors.sync(state, dtMonde); }
       catch (e) { // modèles hors service : retour définitif aux capsules, le jeu continue
@@ -293,13 +292,11 @@ try {
     const premier = !fondT; fondT += pas;
     const a = fondT / FOND_TOUR * Math.PI * 2, x = monde.map.start[0] + Math.sin(a) * FOND_RAYON, y = monde.map.start[1] + Math.sin(2 * a) * FOND_RAYON / 2;
     view.follow(x, y, pas, premier);
-    vue.sync(state, 0, false);
     if (monde.ville) garde('Ville', () => { monde.ville.update(x, y, 0, undefined, pas, state.cars); fermerTrou(); });
     if (premier) { props.sync(state); chien.reset(); }
     view.renderer.render(view.scene, view.camera);
   }
   function renderStudio(dt) {
-    vue.sync(state, 0, false);
     if (apercuNeuf && pack) { apercuNeuf = false; garde('Aperçu du personnage', () => studio.montrer(pack, apercu)); }
     const l = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     studio.tourner(input.stickDroitX());           // stick droit : il tourne sur lui-même

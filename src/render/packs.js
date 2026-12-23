@@ -132,6 +132,15 @@ export const PACKS = {
 // Tables de couleurs (tenues A) : clé de couleur → hex.
 export const OUTFITS = {
   heroCivil: { veste: '#4f5a35', sweat: '#c45a24', jean: '#3c5a85', peau: '#f1c27d', cheveux: '#3b2412' },
+  // les civils morts (civils.js) : la même tenue, d'autres couleurs
+  civilBleu: { veste: '#35506b', sweat: '#c7c2b4', jean: '#3a3a3f', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilRouge: { veste: '#7d332d', sweat: '#d8d0bf', jean: '#2f3c55', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilBeige: { veste: '#a08a64', sweat: '#4f6b7a', jean: '#5b4b3a', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilGris: { veste: '#6a6d72', sweat: '#8a4038', jean: '#3c5a85', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilViolet: { veste: '#5f4a70', sweat: '#b0a183', jean: '#26303f', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilMoutarde: { veste: '#a8763a', sweat: '#e0d8c4', jean: '#4a5560', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilNoir: { veste: '#2b2d31', sweat: '#5f6b45', jean: '#4a5548', peau: '#f1c27d', cheveux: '#3b2412' },
+  civilRobe: { veste: '#6b4b8a', sweat: '#e6e2d6', jean: '#cfc6b2', peau: '#f1c27d', cheveux: '#9d9d9d' },
   rodeur: { veste: '#3e5f8a', mariniere: '#e6e2d6', rayure: '#25324f', pantalon: '#4a3f30', peau: '#8fa07a' },
   coureur: { survetement: '#b8322a', bande: '#f0ece4', short: '#2a2d33', peau: '#97a283' },
   brute: { peau: '#a08a80', gilet: '#f07a1a', bande: '#d7dadc', pantalon: '#5a4a33' },

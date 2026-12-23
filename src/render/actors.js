@@ -343,7 +343,6 @@ export function createActors(scene, packId, opts = {}) {
         if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;
         else { const d = Math.atan2(Math.sin(e.ang - a.cap), Math.cos(e.ang - a.cap)); a.cap += d * (1 - Math.exp(-TOURNE_ZOMBIE * dt)); }
         if (e.arme) tenirPillard(a.character, e, state.events.some(v => v.type === 'tirPillard' && v.id === e.id));
-        a.character.object3D.visible = e.vu !== false;   // hors du champ de vision du héros (vue.js)
         animate(a, e.x, e.y, e.z0, a.cap, e.anim, dt, e);   // balles : réaction selon la zone (characters.js), plus de clip « touché »
       }
       for (const [id, a] of vivants) {

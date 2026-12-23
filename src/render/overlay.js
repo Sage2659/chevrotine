@@ -113,7 +113,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.fill(); ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.fill();
     }
     for (const e of state.enemies) {
-      if (e.type !== 'brute' || !(e.hp < e.max) || (state.rogue && e.vu === false)) continue;
+      if (e.type !== 'brute' || !(e.hp < e.max)) continue;
       const [x, y] = view.groundToScreen(e.x, e.y, 108 + (e.z0 || 0));
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 22, y, 44, 6);
       ctx.fillStyle = '#e04a3a'; ctx.fillRect(x - 21, y + 1, 42 * Math.max(0, e.hp / e.max), 4);

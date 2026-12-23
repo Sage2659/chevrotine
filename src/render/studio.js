@@ -3,6 +3,7 @@
 //   createStudio(renderer) → { montrer(pack, look), image(dt, largeur, hauteur, cadre), fermer(), scene, camera }
 //   montrer : crée le héros, puis n'échange que la géométrie quand le look change ; il revient de face, y reste FACE_S puis tourne ;
 //   cadre { part, partH, vu } : milieu du personnage en fraction de la largeur et de la hauteur, unités visibles en hauteur ; fermer : libère le héros, garde le décor.
+//   tourneur(personnage) → { os, tourner(os, axe, rad) } : tourne un os et ce qu'il porte autour d'un axe du personnage (x : sa gauche, y : haut, z : devant).
 //   poseCalme(personnage) → respirer(t) : debout, bras le long du corps, hors de toute animation ; t en secondes.
 import * as THREE from 'three';
 import { createCharacter } from './characters.js';
@@ -14,15 +15,19 @@ const HAUT_VU = 94, TOUR_S = 14, FACE_S = 3, DEPART = -.3;   // unités visibles
 
 // Rotations [axe, degrés] dans le repère du personnage, depuis la pose en T ; côté gauche, le droit est son miroir.
 const CALME = { thigh: [['z', 3]], upperarm: [['z', -74], ['x', 6]], lowerarm: [['z', -7], ['x', -16]], hand: [['z', 8]] };
-export function poseCalme(ch) {
-  ch.lacher(); ch.object3D.updateWorldMatrix(true, true);
-  const inv = ch.object3D.getWorldQuaternion(new THREE.Quaternion()).invert(), os = {}, axes = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
+const axes = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+export function tourneur(ch) {
+  ch.object3D.updateWorldMatrix(true, true);
+  const inv = ch.object3D.getWorldQuaternion(new THREE.Quaternion()).invert(), os = {};
   ch.object3D.traverse(o => { if (o.isBone) os[o.name] = o; });
-  // tourne un os et ce qu'il porte autour d'un axe du personnage
   function tourner(o, axe, rad) {
     const parent = o.parent.getWorldQuaternion(new THREE.Quaternion()).premultiply(inv), q = new THREE.Quaternion().setFromAxisAngle(axes[axe], rad);
     o.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent)); o.updateWorldMatrix(false, true);
   }
+  return { os, tourner };
+}
+export function poseCalme(ch) {
+  ch.lacher(); const { os, tourner } = tourneur(ch);
   for (const nom in CALME) for (const [cote, s] of [['_l', 1], ['_r', -1]]) for (const [axe, deg] of CALME[nom]) tourner(os[nom + cote], axe, deg * (axe === 'z' ? s : 1) * Math.PI / 180);
   const bouge = [['spine_02', .012, 0], ['upperarm_l', .015, .4], ['upperarm_r', .015, .4], ['Head', .012, 1.2]].map(([n, a, d]) => ({ o: os[n], a, d, q: os[n].quaternion.clone() }));
   const _q = new THREE.Quaternion();
