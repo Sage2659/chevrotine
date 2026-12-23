@@ -53,7 +53,7 @@ export const MOTEUR_M = 30, MOTEUR_S = 40, MOTEUR_DEPART = 45;   // groupe élec
 // Vitesse du héros (part de PLAYER_SPEED) : accroupi, en marchant, en se soignant.
 export const VITESSE = { accroupi: .45, marche: .55, soin: .4 };
 export const PORTEE_FOUILLE = 46, PORTEE_VOITURE = 74;   // unités, du héros au point du conteneur
-const GLACIERE_PRES = 5 * PAR_METRE;                 // posée à côté du pick-up, elle compte comme portée
+const GLACIERE_PRES = 120;                           // 5 m (écrit en clair : furtif.js peut se charger après) ; posée à côté du pick-up, elle compte comme portée
 // Soins : gain de santé et durée de la pose (s).
 export const SOINS = { pansement: { gain: 20, duree: 0, nom: 'pansement' }, nourriture: { gain: 15, duree: 1, nom: 'nourriture' }, bandage: { gain: 40, duree: 2, nom: 'bandage' }, trousse: { gain: 80, duree: 4, nom: 'trousse de soins' } };
 // Usure des armes contondantes trouvées : coups qui portent avant qu'elles cassent.

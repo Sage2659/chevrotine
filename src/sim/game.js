@@ -86,6 +86,7 @@ export function createGame(map, rng = Math.random) {
     score: 0, kills: 0, over: false, arret: 0,
     // Absents d'une partie ordinaire, écrits exprès : nouvellePartie (restart.js) recopie cet état par-dessus l'ancien.
     rogue: null, conteneurs: null, dev: null,   // mode roguelite (rogue.js) ; manche sur mesure (menu développeur)
+    casse: null, elements: null, flammes: null, flaques: null, impacts: null,   // roguelite : ce qui casse, éléments de la carte, feux et flaques
     laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
     echelleTemps: 1, ralentiT: -1,       // ralenti du dernier ennemi (ralenti.js)
     arsenal: createArsenal(), combo: 0, comboT: 0, maxCombo: 0,
