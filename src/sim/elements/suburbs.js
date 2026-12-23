@@ -21,7 +21,7 @@ export function semer(o) {
     if (!armee(croix)) { const q = o.dedans(croix); o.conteneur('caisseArmes', q.x, q.y, { arme: tirer(rng, o.quartier + 1), dedans: true }); }
   }
   // ---------- le compteur du quartier ----------
-  { const b = choisir(q => o.loinDepart(q, 6)), m = b && o.contreMur(b); if (m) {
+  { let m = null; const b = choisir(q => o.loinDepart(q, 6) && (m = o.contreMur(q))); if (m) {
     const teles = map.interieurs.filter(q => q !== b && q.meubles.some(t => t.sorte === 'tele')), loin = (teles.length > 2 ? teles : map.interieurs.filter(q => q !== b)).slice().sort((p, q) => dist(o.milieu(q), m) - dist(o.milieu(p), m));
     const e = o.element('compteur', m.x, m.y, { cote: m.k, postes: loin.slice(0, 6).map(q => { const t = q.meubles.find(z => z.sorte === 'tele'); return t ? [(t.c + t.l / 2) * T, (t.r + t.p / 2) * T] : o.milieu(q); }) });
     o.geste(e, m.x, m.y, { nom: 'le courant du quartier', verbe: 'Remettre', bref: 'COURANT', duree: 1.2, bruit: 2 }); } }
@@ -34,7 +34,7 @@ export function semer(o) {
     const frigos = map.conteneurs.filter(c => c.sorte === 'frigo').sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y)), f = frigos[0]; if (f) { f.mot = e.id; f.nom = 'le frigo · un mot est aimanté dessus'; } else e.sansMot = true;
     o.geste(e, q.x, q.y + 58, { nom: 'l’abri blindé', verbe: 'Taper le code de', bref: 'CODE', duree: .8, bruit: 1, act: 'code' }); e.cache = o.conteneur('caisseArmes', q.x, q.y + 58, { arme: e.arme, discret: true }).id; } }
   // ---------- les arroseurs ----------
-  { const b = choisir(() => true), m = b && o.contreMur(b); if (m) {
+  { let m = null; const b = choisir(q => (m = o.contreMur(q))); if (b) {
     const l = [0, 1, 2].map(i => o.trouver(1, 1, { sols: [HERBE], pres: [m.x, m.y], min: i * 5, max: 8 + i * 5 })).filter(Boolean).slice(0, 2).map(q => [q.x, q.y]), e = o.element('arroseurs', m.x, m.y, { cote: m.k, tetes: l });
     o.geste(e, m.x, m.y, { nom: 'la vanne d’arrosage', verbe: 'Ouvrir', bref: 'VANNE', duree: .5, bruit: 2 }); } }
   // ---------- le chien enchaîné, devant sa niche ----------
@@ -42,7 +42,7 @@ export function semer(o) {
   // ---------- la tondeuse ----------
   { const q = o.trouver(1, 1, { sols: [HERBE], pres: map.start, min: 7, max: 50 }); if (q) { const e = o.element('tondeuse', q.x, q.y, { ang: unDe([0, 1, 2, 3]) * Math.PI / 2, plein: 4 }); o.geste(e, q.x, q.y, { nom: 'la tondeuse · elle partira devant vous', verbe: 'Lancer', bref: 'LANCER', duree: .6, bruit: 8 }); } }
   // ---------- la cabane dans l'arbre ----------
-  { const q = o.trouver(3, 3, { sols: [HERBE], pres: [map.cols / 2 * T, map.rows / 2 * T] }) || o.trouver(2, 2, { sols: [HERBE] }); if (q) {
+  { const q = o.trouver(3, 3, { sols: [HERBE], pres: [map.cols / 2 * T, (map.zones ? map.zones[0].rect[3] : map.rows) / 2 * T] }) || o.trouver(2, 2, { sols: [HERBE] }); if (q) {
     o.plein(q); const t = { id: 1, z: 86, rect: [q.c, q.r, q.c + q.l, q.r + q.p], blocs: [], echelles: [], interdit: true }; map.toits = [t]; map.perche = true; map.toitDe = new Uint8Array(map.cols * map.rows); for (let r = q.r; r < q.r + q.p; r++) for (let c = q.c; c < q.c + q.l; c++) map.toitDe[r * map.cols + c] = 1;
     const x = q.x, y = (q.r + q.p + .5) * T, haut = [q.x, (q.r + q.p) * T - 20]; t.echelles.push({ pied: [x, y], haut }); o.element('cabane', q.x, q.y, { l: q.l, p: q.p, z: t.z }); o.prendre(x, y, 1);
     o.conteneur('echelle', x, y, { nom: 'l’échelle de la cabane', dans: 'dans la cabane', vers: haut.slice(), versToit: 1, toit: 0 }); o.conteneur('echelle', haut[0], haut[1], { nom: 'l’échelle de la cabane', vers: [x, y], versToit: 0, toit: 1, z: t.z });
@@ -58,7 +58,7 @@ export function semer(o) {
     const l = P.vers(q.r * map.cols + q.c).map(k => [(k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T]), fleches = []; for (let i = 5; i < l.length - 3; i += 6) fleches.push([l[i][0], l[i][1], Math.atan2(l[i + 3][1] - l[i][1], l[i + 3][0] - l[i][0])]);
     const e = o.element('cache', q.x, q.y, { fleches }); o.geste(e, q.x, q.y, { nom: 'la cache sous la bâche', verbe: 'Ouvrir', bref: 'CACHE', duree: .6, butin: [{ k: 'cartouches', n: alea(5, 8) }, { k: 'balles', n: alea(12, 20) }, { k: 'grenade', n: 1 }, { k: 'trousse', n: 1 }, { k: 'dollars', n: alea(25, 60) }] }); } }
   // ---------- les trampolines ----------
-  { let n = 0; for (const d of o.decors.filter(d => d.sorte === 'trampoline')) if (n++ < 4) { const x = (d.c + d.l / 2) * T, y = (d.r + d.p / 2) * T, e = o.element('trampoline', x, y); o.geste(e, x, y, geste); }
+  { let n = 0; for (const d of o.decors.filter(d => d.sorte === 'trampoline')) { const x = (d.c + d.l / 2) * T, y = (d.r + d.p / 2) * T, c = Math.floor(x / T), r = Math.floor(y / T); if (n >= 4 || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => o.lire(c + a, r + b) !== HERBE)) continue; n++; const e = o.element('trampoline', x, y); o.geste(e, x, y, geste); }
     for (; n < 2; n++) { const q = o.trouver(2, 2, { sols: [HERBE], si: (c, r) => [[-2, 0], [3, 0], [0, -2], [0, 3]].some(([a, b]) => o.lire(c + a, r + b) === 11) }) || o.trouver(2, 2, { sols: [HERBE] }); if (!q) break; o.decors.push({ sorte: 'trampoline', c: q.c, r: q.r, l: 2, p: 2 }); o.prendre(q.x, q.y, 2); o.geste(o.element('trampoline', q.x, q.y), q.x, q.y, geste); } }
 }
 const geste = { nom: 'par-dessus, vers votre visée', verbe: 'Sauter', bref: 'SAUTER', bruit: 3, portee: 70 };

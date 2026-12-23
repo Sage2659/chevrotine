@@ -28,7 +28,7 @@ import { auSeuil, casserAvec, initCasse, ouvrirPorte, SEUIL } from './casse.js';
 import { updateFlammes } from './flammes.js';
 import { DEFS, allureElement, donnerElement, entendreElements, initElements, masque, refusElement, updateElements, utiliserElement } from './elements.js';
 import { reglee, usureMax } from './ameliorations.js';
-import { memeZone, franchir, zoneEn } from './zones.js';
+import { PLANCHER, dansLaRue, memeZone, franchir, zoneEn } from './zones.js';
 import { coucher, endormir, planter, SOMMEIL } from './dormeurs.js';
 import { renfortType } from './especes.js';
 import { LENTEUR, PORTES, prendre, poser } from './porter.js';
@@ -101,6 +101,7 @@ export function bruit(state, x, y, metres, champ = null, jauge = true) {
   const R = metres * PAR_METRE;
   for (const e of state.enemies) if (Math.hypot(e.x - x, e.y - y) < (e.gisant && e.etat === 'dort' ? 0 : e.etat === 'dort' ? R * SOMMEIL.oreille : R) && memeZone(state.map, e, { x, y })) intriguer(state, e, x, y, champ);
   if (jauge && metres > 5) { r.tapage += metres - 5; r.calmeT = 0; }
+  const d = dansLaRue(state.map, x, y); if (d) bruit(state, d[0], d[1], metres * PLANCHER, computeField(state.map, Math.floor(d[0] / state.map.tile), Math.floor(d[1] / state.map.tile), { max: Math.ceil(metres * PLANCHER / 2) + 4 }), false);   // de l’étage ou de la cave, on l’entend aussi dehors
 }
 
 // Un bruit qui dure à sa place : alarme de voiture (n : son rang, elle ne sonne qu'une fois) ou groupe électrogène.
@@ -200,7 +201,8 @@ export function updateRogue(state, dt) {
     const [c0, r0, c1, r1] = state.map.magasin, c = p.x / state.map.tile, l = p.y / state.map.tile;
     r.dedans = c > c0 && c < c1 && l > r0 && l < r1; r.noir = r.dedans && !r.courant;
   }
-  if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (state.map.zones[r.zone].noir) r.noir = true; if (r.traque && (r.traque.t -= dt) <= 0) r.traque = null; }   // étage, morgue, métro : jamais de jour
+  if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (!state.map.magasin) r.noir = state.map.zones[r.zone].noir; else if (state.map.zones[r.zone].noir) r.noir = true; const tient = r.horde && state.map.zones[r.zone].maison;   // une horde monte tant qu’il y est
+    if (r.traque && r.traque.t <= dt && !tient) r.traque = null; for (const k in r.pistes) { const q = r.pistes[k]; if ((q.t -= dt) <= 0) { if (tient) q.t = 1; else delete r.pistes[k]; } } }   // étage, morgue, métro : jamais de jour
   if (r.talkieT > 0) r.talkieT -= dt; updateElements(state, dt);
   r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
 }

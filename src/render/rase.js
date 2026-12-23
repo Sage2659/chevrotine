@@ -7,6 +7,7 @@
 // Celle qu'il longe côté caméra ne s'efface jamais : c'est lui qui est devant.
 import * as THREE from 'three';
 import { BORD_CARTE, PAS, SOUS, caches, relief } from './buildingMesh.js';
+import { zoneEn } from '../sim/zones.js';
 import { AUTRE, MAX_RASES, PLAN_N, uRase } from './occlusion.js';
 
 export const PORTEE = 9;
@@ -16,6 +17,7 @@ const GRAND = 'grand', DALLE = '#26241f', TRANCHE = '#8f8878';
 
 // Ce qui cache la rue autour de (x, y) → Map(clé → nombre de cases) ; clé : numéro d'immeuble, maison (objet) ou GRAND.
 export function cachent(map, x, y, portee = PORTEE) {
+  if (map.zones && zoneEn(map, x, y)) return new Map();   // dans un étage, une cave : il n’y a pas de rue à découvrir
   const T = map.tile, { larg, haut, own, h } = relief(map), P = plan(map), c0 = Math.floor(x / T), r0 = Math.floor(y / T), ici = P.maison[r0 * map.cols + c0], nb = new Map(), vus = [];
   for (let r = Math.max(0, r0 - portee); r <= Math.min(map.rows - 1, r0 + portee); r++) for (let c = Math.max(0, c0 - portee); c <= Math.min(map.cols - 1, c0 + portee); c++) {
     const k = r * map.cols + c, t = map.grid[k]; if (Math.hypot(c - c0, r - r0) > portee || t === 0 || t === 1 || t === 6 || t === 21 || (P.maison[k] && P.maison[k] !== ici)) continue;

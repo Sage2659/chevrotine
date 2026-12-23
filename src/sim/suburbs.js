@@ -19,12 +19,13 @@
 //   objectif   { x, y [u] } (le corps du voisin, qui a les clés) ; sortie { x, y [u] } (le pick-up, devant le barrage)
 //   pickup     rang du pick-up dans cars ; barrage : rangs des voitures du barrage
 import { T, COTES, DIR, SOL, BATI, ROUTE, PAVE, HERBE, EAU, MUR, TROTTOIR, BOIS, HAIE, CARRELAGE, COULEURS, COULEUR_PICKUP, graine, chantier } from './chantier.js';
-import { createBatisseur } from './interieurs.js';
+import { createBatisseur, habiter } from './interieurs.js';
 import { createEspeces } from './especes.js';
 import { tirer } from './inventaire.js';
 export { graine, COULEUR_PICKUP };
 
 export const BLOC = 24, NX = 5, NY = 4, MARGE = 3;
+const NIVEAUX = 120;                                 // lignes de la grille gardées sous la carte pour les étages et les caves ; celles qui ne servent pas sont rendues
 const MI = BLOC / 2, F = BLOC - 1;                    // milieu, dernière case
 const R0 = 9, R1 = 14;                               // bande de la rue (trottoirs compris), cases du bloc
 const C0 = 10, C1 = 13;                               // chaussée
@@ -103,9 +104,9 @@ export function squelette(rng) {
 // quartier : rang dans la partie ; à partir du deuxième, plus de groupes de zombies et plus de coureurs.
 export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * .62, quartier = 1) {
   const rng = graine(seed), sq = squelette(rng);
-  const cols = NX * BLOC + 2 * MARGE, rows = NY * BLOC + 2 * MARGE;
-  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, ch } = (ch => ({ ...ch, ch }))(chantier(rng, cols, rows, measureText));
-  const B = createBatisseur(ch, rng, quartier), interieurs = B.liste, decors = [];
+  const cols = NX * BLOC + 2 * MARGE, rows = NY * BLOC + 2 * MARGE;   // dessous, dans la grille : les étages et les caves (interieurs.js)
+  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, ch } = (ch => ({ ...ch, ch }))(chantier(rng, cols, rows + NIVEAUX, measureText));
+  const B = createBatisseur(ch, rng, quartier, { etages: [rows, rows + NIVEAUX] }), interieurs = B.liste, decors = [];
   // les districts : deux colonnes chacun aux bouts, une au milieu
   const partage = [['pavillons', 'bourgeois', 'mobilhomes'], ['mobilhomes', 'pavillons', 'bourgeois'], ['bourgeois', 'pavillons', 'mobilhomes'], ['pavillons', 'mobilhomes', 'bourgeois']][Math.floor(rng() * 4)];
   const streetSegs = [], roads = [], zombies = [], blocs = [];
@@ -422,10 +423,12 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     }
   }
 
+  habiter(rng, B.niveaux, zombies, espece, start);
+  const lignes = B.lignes(), garder = l => l.slice(0, cols * lignes);
   return {
-    id: 'suburbs', name: 'Suburbs', nom: 'LES SUBURBS', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 75,
+    id: 'suburbs', name: 'Suburbs', nom: 'LES SUBURBS', mode: 'roguelite', seed, cols, rows: lignes, tile: T, spawnMode: 'roam', fieldMax: 75,
     start, spawns: [], barrels: [],
-    grid, bid, bHgt, bNat, buildings, trees, lamps, cars, carAt, labels, streetSegs, centerLines: [], roads,
-    blocs, zombies, conteneurs, interieurs, decors, objectif: { x: voisin.x, y: voisin.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, coteRiviere,
+    grid: garder(grid), bid: garder(bid), bHgt, bNat, buildings, trees, lamps, cars, carAt: garder(carAt), labels, streetSegs, centerLines: [], roads,
+    blocs, zombies, conteneurs, interieurs, niveaux: B.niveaux, zones: B.zones([0, 0, cols, rows], 'rue', 'LES SUBURBS'), decors, objectif: { x: voisin.x, y: voisin.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, coteRiviere,
   };
 }

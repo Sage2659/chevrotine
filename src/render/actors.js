@@ -38,6 +38,7 @@ import { GENRES } from '../sim/executions.js';
 import { PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
 import { poseExecution } from './execPose.js';
+import { zoneEn } from '../sim/zones.js';
 
 export const SEUIL_COURSE = 90;            // px/s
 export const SEUIL_COURSE_HEROS = 172;     // px/s : le héros ne court que le stick poussé à fond (≥ 84 % de sa vitesse), sinon il marche
@@ -53,6 +54,7 @@ const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
 const TOURNE = 7;                          // 1/s : ses jambes rattrapent la visée en ~0,3 s (le buste et l'arme y sont tout de suite)
 const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de direction tourne en ~0,4 s
+const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
 // Pas chassés : le héros qui se déplace de côté par rapport à sa visée (|cos| < CHASSE_ENTREE, il en sort au-delà de
 // CHASSE_SORTIE) garde les jambes face à la visée et fait des pas de côté ; le poids passe de 0 à 1 en ~1/CHASSE_FONDU s.
 export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
@@ -306,6 +308,13 @@ export function createActors(scene, packId, opts = {}) {
     }
   }
 
+  // Loin de l'écran, ou à un autre étage que les héros : il sort de la scène. Un corps qui tombe ou qui se relève finit d'abord son geste.
+  function horsVue(state, a, e, x, y, zones) {
+    if (e.chute || e.enExec || a.chute || a.fondu) return false;
+    if (zones && !zones.includes(zoneEn(state.map, e.x, e.y))) return true;
+    const dx = e.x - x, dy = e.y - y; return Math.abs(dx - dy) * Math.SQRT1_2 > state.vueL / 2 + HORS_VUE || Math.abs(dx + dy) * Math.SQRT1_2 / 2 > state.vueH / 2 + HORS_VUE;
+  }
+
   const api = {
     corpses,
     ready: null,
@@ -334,11 +343,15 @@ export function createActors(scene, packId, opts = {}) {
         const ev = state.events[i], a = ev.type === 'spit' && vivants.get(ev.id);
         if (a) a.crachat = CRACHAT_S;
       }
+      const mx = J.reduce((s, p) => s + p.x, 0) / J.length, my = J.reduce((s, p) => s + p.y, 0) / J.length, zones = state.map && state.map.zones ? J.map(p => zoneEn(state.map, p.x, p.y)) : null;   // le milieu de l'écran
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
         let a = vivants.get(e.id);
         if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
         a.stamp = stamp;
+        const o = a.character.object3D;
+        if (horsVue(state, a, e, mx, my, zones)) { if (o.parent) o.removeFromParent(); o.position.set(e.x, e.z0 || 0, e.y); a.x = e.x; a.y = e.y; a.v = 0; a.cap = undefined; continue; }
+        if (!o.parent) scene.add(o);
         // il tourne pour de vrai, pas d'un coup : l'angle affiché rattrape le sien (à terre : celui de son corps)
         if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;
         else { const d = Math.atan2(Math.sin(e.ang - a.cap), Math.cos(e.ang - a.cap)); a.cap += d * (1 - Math.exp(-TOURNE_ZOMBIE * dt)); }

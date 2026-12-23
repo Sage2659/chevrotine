@@ -95,7 +95,7 @@ export function chantier(rng, cols, rows, measureText) {
   const idx = (c, r) => r * cols + c, dans = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows;
   const lire = (c, r) => (dans(c, r) ? grid[idx(c, r)] : MUR);
   const poser = (c, r, t) => { if (dans(c, r)) grid[idx(c, r)] = t; };
-  const remplir = (c0, r0, w, h, t) => { for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) poser(c, r, t); };
+  const remplir = (c0, r0, w, h, t) => { for (let r = r0; r < r0 + h; r++) for (let c = c0; c < Math.min(cols, c0 + w); c++) poser(c, r, t); };
   const alea = (a, b) => a + Math.floor(rng() * (b - a + 1));
   const unDe = l => l[Math.floor(rng() * l.length)];
 
@@ -183,7 +183,7 @@ export function chantier(rng, cols, rows, measureText) {
     labels.push({ tx, ty, x: tx * T, y: ty * T, ang, name: nom, fs, w });
   }
 
-  return { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, idx, dans, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, etiquette };
+  return { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, idx, dans, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, etiquette , largeur: () => cols };
 }
 
 // Échange colonnes et rangées : la carte vue dans un miroir posé sur sa diagonale. Les façades sud deviennent des façades est.
@@ -204,12 +204,13 @@ export function retourner(m) {
   for (const l of m.centerLines) l.forEach(paire); for (const r of m.roads) r.pts.forEach(paire);
   const TOUR = { N: 'W', W: 'N', S: 'E', E: 'S' };
   for (const o of m.conteneurs) if (o.dos) o.dos = TOUR[o.dos];
-  for (const b of m.interieurs || []) {
+  for (const b of [...(m.interieurs || []), ...(m.niveaux || [])]) {
     b.rect = boite(b.rect); b.face = TOUR[b.face]; for (const q of [...b.portes, ...b.fenetres]) { [q[0], q[1]] = [q[1], q[0]]; q[2] = TOUR[q[2]]; } b.cloisons.forEach(paire); b.libres.forEach(paire);
-    for (const q of b.pieces) q.rect = boite(q.rect); for (const q of b.meubles) { [q.c, q.r, q.l, q.p] = [q.r, q.c, q.p, q.l]; q.dos = TOUR[q.dos]; }
+    for (const q of b.pieces) q.rect = boite(q.rect); for (const q of [...b.meubles, ...b.escaliers, ...b.tapis]) { [q.c, q.r, q.l, q.p] = [q.r, q.c, q.p, q.l]; if (q.dos) q.dos = TOUR[q.dos]; if (q.vers) q.vers = TOUR[q.vers]; }
+    for (const q of b.passages) { [q[0], q[1]] = [q[1], q[0]]; q[2] = q[2] === 'NS' ? 'EW' : 'NS'; }
   }
   for (const q of m.pieces || []) q.rect = boite(q.rect);
-  if (m.magasin) m.magasin = boite(m.magasin); for (const k of ['camp', 'ferry', 'assaut']) if (m[k]) m[k] = boite(m[k]); (m.passages || []).forEach(point); for (const p of m.piles || []) p.rect = boite(p.rect); for (const z of m.zones || []) z.rect = boite(z.rect);
+  if (m.magasin) m.magasin = boite(m.magasin); for (const k of ['camp', 'ferry', 'assaut']) if (m[k]) m[k] = boite(m[k]); (m.passages || []).forEach(point); for (const p of m.piles || []) p.rect = boite(p.rect); for (const z of m.zones || []) { z.rect = boite(z.rect); if (z.de) z.de = boite(z.de); }
   for (const t of m.toits || []) { t.rect = boite(t.rect); t.blocs.forEach(paire); for (const e of t.echelles) { paire(e.pied); paire(e.haut); } }
   return m;
 }

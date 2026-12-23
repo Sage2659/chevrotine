@@ -72,7 +72,7 @@ export const defs = {
   } },
   ascenseur: {
     repete: true, refus: state => (state.rogue.secours ? '' : 'Pas de courant : le disjoncteur est à la morgue'),
-    utiliser(state, e, c) { const i = +c.act, [x, y] = e.sorties[1 - i]; franchir(state, { zone: i ? 1 : 0, versZone: i ? 0 : 1, x: c.x, y: c.y, vers: [x, y], haut: !i }); state.rogue.traque = null; state.rogue.zone = i ? 0 : 1; e.ouvreT = 2; bruit(state, x, y, 22); state.events.push({ type: 'ding', x, y }); },
+    utiliser(state, e, c) { const i = +c.act, [x, y] = e.sorties[1 - i]; franchir(state, { zone: i ? 1 : 0, versZone: i ? 0 : 1, x: c.x, y: c.y, vers: [x, y], haut: !i }); state.rogue.traque = state.rogue.pistes = null; state.rogue.zone = i ? 0 : 1; e.ouvreT = 2; bruit(state, x, y, 22); state.events.push({ type: 'ding', x, y }); },
     maj(state, e, dt) { if (e.ouvreT > 0) e.ouvreT -= dt; },
   },
   rame: {

@@ -14,6 +14,7 @@ import { isSolid } from './arena.js';
 import { ETYPES, WEAPONS } from './config.js';
 import { defoncer } from './siege.js';
 import { allumer } from './flammes.js';
+import { tousNiveaux } from './interieurs.js';
 
 export const PART_FERMEE = .5, SEUIL = .55;          // part des portes fermées ; vitesse en enjambant une fenêtre ou des gravats
 const BORD = 4;                                      // cases du bord de la carte, où rien ne cède
@@ -33,6 +34,7 @@ const MEUBLES = {
   frigo: ['lourd', 'metal'], cuisiniere: ['lourd', 'metal'], evier: ['lourd', 'metal'], armoire: ['lourd', 'bois'], bibliotheque: ['lourd', 'bois'], baignoire: ['lourd', 'pierre'], lavabo: ['moyen', 'pierre'], wc: ['moyen', 'pierre'], chaudiere: ['lourd', 'metal'],
   cartons: ['leger', 'carton'], bougies: ['leger', 'bois'], chaises: ['leger', 'metal'], machines: ['lourd', 'metal'], vitrineFroide: ['lourd', 'verre'], armoireSoins: ['moyen', 'verre'], comptoirArmes: ['lourd', 'verre'], comptoir: ['lourd', 'bois'], cible: ['leger', 'bois'], classeurs: ['lourd', 'metal'], tableauListe: ['leger', 'bois'],
 };
+const TIENNENT = new Set(['barreaux', 'cheminee', 'coffreFort']);   // scellés
 const FERMES = new Set(['casierArmes', 'caisseArmes']);
 // Petit décor : matière ; haut : une balle le touche au passage. Le reste (papiers, douilles, herbes, corps) ne se casse pas.
 export const FRAGILES = {
@@ -48,22 +50,23 @@ export function initCasse(state) {
   const C = state.casse = { par: new Map(), decor: new Uint8Array((map.decors || []).length), grille: new Map(), journal: [], seuils: new Set() };
   if (map.abri) return;
   const rng = graine(((map.seed || 0) ^ 0x2f6e2b1) >>> 0), mettre = (sorte, c, r, plus) => { const k = r * cols + c; C.par.set(k, { sorte, pv: PV[sorte], k, cases: [k], ...plus }); return k; };
-  for (const b of map.interieurs || []) {
+  for (const b of tousNiveaux(map)) {
     const [c0, r0, c1, r1] = b.rect, bord = (c, r) => c === c0 || r === r0 || c === c1 - 1 || r === r1 - 1;
-    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (grid[r * cols + c] === CLOISON) { const coin = (c === c0 || c === c1 - 1) && (r === r0 || r === r1 - 1); if (!coin) mettre(bord(c, r) ? 'mur' : 'cloison', c, r, { b }); }
-    for (const [c, r] of b.fenetres) grid[mettre('vitre', c, r, b.clouee ? { b, pv: 45 } : { b })] = VITRE;
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (grid[r * cols + c] === CLOISON) { const coin = (c === c0 || c === c1 - 1) && (r === r0 || r === r1 - 1); if (!coin && !(b.parent && bord(c, r))) mettre(bord(c, r) ? 'mur' : 'cloison', c, r, { b }); }
+    if (!b.parent) for (const [c, r] of b.fenetres) grid[mettre('vitre', c, r, b.clouee ? { b, pv: 45 } : { b })] = VITRE;
     for (const [c, r, cote] of b.portes) if (rng() < (b.fermee || PART_FERMEE)) {
       const k = mettre('porte', c, r, { b, cote }); grid[k] = PORTE;
       state.conteneurs.push({ id: state.conteneurs.length, x: (c + .5) * T, y: (r + .5) * T, sorte: 'porte', nom: 'la porte', verbe: 'Ouvrir', bref: 'OUVRIR', duree: .35, bruit: 2, alarme: 0, butin: [], k, discret: true, fouille: false });
     }
     for (const m of b.meubles) {
-      const c = m.fouille === undefined ? null : state.conteneurs[m.fouille]; if (c && FERMES.has(c.sorte)) continue;
+      const c = m.fouille === undefined ? null : state.conteneurs[m.fouille]; if ((c && FERMES.has(c.sorte)) || TIENNENT.has(m.sorte)) continue;
       const [poids, matiere] = MEUBLES[m.sorte] || ['moyen', 'bois'], o = { sorte: 'meuble', poids, matiere, pv: PV[poids], k: m.r * cols + m.c, cases: [], b, ref: m, c };
       for (let j = 0; j < m.p; j++) for (let i = 0; i < m.l; i++) { const k = (m.r + j) * cols + m.c + i; o.cases.push(k); C.par.set(k, o); }
     }
   }
   const SORTE = { [HAIE]: 'haie', [PALISSADE]: 'palissade', [GRILLAGE]: 'grillage', [SAC]: 'sac' };
-  for (let r = BORD; r < rows - BORD; r++) for (let c = BORD; c < cols - BORD; c++) { const s = SORTE[grid[r * cols + c]]; if (s && !C.par.has(r * cols + c)) mettre(s, c, r); }
+  const [z0, y0, z1, y1] = map.zones ? map.zones[0].rect : [0, 0, cols, rows];
+  for (let r = y0 + BORD; r < y1 - BORD; r++) for (let c = z0 + BORD; c < z1 - BORD; c++) { const s = SORTE[grid[r * cols + c]]; if (s && !C.par.has(r * cols + c)) mettre(s, c, r); }
   (map.decors || []).forEach((d, i) => { if (!FRAGILES[d.sorte] || d.c !== undefined) return; const k = Math.floor(d.y / T) * cols + Math.floor(d.x / T); let l = C.grille.get(k); if (!l) C.grille.set(k, l = []); l.push(i); });
 }
 

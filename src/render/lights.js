@@ -41,9 +41,10 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
     // sombre (0…1) : dans un intérieur sans courant ; le soleil reste, c'est le toit qui met l'intérieur à l'ombre. eclaire (0…1) : dans un intérieur éclairé.
     // carte : son air à elle (AIRS), surtout le jour. dedans (0…1) : dans une maison, il ne fait jamais plus noir que LUEUR ; renvoie ce qu'il a
     // fallu ajouter (0…1), à retirer de dehors (voile.js).
-    regler(h, sombre = 0, eclaire = 0, carte = '', dedans = 0) {
+    regler(h, sombre = 0, eclaire = 0, carte = '', dedans = 0, cave = 0) {   // cave (0…1) : sous terre, plus de soleil, à peine de quoi se cogner ; la lampe y sert
+      dedans *= 1 - .62 * cave; sombre = Math.max(sombre, cave * .9);
       ambianceDe(h, _a); teinter(_a, carte); ambiance.color.copy(_a.ac).lerp(NEON, eclaire); ambiance.intensity = _a.ai * (1 - .86 * sombre) * (1 - eclaire) + 1.5 * eclaire;
-      soleil.color.copy(_a.sc); soleil.intensity = _a.si;
+      soleil.color.copy(_a.sc); soleil.intensity = _a.si * (1 - .94 * cave);
       const manque = Math.max(0, 1 - ambiance.intensity / LUEUR) * dedans; ambiance.intensity += (LUEUR - ambiance.intensity) * (manque > 0 ? dedans : 0); ambiance.color.lerp(LUNE, manque * .7);
       return manque; },
     dispose() { scene.remove(g); soleil.dispose(); },

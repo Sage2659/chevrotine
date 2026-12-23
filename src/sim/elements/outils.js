@@ -19,12 +19,14 @@ export function terrain(map, rng, quartier = 1) {
   for (const b of map.interieurs || []) for (const [c, r] of b.portes) prendre((c + .5) * T, (r + .5) * T, 2.3);
   for (const z of map.zombies) if (z.ronde) { const [[a, b], [d, e]] = z.ronde, n = Math.ceil(Math.hypot(d - a, e - b) / 24) || 1; for (let i = 0; i <= n; i++) prendre(a + (d - a) * i / n, b + (e - b) * i / n, 1); }
 
+  // Ce que l’on rejoint à pied, portes fermées et escaliers compris : une arrière-cour enclavée ne reçoit rien.
+  const joint = new Uint8Array(cols * rows); { const f = []; for (const [x, y] of [map.start, ...map.conteneurs.filter(c => c.vers).map(c => c.vers)]) f.push(Math.floor(y / T) * cols + Math.floor(x / T)); for (const k of f) joint[k] = 1; for (let i = 0; i < f.length; i++) for (const s of [1, -1, cols, -cols]) { const k = f[i] + s; if (k >= 0 && k < joint.length && !joint[k] && (grid[k] === 23 || !isSolid(map, k))) { joint[k] = 1; f.push(k); } } }
   // Un rectangle dont le tour est libre lui aussi : ce qu'on y pose se contourne toujours.
   //   { sols, pres [x, y], max, min (cases), au (rect permis), si (c, r) , marge (0 : sans le tour) }
   function trouver(l, p, { sols = DEHORS, pres = null, max = Infinity, min = 0, au = null, si = null, marge = 1 } = {}) {
     const L = [], [a0, b0, a1, b1] = au || [4, 4, cols - 4, rows - 4];
     for (let r = b0; r <= b1 - p; r++) for (let c = a0; c <= a1 - l; c++) {
-      if (!sols.includes(grid[r * cols + c]) || pris.has(r * cols + c)) continue;
+      if (!sols.includes(grid[r * cols + c]) || pris.has(r * cols + c) || !joint[r * cols + c]) continue;
       const d = pres ? Math.hypot(c + l / 2 - pres[0] / T, r + p / 2 - pres[1] / T) : 0; if (d > max || d < min) continue;
       let bon = true; for (let j = -marge; j < p + marge && bon; j++) for (let i = -marge; i < l + marge && bon; i++) { const k = (r + j) * cols + c + i, coeur = i >= 0 && j >= 0 && i < l && j < p; if (!(coeur ? sols.includes(grid[k]) : libre(grid[k])) || (coeur && pris.has(k))) bon = false; }
       if (bon && (!si || si(c, r))) L.push([d, c, r]);
@@ -38,7 +40,7 @@ export function terrain(map, rng, quartier = 1) {
   function contreMur(b, { cotes = 'SEWN', si = null, trou = false, large = false } = {}) {
     const [c0, r0, c1, r1] = b.rect, ouv = new Set([...b.portes, ...b.fenetres].map(q => q[0] + ',' + q[1])), L = [];
     for (const k of cotes) { const [dx, dy] = DIR[k]; for (let i = 1; i < (k === 'N' || k === 'S' ? c1 - c0 : r1 - r0) - 1; i++) {
-      const c = k === 'W' ? c0 : k === 'E' ? c1 - 1 : c0 + i, r = k === 'N' ? r0 : k === 'S' ? r1 - 1 : r0 + i; if (ouv.has(c + ',' + r) || !libre(lire(c + dx, r + dy)) || (!large && pris.has((r + dy) * cols + c + dx)) || (trou && lire(c - dx, r - dy) !== CARRELAGE) || (si && !si(c - dx, r - dy))) continue;
+      const c = k === 'W' ? c0 : k === 'E' ? c1 - 1 : c0 + i, r = k === 'N' ? r0 : k === 'S' ? r1 - 1 : r0 + i; if (ouv.has(c + ',' + r) || !libre(lire(c + dx, r + dy)) || !joint[(r + dy) * cols + c + dx] || (!large && pris.has((r + dy) * cols + c + dx)) || (trou && lire(c - dx, r - dy) !== CARRELAGE) || (si && !si(c - dx, r - dy))) continue;
       L.push({ k, c, r, x: (c + .5 + dx * .62) * T, y: (r + .5 + dy * .62) * T, n: cotes.indexOf(k) < 2 ? 0 : 1 });
     } }
     if (!L.length) return null; const m = Math.min(...L.map(q => q.n)), q = unDe(L.filter(o => o.n === m)); prendre(q.x, q.y, 1); return q;

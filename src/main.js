@@ -268,7 +268,7 @@ try {
       view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
     } else { view.setZoomEnPlus(1); const k = p.toit ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, saut = z !== zoneCam; zoneCam = z; view.follow(p.x - k, p.y - k, dt, saut); }   // sur un toit, la caméra monte avec lui
     let manque = 0;
-    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre);   // l'heure se lit dans la lumière
+    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave);   // l'heure se lit dans la lumière
     voile.sync(view, interieurs, manque);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);

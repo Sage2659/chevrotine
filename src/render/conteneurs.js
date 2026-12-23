@@ -9,10 +9,11 @@ import { buildWeaponModel, CUBE_ARME } from './weaponModels.js';
 import { corpsCivil } from './civils.js';
 import { hayon, poseVoitures } from './cityProps.js';
 import { materiauVoxel } from './voxel.js';
+import { battant, gout } from './meubles.js';
 import { RARETES } from '../sim/inventaire.js';
 import { memeNiveau } from '../sim/couvert.js';
 import { isSolid } from '../sim/arena.js';
-import { chezQui } from '../sim/interieurs.js';
+import { chezQui, tousNiveaux } from '../sim/interieurs.js';
 
 // Boîtes : [largeur, hauteur, profondeur, couleur, décalage en z, hauteur du bas, décalage en x] (unités ; 36 = 1 m).
 const DROITS = new Set(['chariot', 'casier', 'armoire', 'pharmacie', 'distributeur']);   // parallèles aux murs, face au sud du plan
@@ -33,16 +34,8 @@ const FORMES = {
   munitions: [[40, 16, 24, '#56623c', 0], [41, 3, 25, '#3b4429', 0], [12, 4, 25.5, '#d8c33a', 0]],
 };
 
-// Ce qui s'ouvre, par meuble (render/meubles.js) : [largeur, hauteur, épaisseur, couleur], charnière [a, y, b] dans le repère du meuble (a le long du mur, b depuis
-// le mur), axe ('y' : porte, 'x' : couvercle, 'z' : tiroir) et course (radians ou unités). fond : le noir qu'on découvre.
-const BATTANTS = {
-  frigo: { p: [35, 45, 2, '#c2c1b6'], c: [6, 2, 34.4], axe: 'y', a: -1.9 }, armoire: { p: [18, 79, 2, '#8a6844'], c: [5, 5, 32.6], axe: 'y', a: -2 }, placardHaut: { p: [18, 37, 1.6, '#aeb3a4'], c: [5, 44, 28.6], axe: 'y', a: -2 },
-  evier: { p: [21, 25, 1.6, '#aeb3a4'], c: [4, 4, 34.6], axe: 'y', a: -1.9 }, buffet: { p: [24, 23, 1.6, '#93704a'], c: [6, 5, 32.6], axe: 'y', a: -1.9 }, commode: { p: [36, 9, 13, '#93704a'], c: [6, 26, 18], axe: 'z', a: 12 },
-  casier: { p: [18, 76, 1.8, '#79846a'], c: [5, 4, 28.8], axe: 'y', a: -2.1 }, armoireSoins: { p: [17, 64, 1.4, '#7f9aa0'], c: [6, 8, 28.4], axe: 'y', a: -2 }, lavabo: { p: [28, 30, 1.6, '#8fa3a6'], c: [10, 49, 7.8], axe: 'y', a: -1.9 },
-  vitrineFroide: { p: [44, 70, 1.4, '#4a6068'], c: [3, 6, 32.4], axe: 'y', a: -1.4 }, comptoir: { p: [20, 4, 12, '#5c6367'], c: [19, 43, 26], axe: 'z', a: 11 }, monnayeur: { p: [20, 12, 1.4, '#7f878c'], c: [14, 52, 15.6], axe: 'y', a: -1.9 },
-  comptoirArmes: { p: [18, 4, 12, '#5c6367'], c: [10, 36, 28], axe: 'z', a: 12 }, bureau: { p: [18, 8, 14, '#93704a'], c: [6, 17, 24], axe: 'z', a: 13 }, etabli: { p: [26, 5, 16, '#6d7178'], c: [40, 24, 18], axe: 'z', a: 14 }, classeurs: { p: [16, 12, 14, '#8f978a'], c: [5, 33, 16], axe: 'z', a: 14 },
-  caisseBois: { p: [40, 4, 30, '#8a6640'], c: [4, 30, 5], axe: 'x', a: -1.7 }, caisseMun: { p: [40, 3, 26, '#4a5534'], c: [4, 19, 5], axe: 'x', a: -1.6 },
-};
+// Ce qui s'ouvre, meuble par meuble : battant(m, style) de meubles.js. { p [largeur, hauteur, épaisseur, couleur], c charnière [a, y, b] dans le repère du meuble (a le long du mur, b depuis
+// le mur), axe ('y' : porte, 'x' : couvercle, 'z' : tiroir), a : course (radians ou unités) }. Derrière une porte ou un couvercle, le noir qu'on découvre.
 const TOUR = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 };
 const ECLATS = 24, ECLAT_M = 8.5 * 24, OUVRE_S = .38;   // éclats montrés à la fois, à quelle distance [u] ; durée d'une ouverture
 const elan = t => { const u = t - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; };   // dépasse un peu, puis revient
@@ -74,6 +67,7 @@ export function createConteneurs(scene) {
   const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 6, Math.PI / 4, 0, 'YXZ')), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   let liste = null, objets = [], glaciere = null, faits = 0, meubles = null, poses = [], t = 0;
   const chez = (map, c) => (c.toit && map.toits ? map.toits[c.toit - 1] : chezQui(map, c.x, c.y));   // un toit rasé (rase.js) emporte aussi ce qu'il porte
+  const styles = new Map();                        // meuble → le goût de sa maison (mobilier/outils.js)
   const maisons = new Map();                       // ce qui est dans une maison disparaît avec elle quand elle devient une dalle (interieurs.js : b.masse)
   function vider() { for (const o of objets) o.groupe.removeFromParent(); for (const q of maisons.values()) g.remove(q); maisons.clear(); objets = []; liste = null; faits = 0; eclats.visible = false; if (glaciere) g.remove(glaciere.groupe); glaciere = null; }
 
@@ -86,8 +80,8 @@ export function createConteneurs(scene) {
     groupe.position.set(p.x, 0, p.y); groupe.rotation.y = Math.PI / 2 - p.ang; return { groupe, bras: l, p, soloOuvert: true };   // fermé, le coffre fait partie de la voiture
   }
   function meuble(c, m) {
-    const B = BATTANTS[m.sorte], groupe = new THREE.Group(); groupe.position.set(c.pied[0], 0, c.pied[1]); groupe.rotation.y = TOUR[c.dos]; if (!B) return { groupe, bras: [] };
-    const W = Math.max(m.l, m.p) * 48, [w, h, d, couleur] = B.p, [a, y, b] = B.c, x0 = a - W / 2, z0 = b - 24, l = [];
+    const B = battant(m, gout(styles.get(m))), groupe = new THREE.Group(); groupe.position.set(c.pied[0], 0, c.pied[1]); groupe.rotation.y = TOUR[c.dos]; if (!B) return { groupe, bras: [] };
+    const [w, h, d, couleur] = B.p, [a, y, b] = B.c, x0 = a - B.W / 2, z0 = b - B.Z / 2 - B.recul, l = [];
     if (B.axe === 'y') { l.push(bras(groupe, boite(w, h, d, couleur, w / 2, h / 2, d / 2), [x0, y, z0], 'y', B.a)); groupe.add(boite(w - 2, h - 2, .5, '#0e0f10', x0 + w / 2, y + h / 2, z0 - .1)); }
     else if (B.axe === 'x') { l.push(bras(groupe, boite(w, h, d, couleur, 0, h / 2, d / 2), [x0 + w / 2, y, z0], 'x', B.a)); groupe.add(boite(w - 4, .6, d - 4, '#0e0f10', x0 + w / 2, y + .2, z0 + d / 2)); }
     else l.push(bras(groupe, boite(w, h, d, couleur, w / 2, h / 2, d / 2), [x0, y, z0], 'z', B.a));
@@ -122,7 +116,7 @@ export function createConteneurs(scene) {
   }
   function construire(state) {
     vider(); liste = state.conteneurs; poses = state.map.cars && state.map.cars.length ? poseVoitures(state.map) : [];
-    meubles = new Map(); for (const b of state.map.interieurs || []) for (const m of b.meubles) if (m.fouille !== undefined) meubles.set(m.fouille, m);
+    meubles = new Map(); for (const b of tousNiveaux(state.map)) for (const m of b.meubles) if (m.fouille !== undefined) { meubles.set(m.fouille, m); styles.set(m, b.style); }
     const q = liste.find(c => c.sorte === 'glaciere');
     if (q) { const groupe = new THREE.Group(), m = buildWeaponModel('glaciere'); m.position.set(-13 * CUBE_ARME, 14 * CUBE_ARME, 0); groupe.add(m); groupe.rotation.y = .5; m.traverse(o => { o.castShadow = true; }); g.add(groupe); glaciere = { c: q, groupe }; }
   }
@@ -143,7 +137,7 @@ export function createConteneurs(scene) {
       if (liste !== state.conteneurs) construire(state); t += dt;
       const retourne = !!(state.map.plan && state.map.plan.retourne); while (faits < liste.length) ajouter(liste[faits++], state, retourne);   // une arme posée s'ajoute en cours de partie
       if (glaciere) { const c = glaciere.c, porte = state.player.porte === c; glaciere.groupe.visible = !porte; glaciere.groupe.position.set(c.x, 0, c.y); }   // par terre ; portée, elle est dans ses mains (actors.js)
-      for (const [b, q] of maisons) q.visible = !b.masse;
+      const ici = chez(state.map, state.player); for (const [b, q] of maisons) q.visible = b.parent ? b === ici : !b.masse;   // un étage : rien que celui où il est
       for (const o of objets) {
         if (o.tourne) { o.groupe.visible = !o.c.fouille; o.tourne.rotation.y = t * 1.1 + o.c.id; o.tourne.position.y = 17 + 2 * Math.sin(t * 2 + o.c.id); continue; }
         if (o.fouille !== o.c.fouille) { o.fouille = o.c.fouille; if (o.boites) for (const m of o.boites) m.material = mat(m.userData.couleur, o.fouille); if (o.soloOuvert) o.groupe.visible = o.fouille; if (!o.fouille) o.t = 0; }

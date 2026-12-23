@@ -3,10 +3,13 @@
 //   map.zones : [{ id, nom, rect [c0, r0, c1, r1] (cases), noir (jamais de jour) }] ; la zone 0 est la rue. Absent ailleurs : tout est
 //   dans la zone 0.
 //   zoneEn(map, x, y) → rang ; memeZone(map, a, b) ; prochain(state, zone, but, de, vers) → le passage à prendre depuis `zone` vers la zone `but`
-//   Poursuite : state.rogue.traque { zone, x, y, vers, champ, t } : par où le héros vient de passer ; les zombies alertés le suivent.
+//   Les maisons à étage et les caves (interieurs.js) sont des zones aussi : maison, de (rect du bâtiment dans la rue) ; dansLaRue(map, x, y).
+//   Poursuite : state.rogue.traque { zone, x, y, vers, champ, t } : par où le héros vient de passer ; les zombies alertés le suivent. pistes : pareil, zone par zone, s’il a pris plusieurs escaliers.
 import { computeField, fieldStep } from './field.js';
+import { forcer } from './casse.js';
 
 export const TRAQUE_S = 16, ENTRE_DEUX_S = .9;       // s : temps qu'ont les zombies pour suivre ; entre deux dans l'escalier
+export const PLANCHER = .6;                          // part du bruit qui passe d’un étage à la rue
 
 export function zoneEn(map, x, y) {
   if (!map.zones) return 0;
@@ -15,6 +18,10 @@ export function zoneEn(map, x, y) {
   return 0;
 }
 export const memeZone = (map, a, b) => !map.zones || zoneEn(map, a.x, a.y) === zoneEn(map, b.x, b.y);
+// Étages et caves des maisons (interieurs.js) : le point de la rue au-dessous ou au-dessus de celui-ci ; null ailleurs.
+export function dansLaRue(map, x, y) {
+  const z = map.zones && map.zones[zoneEn(map, x, y)]; return z && z.maison ? [x + (z.de[0] - z.rect[0]) * map.tile, y + (z.de[1] - z.rect[1]) * map.tile] : null;
+}
 const passages = state => state.conteneurs.filter(c => c.sorte === 'escalier');
 
 // Premier passage du chemin le plus court à vol d'oiseau, de la position `de` (zone `zone`) à la position `vers` (zone `but`) ; null si
@@ -36,7 +43,8 @@ export function prochain(state, zone, but, de = state.player, vers = null) {
 // Le héros prend le passage c. Ceux qui l'ont vu partir le suivent un moment.
 export function franchir(state, c) {
   const p = state.player, r = state.rogue, { map } = state, T = map.tile;
-  r.traque = { zone: c.zone, x: c.x, y: c.y, vers: c.vers.slice(), t: TRAQUE_S, libreA: state.time + 1.2, champ: computeField(map, Math.floor(p.x / T), Math.floor(p.y / T), { max: map.fieldMax }) };
+  (r.pistes = r.pistes || {})[c.zone] = r.traque = { zone: c.zone, x: c.x, y: c.y, vers: c.vers.slice(), t: TRAQUE_S, libreA: state.time + 1.2, champ: computeField(map, Math.floor(p.x / T), Math.floor(p.y / T), { max: map.fieldMax }) };
+  delete r.pistes[c.versZone];
   [p.x, p.y] = c.vers;
   state.events.push({ type: 'passage', x: p.x, y: p.y, haut: !!c.haut });
 }
@@ -51,15 +59,17 @@ export function parLEscalier(state) {
 // Un zombie alerté dont le héros a changé de zone : il va à l'escalier et le prend à son tour. Ceux d'une horde savent toujours où il
 // est. bouger : moveEnemy (game.js). Vrai s'il a agi.
 export function suivre(state, e, dt, bouger, spawnPoint) {
-  const r = state.rogue, t = r.traque, T = state.map.tile;
+  const r = state.rogue, zone = zoneEn(state.map, e.x, e.y), t = (r.traque && r.traque.zone === zone ? r.traque : r.pistes && r.pistes[zone]), T = state.map.tile;
   const arriver = ([x, y]) => { e.x = x; e.y = y; e.stagger = Math.max(e.stagger, .4); e.lent = 0; e.perduT2 = e.perduT = 0; r.passeA = state.time + ENTRE_DEUX_S; };
-  if (t && zoneEn(state.map, e.x, e.y) === t.zone) {
+  if (t) {
     const d = Math.hypot(t.x - e.x, t.y - e.y);
     if (d < e.r + 34) { if (state.time >= Math.max(t.libreA, r.passeA)) { arriver(t.vers); return true; } e.anim = 'idle'; return true; }
-    const s = fieldStep(state.map, t.champ, e.x, e.y), dx = s && d > T ? s.dc : t.x - e.x, dy = s && d > T ? s.dr : t.y - e.y, m = Math.hypot(dx, dy) || 1;
+    const o = fieldStep(state.map, t.champ, e.x, e.y); if (o && forcer(state, e, o.c, o.r, 1)) { bouger(state, e, dt, 0, 0); e.anim = e.atkAnim > 0 ? 'attack' : 'idle'; return true; }   // la porte était fermée
+    const dx = o && d > T ? o.dc : t.x - e.x, dy = o && d > T ? o.dr : t.y - e.y, m = Math.hypot(dx, dy) || 1;
     e.ang = Math.atan2(dy, dx); bouger(state, e, dt, dx / m, dy / m); e.anim = e.crawl ? 'crawl' : e.type === 'runner' ? 'run' : 'walk'; return true;
   }
   if (!e.horde || state.time < r.passeA) return !!e.horde;
+  const ici = zoneEn(state.map, state.player.x, state.player.y); if (state.map.zones[ici].maison) return false;   // chez les gens, elle ne monte que par l’escalier qu’il a pris
   const p = spawnPoint(state); if (p) arriver(p); else r.passeA = state.time + 1;
   return true;
 }

@@ -1,101 +1,30 @@
-// Meubles des maisons et des boutiques (sim/interieurs.js : PIECES), en boîtes. Repère d'un meuble : a le long du mur, b depuis le mur.
-//   poserMeuble(B, m) : ajoute à B (boîtes de decor.js) le meuble m { sorte, c, r, l, p, dos (côté du mur), v } dans le repère de la carte.
-import * as THREE from 'three';
+// Meubles des bâtiments (sim/interieurs.js, sim/plans.js), en boîtes. Les dessins sont dans mobilier/ : maison.js, boutiques.js ; outils.js : le repère, le goût d'une maison.
+//   poserMeuble(B, m, S) : ajoute à B (boîtes de decor.js) le meuble m { sorte, c, r, l, p, dos (côté du mur), v, mince, fen } ; S : gout(b.style), les couleurs de la maison
+//   battant(m, S) → ce qui s'ouvre quand on le fouille { W, Z, recul, p, c, axe, a } ou null (conteneurs.js)
 import { TILE_VILLE as T } from '../sim/city.js';
 import { alea } from './decor.js';
+import { MAISON, OUVRE_MAISON, BOUGIES } from './mobilier/maison.js';
+import { BOUTIQUES, OUVRE_BOUTIQUES } from './mobilier/boutiques.js';
+import { gout, pieces } from './mobilier/outils.js';
 
-export const BOIS = '#7a5a3a', BOIS_2 = '#5b422b', NOIR = '#1d1e21', METAL = '#7f878c', METAL_2 = '#5c6367', SANG = '#5a1613', LUEUR = '#ffb45a';
-export const DRAPS = ['#7a3b3b', '#4a5d74', '#66704f', '#8a7a5a'];
-const LIVRES = ['#7a3b34', '#3f5566', '#8a7a4a', '#4c5a4a', '#5a4a6a', '#a3a08e'], BOITES = ['#b04a36', '#c9a13e', '#4a7a8a', '#6a8a4a', '#c9c2b0', '#8a5a8a'];
-export const teinte = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
-const boite = x => BOITES[Math.floor(x * 6)];
-
-// (P, W, q) : P(a, y, b, largeur, hauteur, profondeur, couleur) pose une boîte ; W : largeur du meuble ; q(i) : tirage fixe 0…1.
-const M = {
-  canape(P, W, q) {
-    const c = DRAPS[Math.floor(q(1) * 4)]; P(4, 0, 6, W - 8, 16, 34, teinte(c, .7)); P(4, 16, 6, W - 8, 20, 10, c); P(4, 16, 6, 9, 11, 34, c); P(W - 13, 16, 6, 9, 11, 34, c);
-    for (let i = 0; i < 2; i++) P(15 + i * (W - 30) / 2, 16, 16, (W - 34) / 2, 5, 23, teinte(c, 1.15)); if (q(2) < .5) P(20, 21, 18, 26, 1, 16, SANG); else P(W - 34, 21, 15, 15, 12, 6, '#a58a4a');
-  },
-  tele(P, W, q) {
-    P(3, 0, 8, W - 6, 18, 26, BOIS_2); P(5, 4, 34, W - 10, 9, 1, '#3a2c1f'); P(5, 20, 14, W - 10, 28, 5, NOIR); P(8, 23, 19, W - 16, 22, 1, q(1) < .5 ? '#2c3a44' : '#15171a');
-    if (q(1) < .5) for (let i = 0; i < 4; i++) P(14 + i * 5, 26 + i * 4, 20, 7, 1, .6, '#9aa3a9');
-  },
-  bibliotheque(P, W, q) {
-    P(2, 0, 2, W - 4, 88, 20, BOIS_2);
-    for (let e = 0; e < 4; e++) { P(4, 4 + e * 21, 8, W - 8, 18, 15, '#2c2118'); for (let i = 0, x = 5; x < W - 12; i++) { const l = 3 + Math.floor(q(e * 9 + i) * 4); if (q(e * 7 + i + 40) < .72) P(x, 4 + e * 21, 10, l, 11 + q(i + e) * 6, 14, LIVRES[Math.floor(q(i * 3 + e) * 6)]); x += l + .5; } }
-  },
-  buffet(P, W, q) {
-    P(3, 0, 3, W - 6, 32, 28, BOIS); P(2, 32, 2, W - 4, 3, 30, BOIS_2); for (let i = 0; i < 3; i++) P(6 + i * (W - 10) / 3, 5, 31, (W - 22) / 3, 23, 1.4, teinte(BOIS, 1.15));
-    P(14, 35, 10, 8, 13, 8, '#8a4a3a'); P(16, 48, 12, 3, 8, 3, '#4f6b3a'); P(W - 34, 35, 9, 18, 15, 3, '#3a3026'); P(W - 32, 37, 12, 14, 11, 1, '#a89a7a'); if (q(1) < .5) P(40, 35, 14, 12, 2, 10, '#d8cda8');
-  },
-  fauteuil(P, W, q) { const c = DRAPS[Math.floor(q(3) * 4)]; P(6, 0, 6, 36, 15, 34, teinte(c, .7)); P(6, 15, 6, 36, 23, 9, c); P(6, 15, 6, 8, 10, 34, c); P(34, 15, 6, 8, 10, 34, c); P(14, 15, 15, 20, 4, 23, teinte(c, 1.15)); },
-  tableBasse(P, W, q) { P(5, 13, 9, 38, 3, 28, BOIS); for (const a of [7, 38]) for (const b of [11, 32]) P(a, 0, b, 3, 13, 3, BOIS_2); P(12, 16, 16, 12, 1, 9, '#c9c3b0'); P(28, 16, 22, 5, 7, 5, q(1) < .5 ? '#4f6b3a' : '#b04a36'); P(14, 1, 40, 9, 1, 8, '#a8a08c'); },
-  evier(P, W, q) {
-    const n = 4, l = (W - 6) / n; P(1, 0, 3, W - 2, 32, 30, '#8a8f84'); P(0, 32, 2, W, 3, 33, '#4a4540'); P(W / 2 - 13, 32.5, 9, 26, 3, 18, METAL); P(W / 2 - 1, 35, 6, 2, 10, 2, METAL); P(W / 2 - 1, 44, 6, 2, 2, 9, METAL);
-    for (let i = 0; i < n; i++) { P(4 + i * l, 4, 33, l - 2, 25, 1.4, '#a3a899'); P(4 + i * l, 64, 17, l - 2, 22, 1.4, i === 2 && q(1) < .6 ? '#1f1d1a' : '#a3a899'); P(8 + i * 7, 35 + (i % 2) * 2, 18, 9, 2, 9, '#c9c3b5'); }
-    P(2, 62, 2, W - 4, 26, 15, '#8a8f84');
-  },
-  frigo(P) { P(6, 0, 4, 36, 76, 30, '#b4b3a8'); P(6, 48, 34, 36, 1.5, 1, '#6a6a64'); P(10, 54, 34, 2, 14, 2.4, METAL_2); P(10, 24, 34, 2, 18, 2.4, METAL_2); P(22, 58, 34, 7, 8, .8, '#c9a13e'); P(31, 52, 34, 6, 7, .8, '#c9c3b0'); P(12, 76, 8, 22, 8, 18, '#7a5a3a'); },
-  cuisiniere(P, W, q) { P(5, 0, 3, 38, 34, 31, '#a9a89e'); P(5, 34, 3, 38, 2, 31, NOIR); P(9, 6, 34, 30, 19, 1.2, '#22262a'); P(9, 27, 34, 30, 2, 2.6, METAL); P(5, 36, 3, 38, 10, 4, '#8d8c84'); P(12, 36, 14, 15, 9, 13, q(1) < .5 ? '#7a2f2a' : METAL_2); P(3, 66, 2, 42, 9, 24, METAL_2); },
-  placardHaut(P) { P(3, 0, 3, 42, 84, 24, '#8a8f84'); for (const a of [5, 25]) { P(a, 3, 27, 18, 38, 1.4, '#a3a899'); P(a, 44, 27, 18, 37, 1.4, '#a3a899'); } },
-  table(P, W, q) { P(4, 27, 6, 40, 3, 36, BOIS); for (const a of [7, 37]) for (const b of [9, 35]) P(a, 0, b, 4, 27, 4, BOIS_2); P(10, 30, 12, 11, 1, 11, '#c9c3b5'); P(27, 30, 25, 11, 1, 11, '#c9c3b5'); P(23, 30, 17, 4, 12, 4, '#3f5a3a'); P(-6, 1, 12, 14, 3, 14, BOIS_2); if (q(1) < .6) P(30, 30, 12, 7, 2, 3, SANG); },
-  lit(P, W, q) {
-    const c = DRAPS[Math.floor(q(5) * 4)]; P(3, 0, 1, 42, 40, 4, BOIS_2); P(4, 6, 4, 40, 10, 42, BOIS_2); P(5, 16, 5, 38, 7, 41, '#b9b2a0'); P(8, 23, 7, 14, 5, 10, '#c9c4b4'); P(26, 23, 7, 14, 5, 10, '#c9c4b4'); P(4, 20, 22, 40, 5, 25, c); P(-2, 4, 26, 6, 18, 18, c);
-    if (q(6) < .4) P(14, 25.2, 24, 18, .8, 16, SANG);
-  },
-  armoire(P) { P(3, 0, 3, 42, 90, 28, BOIS_2); for (const a of [5, 25]) P(a, 5, 31, 18, 80, 1.6, BOIS); P(20, 40, 32, 1.6, 9, 2, METAL); P(26, 40, 32, 1.6, 9, 2, METAL); P(9, 90, 8, 28, 10, 18, '#6a5a44'); },
-  commode(P, W, q) { P(4, 0, 3, 40, 36, 26, BOIS); for (let i = 0; i < 3; i++) P(6, 4 + i * 11, 29, 36, 9, i === 1 && q(1) < .5 ? 9 : 1.6, teinte(BOIS, 1.18)); P(8, 36, 8, 12, 14, 3, '#3a3026'); P(28, 36, 9, 7, 10, 7, '#c9a13e'); if (q(1) < .5) P(9, 23, 30, 22, 4, 8, DRAPS[1]); },
-  chevet(P) { P(10, 0, 4, 28, 22, 24, BOIS); P(12, 5, 28, 24, 11, 1.4, teinte(BOIS, 1.18)); P(20, 22, 12, 6, 9, 6, '#6a5a44'); P(15, 31, 7, 16, 11, 16, '#b8a67c'); },
-  litEnfant(P) { P(3, 0, 2, 40, 34, 4, '#a3544a'); P(5, 6, 5, 36, 9, 40, '#a3544a'); P(6, 15, 6, 34, 6, 38, '#c4bfae'); P(13, 21, 8, 18, 4, 9, '#d2cdbf'); P(5, 18, 20, 36, 5, 25, '#4a7a8a'); P(8, 23, 30, 8, 9, 7, '#8a6238'); P(9, 32, 31, 6, 6, 5, '#8a6238'); },
-  coffreJouets(P) { P(5, 0, 5, 38, 20, 24, '#4a7a8a'); P(5, 20, 3, 38, 14, 3, '#5f93a3'); P(12, 18, 12, 9, 7, 9, '#c9a13e'); P(26, 18, 12, 8, 9, 8, '#a3544a'); P(8, 1, 34, 7, 7, 7, '#6a8a4a'); P(21, 1, 36, 7, 4, 10, '#b04a36'); P(35, 1, 34, 6, 6, 6, '#c9c2b0'); },
-  baignoire(P, W, q) { P(3, 0, 3, 42, 24, 40, '#c2c6c2'); P(8, 21, 8, 32, 3.4, 30, q(1) < .5 ? '#4a1512' : '#5a6a66'); P(22, 24, 3, 4, 10, 4, METAL); P(3, 66, 41, 42, 1.4, 1.4, METAL); P(3, 6, 42, 14, 60, 1, '#8fa6a6'); },
-  lavabo(P, W, q) { P(10, 0, 4, 28, 26, 22, '#a9aea8'); P(8, 26, 3, 32, 6, 26, '#c9ccc8'); P(13, 30, 9, 22, 2.4, 15, '#8b9694'); P(22, 32, 4, 3, 7, 3, METAL); P(9, 48, 1, 30, 32, 6, '#a9b4b2'); P(11, 50, 7, 26, 28, .8, '#5f7478'); if (q(1) < .6) P(20, 54, 7.6, 10, 16, .6, '#c3cacd'); },
-  wc(P) { P(14, 0, 14, 20, 16, 22, '#c2c6c2'); P(12, 16, 12, 24, 3, 25, '#d0d3cf'); P(12, 10, 2, 24, 26, 11, '#c2c6c2'); P(36, 1, 20, 6, 6, 6, '#c9c4b4'); },
-  etabli(P, W, q) {
-    P(3, 30, 3, W - 6, 4, 32, BOIS); for (const a of [5, W - 11]) for (const b of [5, 28]) P(a, 0, b, 5, 30, 5, BOIS_2); P(5, 10, 5, W - 10, 3, 28, BOIS_2); P(4, 44, 0, W - 8, 40, 2, '#5a4a38');
-    for (let i = 0; i < 6; i++) P(9 + i * (W - 20) / 6, 52 + (i % 2) * 7, 2, 3, 20, 2, i % 3 ? METAL : '#b04a36'); P(12, 34, 10, 26, 13, 14, '#a3322a'); P(W - 30, 34, 12, 12, 9, 12, METAL_2); P(16, 13, 9, 30, 13, 18, q(1) < .5 ? '#6d7178' : '#8f6a42');
-  },
-  etagere(P, W, q) { for (const a of [3, 42]) for (const b of [4, 28]) P(a, 0, b, 3, 80, 3, METAL_2); for (let e = 0; e < 4; e++) { P(3, 6 + e * 23, 4, 42, 2, 27, METAL); for (let i = 0; i < 3; i++) if (q(e * 5 + i) < .75) P(7 + i * 12, 8 + e * 23, 9 + q(i) * 5, 10, 8 + q(e + i) * 9, 14, boite(q(e * 3 + i + 9))); } },
-  chaudiere(P) { P(11, 4, 6, 26, 70, 26, '#8a8f8c'); P(11, 0, 6, 26, 4, 26, NOIR); P(16, 14, 32, 16, 12, 1.4, '#3a3f42'); P(20, 74, 14, 8, 22, 8, METAL_2); P(37, 20, 10, 4, 60, 4, '#8a5a3a'); },
-  matelas(P, W, q) { P(3, 1, 3, 42, 7, 44, '#9a927c'); P(8, 8, 6, 28, 5, 12, '#b3ab96'); P(3, 6, 20, 40, 4, 26, DRAPS[Math.floor(q(2) * 4)]); P(12, 8, 22, 13, 3, 11, SANG); },
-  cartons(P) { P(4, 0, 5, 24, 20, 22, '#8f6a42'); P(5, 20, 7, 20, 15, 18, '#a17a4c'); P(28, 0, 8, 17, 15, 17, '#7f5c38'); P(4, 9, 27, 24, 3, .8, '#c9b98a'); P(29, 15, 10, 14, 4, 12, '#4a5a44'); },
-  bougies(P) { P(8, 0, 8, 30, 16, 20, '#6a4c30'); for (const [a, b, h] of BOUGIES) P(a, 16, b, 3, h, 3, '#d0c5a0'); P(12, 1, 32, 16, 1, 9, '#a8a08c'); },
-  comptoir(P, W, q) {
-    P(1, 0, 20, W - 2, 38, 18, '#6a5a48'); P(0, 38, 16, W, 4, 26, '#4a3a2c'); P(3, 14, 38, W - 6, 6, 1, '#a63a30'); P(18, 42, 20, 22, 14, 16, NOIR); P(20, 50, 34, 14, 6, 5, METAL_2); P(W - 32, 42, 22, 14, 12, 12, '#a89a6a'); P(4, 60, 0, W - 8, 3, 12, BOIS_2);
-    for (let i = 0; i < 7; i++) if (q(i) < .7) P(8 + i * (W - 16) / 7, 63, 3, 5, 12, 5, boite(q(i + 9)));
-  },
-  vitrineFroide(P, W, q) {
-    P(1, 0, 3, W - 2, 88, 28, '#4a5558'); P(3, 6, 14, W - 6, 72, 17.4, '#2a3a40');
-    for (let e = 0; e < 4; e++) { P(3, 10 + e * 17, 14, W - 6, 1.6, 18, METAL); for (let i = 0; i < 10; i++) if (q(e * 11 + i) < .4) P(6 + i * (W - 12) / 10, 11.6 + e * 17, 27, 5, 9, 5, boite(q(i + e * 3))); }
-    P(1, 80, 31, W - 2, 8, 2, '#a5452f'); P(W / 2 - 1, 4, 31, 2, 76, 1.8, METAL);
-  },
-  rayon(P, W, q) {
-    P(2, 0, 3, 44, 70, 6, '#8a8574'); for (let e = 0; e < 4; e++) { P(2, 3 + e * 17, 8, 44, 2, 20, '#a39e8c'); for (let i = 0; i < 6; i++) if (q(e * 7 + i) < .55) P(4 + i * 7, 5 + e * 17, 12 + q(i) * 5, 6, 7 + q(e + i) * 6, 8, boite(q(i * 2 + e))); }
-    for (let i = 0; i < 3; i++) P(6 + i * 13, 1, 32 + q(i + 3) * 8, 6, 5, 6, boite(q(i + 30)));
-  },
-  gondole(P, W, q) { P(6, 0, 4, 36, 6, 40, '#6a6558'); P(22, 6, 6, 4, 46, 36, '#8a8574'); for (let e = 0; e < 3; e++) { P(8, 8 + e * 15, 6, 32, 2, 36, '#a39e8c'); for (let i = 0; i < 5; i++) for (const a of [10, 29]) if (q(e * 9 + i + a) < .5) P(a, 10 + e * 15, 8 + i * 7, 8, 9, 6, boite(q(i + e + a))); } },
-  armoireSoins(P) { P(4, 0, 3, 40, 84, 24, '#b9bdb6'); P(6, 8, 27, 17, 64, 1.2, '#6f8a90'); P(25, 8, 27, 17, 64, 1.2, '#6f8a90'); P(18, 76, 27, 12, 3, 1.6, '#a8322b'); P(22.5, 71.5, 27, 3, 12, 1.7, '#a8322b'); },
-  machines(P, W, q) { for (let i = 0; i < W / 32; i++) { const a = 1 + i * 32; P(a, 0, 3, 30, 40, 30, '#a9b0ae'); P(a + 6, 9, 33, 18, 18, 1.4, METAL_2); P(a + 8, 11, 34, 14, 14, 1, q(i) < .4 ? '#0f1214' : '#2c4048'); P(a + 2, 32, 33, 26, 5, 1.2, '#5f7a80'); P(a, 46, 3, 30, 36, 26, '#9aa19f'); P(a + 6, 54, 29, 18, 18, 1.4, '#22282b'); } },
-  monnayeur(P) { P(10, 26, 2, 28, 46, 12, '#5f7a80'); P(14, 52, 14, 20, 12, 1.2, '#22282b'); P(18, 34, 14, 12, 8, 2, NOIR); P(14, 66, 14, 20, 4, 1.4, '#c9a13e'); },
-  chaises(P) { P(2, 10, 12, 44, 3, 4, METAL_2); for (const a of [3, 25]) { P(a, 14, 6, 20, 3, 22, '#a86e36'); P(a, 17, 4, 20, 20, 3, '#94602e'); P(a + 8, 0, 14, 4, 14, 4, METAL_2); } },
-  bancLinge(P) { P(3, 24, 8, 42, 4, 30, '#a39e8c'); P(8, 0, 14, 5, 24, 18, METAL_2); P(35, 0, 14, 5, 24, 18, METAL_2); P(8, 28, 12, 15, 7, 13, '#4a5d74'); P(26, 28, 16, 14, 4, 15, '#b9b2a0'); },
-  banquette(P) { P(4, 0, 3, 40, 16, 20, '#7a2622'); P(4, 16, 2, 40, 24, 6, '#93302a'); P(6, 27, 26, 36, 3, 20, '#b0aa9a'); P(22, 0, 34, 5, 27, 5, METAL); P(14, 30, 33, 5, 9, 5, '#b04a36'); P(26, 30, 32, 9, 1, 9, '#c9c3b5'); },
-  casier(P) { P(4, 0, 3, 40, 84, 24, '#59624f'); for (const a of [5, 25]) { P(a, 4, 27, 18, 76, 1.6, '#6b755e'); for (let i = 0; i < 3; i++) P(a + 4, 66 + i * 4, 28.6, 9, 1.4, .6, NOIR); } P(20, 40, 28, 8, 7, 3, '#c9a13e'); },
-  comptoirArmes(P, W, q) { P(1, 0, 16, W - 2, 28, 22, BOIS_2); P(1, 28, 16, W - 2, 12, 22, '#3a4a50'); P(0, 40, 15, W, 2, 24, METAL); for (let i = 0; i < 3; i++) P(10 + i * W / 3.4, 29, 37, 16, 3, 1.5, i === 1 && q(1) < .5 ? BOIS_2 : NOIR); P(W - 26, 42, 20, 18, 12, 14, NOIR); P(12, 42, 21, 12, 5, 8, '#8a5a3a'); },
-  ratelier(P, W, q) { P(2, 14, 0, W - 4, 70, 3, '#4f3b28'); for (let i = 0; i < 7; i++) { if (q(i) < .5) continue; const a = 9 + i * (W - 16) / 7; P(a, 24, 3, 4, 16, 4, '#7a4c28'); P(a + .5, 40, 3, 3, 14, 4, METAL_2); P(a + 1, 54, 4, 2, 24, 2, '#2c3034'); } P(2, 36, 3, W - 4, 2, 5, BOIS); P(2, 66, 3, W - 4, 2, 5, BOIS); },
-  caisseMun(P) { P(5, 0, 6, 38, 16, 24, '#4f5a3a'); P(4, 16, 5, 40, 3, 26, '#3b4429'); P(18, 5, 30, 12, 6, 1, '#c9b43a'); P(10, 19, 9, 28, 12, 18, '#5a6644'); },
-  cible(P) { P(21, 0, 22, 6, 34, 4, BOIS_2); P(10, 24, 20, 28, 52, 3, '#a8a08c'); P(17, 34, 23, 14, 26, .8, NOIR); P(20, 60, 23, 8, 9, .8, NOIR); P(22, 46, 23.6, 4, 4, .6, '#a8322b'); },
-  bureau(P, W) { P(3, 27, 8, W - 6, 3, 32, BOIS); P(5, 0, 10, 20, 27, 28, BOIS_2); P(W - 25, 0, 10, 20, 27, 28, BOIS_2); P(W / 2 - 14, 34, 14, 26, 18, 3, NOIR); P(W / 2 - 3, 30, 14, 5, 4, 5, NOIR); P(10, 30, 16, 14, 2, 18, '#c9c3b0'); P(W - 24, 30, 18, 8, 10, 8, '#7a5a3a'); },
-  classeurs(P) { for (const a of [3, 25]) { P(a, 0, 3, 20, 62, 26, '#6d7468'); for (let i = 0; i < 4; i++) P(a + 2, 3 + i * 15, 29, 16, 12, i === 2 && a > 9 ? 12 : 1.4, '#7f877a'); } P(28, 46, 30, 13, 5, 9, '#c9c3b0'); },
-  tableauListe(P) { P(3, 34, 0, 42, 36, 2.4, '#7a5a38'); for (let i = 0; i < 6; i++) P(6 + (i % 3) * 13, 38 + (i > 2 ? 16 : 0), 2.4, 9, 12, .8, i % 4 ? '#c9c3b0' : '#c9a13e'); P(10, 50, 3.4, 26, .9, .6, '#a8322b'); },
-  caisseBois(P) { P(5, 0, 6, 38, 26, 28, '#7a5834'); P(4, 26, 5, 40, 4, 30, '#684a2a'); for (const a of [8, 36]) P(a, 0, 34, 5, 28, 1.6, METAL_2); P(20, 14, 34, 8, 9, 3, '#c9a13e'); },
-};
-export const BOUGIES = [[13, 14, 7], [21, 19, 5], [29, 13, 9]];
+export { BOIS, BOIS_2, DRAPS, ECRU, LAITON, LUEUR, METAL, METAL_2, NOIR, PAPIER, SANG, gout, teinte } from './mobilier/outils.js';
+export { BOUGIES };
+const M = { ...MAISON, ...BOUTIQUES }, OUVRE = { ...OUVRE_MAISON, ...OUVRE_BOUTIQUES };
 export const SORTES_MEUBLES = Object.keys(M);
+export const RECUL = 19;                             // adossé à une cloison, mince et au milieu de sa case, un meuble recule jusqu'à elle [u]
+const NEUTRE = gout(5), long = m => m.dos === 'N' || m.dos === 'S';
+export const largeur = m => (long(m) ? m.l : m.p) * T, profondeur = m => (long(m) ? m.p : m.l) * T;
 
 // De ce repère à celui de la carte : renvoie la fonction qui pose une boîte.
-export function repere(B, { c, r, l, p, dos }) {
+export function repere(B, { c, r, l, p, dos }, recul = 0) {
   const x0 = c * T, z0 = r * T, x1 = x0 + l * T, z1 = z0 + p * T;
-  return (a, y, b, w, h, d, k) => B.push(dos === 'N' ? [x0 + a, y, z0 + b, w, h, d, k] : dos === 'S' ? [x1 - a - w, y, z1 - b - d, w, h, d, k] : dos === 'W' ? [x0 + b, y, z1 - a - w, d, h, w, k] : [x1 - b - d, y, z0 + a, d, h, w, k]);
+  return (a, y, b, w, h, d, k) => { b -= recul; B.push(dos === 'N' ? [x0 + a, y, z0 + b, w, h, d, k] : dos === 'S' ? [x1 - a - w, y, z1 - b - d, w, h, d, k] : dos === 'W' ? [x0 + b, y, z1 - a - w, d, h, w, k] : [x1 - b - d, y, z0 + a, d, h, w, k]); };
 }
-export function poserMeuble(B, m) { const f = M[m.sorte]; if (f) f(repere(B, m), Math.max(m.l, m.p) * T, i => alea(m.v, i, 3)); }
+// La caméra regarde du sud-est. Ce qui est pendu à un mur du sud ou de l’est flotterait devant la pièce : coupé à la hauteur donnée, comme ces murs.
+const COUPES = { cheminee: 40, cuisiniere: 46, kitchenette: 46, evier: 46, planTravail: 46, gardeManger: 56, lavaboWc: 46, etabli: 46, commode: 50, sechoirs: 56, arriereBar: 50, planInox: 46, grill: 46, rayon: 48, vitrineFroide: 44, apothicaire: 42, armoireSoins: 52, classeurs: 56, etagere: 60, etagereJouets: 44 };
+export function poserMeuble(B, m, S = NEUTRE) {
+  const f = M[m.sorte], q = i => alea(m.v || 0, Math.floor(i * 7), 3), h = m.dos === 'S' || m.dos === 'E' ? COUPES[m.sorte] : 0; if (!f) return;
+  const L = h ? [] : B; f(pieces(repere(L, m, m.mince ? RECUL : 0), largeur(m), profondeur(m), q, S, m));
+  if (h) for (const b of L) if (b[1] < h) { if (b[1] + b[4] > h) { b[4] = h - b[1]; if (b[3] > 14 || b[5] > 14) B.push([b[0], h, b[2], b[3], .8, b[5], '#d8d0bb']); } B.push(b); }
+}
+export function battant(m, S = NEUTRE) { const f = OUVRE[m.sorte], W = largeur(m); return f ? { W, Z: profondeur(m), recul: m.mince ? RECUL : 0, ...f({ W, S, m }) } : null; }
