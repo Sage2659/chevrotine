@@ -260,15 +260,16 @@ export function createMenu(racine, opts) {
   // les ennemis de la manche : une case par type ; il en reste toujours au moins une cochée
   const DEV_TYPES = [['zombie', 'CLASSIQUES'], ['runner', 'RUSHERS'], ['spitter', 'LANCEURS'], ['brute', 'GÉANTS']];
   const devTypes = DEV_TYPES.map(([id, nom]) => { const b = bouton('devType', nom); b.dataset.type = id; b.dataset.nom = nom; return b; });
-  const devArmes = bouton('devArmes', ''), retourDev = bouton('retour', 'RETOUR', '.fort');
+  const devArmes = bouton('devArmes', ''), devTemps = bouton('devTemps', ''), retourDev = bouton('retour', 'RETOUR', '.fort');
   const ecranDev = el('section.m-centre', { ecran: 'dev' }, el('div.m-panneau', {}, el('h2', {}, 'DÉVELOPPEUR'),
     el('p.m-sous', {}, 'Manche sur mesure : chaque manche compte ce nombre de zombies. Pour pousser le jeu dans ses limites.'),
-    devActif, el('div.m-rangee', {}, devMoins, devNb, devPlus), el('div.m-rangee', {}, ...devPresets), el('p.m-sous', {}, 'Ennemis de la manche :'), el('div.m-rangee', {}, ...devTypes), devArmes, el('div.m-colonne', {}, retourDev)));
+    devActif, el('div.m-rangee', {}, devMoins, devNb, devPlus), el('div.m-rangee', {}, ...devPresets), el('p.m-sous', {}, 'Ennemis de la manche :'), el('div.m-rangee', {}, ...devTypes), devArmes, devTemps, el('div.m-colonne', {}, retourDev)));
   const majDev = () => {
     const d = dev.lire();
     ecrire(devActif, d.actif ? 'MANCHE SUR MESURE : OUI' : 'MANCHE SUR MESURE : NON');
     devNb.textContent = `${d.zombies} ZOMBIES PAR MANCHE`;
     ecrire(devArmes, d.armes ? 'TOUTES LES ARMES : OUI' : 'TOUTES LES ARMES : NON');
+    ecrire(devTemps, d.temps ? 'TEMPS DU NIVEAU : AFFICHÉ' : 'TEMPS DU NIVEAU : MASQUÉ');   // roguelite, montre ou pas (hud.js)
     for (const b of devPresets) b.classList.toggle('choisi', Number(b.dataset.n) === d.zombies);
     const coches = d.types || DEV_TYPES.map(t => t[0]);
     for (const b of devTypes) { const oui = coches.includes(b.dataset.type); b.classList.toggle('choisi', oui); ecrire(b, (oui ? '☑ ' : '☐ ') + b.dataset.nom); }
@@ -276,7 +277,7 @@ export function createMenu(racine, opts) {
   const ecrans = {
     title: { n: titre, rangs: [cartes.map(c => c.n), [jouer], ...secondaires.map(b => [b])], defaut: jouer }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
     commandes: { n: ecranCom, rangs: [[retourCom]], defaut: retourCom },
-    dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, devTypes, [devArmes], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
+    dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, devTypes, [devArmes], [devTemps], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
   };
   const maison = refuge && createRefugeEcran(refuge, { tactile: opts.tactile, surSon: surRefuge }); if (maison) ecrans.base = { n: maison.n, rangs: [], defaut: maison.foyer() };
@@ -360,6 +361,7 @@ export function createMenu(racine, opts) {
       if (types.length) dev.changer({ types, actif: true }); majDev();
     }
     else if (a === 'devArmes') { dev.changer({ armes: !dev.lire().armes }); majDev(); }
+    else if (a === 'devTemps') { dev.changer({ temps: !dev.lire().temps }); majDev(); }
     else if (a === 'son') { son.basculer(); majSon(); }
     else if (a === 'points') { points.basculer(); majPoints(); }
     else if (a === 'rechargeAuto') { recharge.basculer(); majRecharge(); }

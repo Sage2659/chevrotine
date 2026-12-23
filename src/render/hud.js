@@ -10,7 +10,7 @@ import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
 import { ENDURANCE } from '../sim/weapons.js';
-import { texteHeure } from '../sim/rogue.js';
+import { AVANT_NUIT_S, texteHeure } from '../sim/rogue.js';
 import { poids } from '../sim/base.js';
 import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
@@ -60,6 +60,7 @@ const STYLE = `
   .hud-score { right: 22px; top: 12px; text-align: right; }
   .hud-score .hud-titre { font-size: 34px; line-height: 34px; }
   .hud-record { font-size: 12px; font-weight: 600; color: var(--hud-record); }
+  .hud-temps { display: none; font-size: 12px; font-weight: 600; color: #7fd4e8; white-space: nowrap; }
   .hud-combo { display: none; margin-top: 6px; font-weight: 800; font-size: 15px; color: var(--hud-combo); }
   .hud-combo i { display: block; margin: 3px 0 0 auto; width: 90px; height: 3px; background: rgba(0,0,0,.5); }
   .hud-combo i i { margin: 0; height: 100%; background: var(--hud-combo); }
@@ -165,7 +166,7 @@ export function createHud(root, opts = {}) {
   const arme2 = el('hud-arme2', j2), nom2 = texte('', arme2, 'em'), mun2 = texte('', arme2, 'span'), gren2 = texte('', arme2, 'small');
   texte('À TERRE · restez près de lui pour le relever', j2, 'div', 'hud-terre');
   const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), vagueDetail = texte('', vague, 'span');
-  const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore);
+  const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore), tempsEl = el('hud-temps', blocScore);
   const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i');
   const son = el('hud-son', blocScore); son.textContent = 'SON COUPÉ (M)'; son.style.display = 'none';
   const laser = el('hud-laser');
@@ -191,6 +192,13 @@ export function createHud(root, opts = {}) {
     if (e.code === 'F3') { e.preventDefault(); montrerIps = !montrerIps; ips.style.display = montrerIps ? 'block' : 'none'; }
   });
 
+  // Menu développeur : temps passé sur la carte, heure, nuit à venir ou tombée, temps de toute la partie. Avec ou sans la montre.
+  const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  function majTemps(state) {
+    const r = opts.temps && opts.temps() ? state.rogue : null; poser('tempsVu', tempsEl.style, r ? 'block' : 'none', 'display'); if (!r) return;
+    const reste = (state.map.avantNuit || AVANT_NUIT_S) - r.t;
+    poser('temps', tempsEl, `${r.abri ? 'ABRI' : 'NIVEAU'} ${minutes(r.t)}${r.abri ? '' : ` · ${texteHeure(r.heure)} · nuit ${reste > 0 ? `dans ${minutes(Math.ceil(reste))}` : `depuis ${minutes(-reste)}`}`} · partie ${minutes((r.duree || 0) + r.t)}`);
+  }
   const records = opts.records || createRecords();
   function majRecord(state) {
     if (state.rogue) { poser('recordR', recordEl, [poids(state.player.sac) ? `SAC ${poids(state.player.sac)}/${state.player.sacMax}` : '', state.rogue.montre ? `MONTRE · ${texteHeure(state.rogue.heure)}` : ''].filter(Boolean).join(' · ')); cache.record = undefined; return; }
@@ -302,7 +310,7 @@ export function createHud(root, opts = {}) {
       const sc = state.rogue ? `${state.player.dollars || 0} $` : nombre(state.score);   // roguelite : les dollars
       if (change('score', sc)) score.textContent = sc;
       majSoins(state);
-      majRue(state); majRecord(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); majJ2(state);
+      majRue(state); majRecord(state); majTemps(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); majJ2(state);
       poser('bords', bords.style, String(Math.round((1 - (state.echelleRalenti ?? state.echelleTemps)) / (1 - LENT) * 10) / 10), 'opacity');
       if (dernierPv !== null && p.hp < dernierPv) voileT = performance.now();
       dernierPv = p.hp;

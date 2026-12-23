@@ -72,7 +72,7 @@ const refuge = createRefuge({ chien: chienSauve });   // la base (sim/base.js) ;
 if (params.get('base')) refuge.ouvrir(params.get('base') === 'plein');
 const CLE_POINTS = 'chevrotinePoints';   // points au-dessus des zombies : masqués tant que le joueur ne les rallume pas (menu)
 // Menu développeur : manche sur mesure (nombre de zombies de chaque manche) et toutes les armes ; gardé d'une visite à l'autre.
-const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
+const CLE_DEV = 'chevrotineDev', DEV_DEFAUT = { actif: false, zombies: 50, armes: false, temps: false, types: ['zombie', 'runner', 'spitter', 'brute'] };
 let devManche = (() => { try { return { ...DEV_DEFAUT, ...JSON.parse(localStorage.getItem(CLE_DEV) || '{}') }; } catch { return { ...DEV_DEFAUT }; } })();
 const CLE_RECHARGE = 'chevrotineRechargeAuto';   // recharge seule après REPOS_S s sans tirer : désactivée tant que le joueur ne l'allume pas
 let rechargeAuto = (() => { try { return localStorage.getItem(CLE_RECHARGE) === '1'; } catch { return false; } })();
@@ -130,7 +130,7 @@ try {
   const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
   const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
-  const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee });
+  const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee, temps: () => devManche.temps });
   const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
   // les navigateurs n'autorisent le son qu'après un geste

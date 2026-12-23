@@ -75,7 +75,7 @@ const CSS = `
   body.tactile .hud-sante { left: max(44px, env(safe-area-inset-left)); top: 12px; width: 150px; } body.tactile .hud-ligne { font-size: 13px; gap: 6px; }
   body.tactile .hud-rue { font-size: 11px; margin-top: 4px; }
   body.tactile .hud-vague { top: 8px; } body.tactile .hud-vague .hud-titre, body.tactile .hud-score .hud-titre { font-size: 26px; line-height: 26px; } body.tactile .hud-vague span { font-size: 11px; }
-  body.tactile .hud-score { right: 60px; top: 8px; } body.tactile .hud-record, body.tactile .hud-son { font-size: 10px; } body.tactile .hud-combo { font-size: 13px; }
+  body.tactile .hud-score { right: 60px; top: 8px; } body.tactile .hud-record, body.tactile .hud-temps, body.tactile .hud-son { font-size: 10px; } body.tactile .hud-combo { font-size: 13px; }
   body.tactile .hud-laser { display: none !important; }
   body.tactile .hud-arme { right: 170px; bottom: 10px; gap: 14px; } body.tactile .hud-jauge { height: 14px; } body.tactile .hud-mun { font-size: 30px; line-height: 28px; } body.tactile .hud-nom { font-size: 11px; }
   body.tactile .hud-armes { gap: 4px; } body.tactile .hud-grenades { padding-bottom: 32px; font-size: 15px; }
