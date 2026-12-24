@@ -4,7 +4,7 @@
 // quelques-unes par image, pour retomber quand il s'en va.
 // Lit state (événements, relief, carte), ne le modifie jamais. Tout avance avec le dt reçu ; rien n'est créé après la création.
 //   createDouilles(scene, { surSol }) → { update(state, dt), reset(), dispose(), stats() }
-//   update : à chaque image, AVANT que state.events soit vidé ; surSol() : premier choc d'une douille (son).
+//   update : à chaque image, AVANT que state.events soit vidé ; surSol(genre) : premier choc d'une douille (son).
 import * as THREE from 'three';
 import { WEAPONS } from '../sim/config.js';
 import { isWall } from '../sim/arena.js';
@@ -81,7 +81,7 @@ export function createDouilles(scene, { surSol = null } = {}) {
     const sol = groundAt(state, d[o], d[o + 2]);
     if (bas > sol || d[o + 4] > 0) return;
     d[o + 1] = sol + e; appui[i] = sol;
-    if (!sonnee[i]) { sonnee[i] = 1; if (surSol) surSol(); }
+    if (!sonnee[i]) { sonnee[i] = 1; if (surSol) surSol(GENRES[genre[i]].nom); }
     d[o + 4] *= -REBOND; d[o + 3] *= FROTTE; d[o + 5] *= FROTTE; d[o + 8] *= .5; d[o + 9] *= .6;
     if (d[o + 4] >= ARRET) return;
     d[o + 3] = d[o + 4] = d[o + 5] = 0; d[o + 7] = Math.round(d[o + 7] / Math.PI) * Math.PI;   // posée, à plat

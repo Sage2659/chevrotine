@@ -5,17 +5,14 @@ import { PAR_METRE } from './sim/furtif.js';
 // Même forme que ENREGISTREMENTS (audio.js) : [fichiers, niveau, durée gardée (s)].
 // Niveaux réglés en mesurant la sortie en jeu : les dangers (alerte, horde, nuit) couvrent toujours les bruits du héros.
 export const SONS_SUBURBS = {
-  intrigue: [['suburbs/intrigue.mp3'], .12, 1.5], alerte: [['suburbs/alerte.mp3'], .32, 1.4],
-  nerveux: [['suburbs/nerveux.mp3'], .14, 4], horde: [['suburbs/horde.mp3'], .24, 6], nuit: [['suburbs/nuit.mp3'], .2, 4.4],
-  portiere: [['suburbs/portiere.mp3'], .14, 1.4], manger: [['suburbs/manger.mp3'], .1, 1.2], casse: [['suburbs/casse.mp3'], .14, 1.3],
-  lampe: [['suburbs/lampe.mp3'], .08, .3], cles: [['suburbs/cles.mp3'], .16, 2], depart: [['suburbs/depart.mp3'], .22, 6.5],
-  souffle: [['suburbs/souffle.mp3'], .035, 2.5],
+  intrigue: [['suburbs/intrigue.mp3'], .12, 1.5],
+  nerveux: [['suburbs/nerveux.mp3'], .14, 4],
+  depart: [['suburbs/depart.mp3'], .22, 6.5],   // les autres noms : sonsFx.js
 };
 // Sons tenus : joués en boucle tant que la situation dure. [fichier, niveau, longueur de la boucle (s), volume (1 par
 // défaut ; pour un son à pics forts, que calerSon plafonne quel que soit son niveau)].
 export const TENUS = {
-  tiroir: ['suburbs/tiroir.mp3', .12, 5, .55], sac: ['suburbs/sac.mp3', .1, 4], bandage: ['suburbs/bandage.mp3', .07, 2.4],
-  alarme: ['suburbs/alarme.mp3', .16, 8.6], grillons: ['suburbs/grillons.mp3', .04, 12],
+  tiroir: ['suburbs/tiroir.mp3', .12, 5, .55], sac: ['suburbs/sac.mp3', .1, 4],   // bandage, alarme, fond de nuit : sonsFx.js
 };
 const PORTEE = { intrigue: 22, alerte: 45, alarme: 70, tir: 60, arme: 30 };   // m : au-delà, on n'entend plus
 const ALARME_MIN = .12;                             // l'alarme reste audible de partout : elle attire les zombies
@@ -37,43 +34,45 @@ export function sonsBrefs(events, state) {
     // port (sim/siege.js)
     case 'siege': ajouter('depart'); break;
     case 'assaut': ajouter('horde'); break;
-    case 'barricadeCoup': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .7); break;
-    case 'barricadeCasse': ajouter('casse', Math.max(.3, attenuation(distance(p, e), PORTEE.arme))); break;
+    case 'barricadeCoup': ajouter('barricadeCoup', attenuation(distance(p, e), PORTEE.arme) * .7); break;
+    case 'barricadeCasse': ajouter('barricadeCasse', Math.max(.3, attenuation(distance(p, e), PORTEE.arme))); break;
     // casse.js
-    case 'bris': ajouter({ verre: 'vitre', pierre: 'debris', metal: 'choc' }[e.matiere] || 'casse', Math.max(.15, attenuation(distance(p, e), PORTEE.arme)) * ({ carton: .35, feuille: .35, bois: .7 }[e.matiere] || 1)); break;
+    case 'bris': ajouter({ verre: 'vitre', pierre: 'pierre', metal: 'tole' }[e.matiere] || 'casse', Math.max(.15, attenuation(distance(p, e), PORTEE.arme)) * ({ carton: .35, feuille: .35, bois: .7 }[e.matiere] || 1)); break;
     // elements.js
-    case 'choc': ajouter(e.ballon ? 'tombe' : 'choc', attenuation(distance(p, e), PORTEE.arme) * (e.doux ? .35 : .9)); break;
+    case 'choc': ajouter(e.ballon ? 'corps' : 'choc', attenuation(distance(p, e), PORTEE.arme) * (e.doux ? .35 : .9)); break;
     case 'fracas': ajouter('boom', Math.max(.25, attenuation(distance(p, e), PORTEE.tir)) * .8); ajouter('debris', attenuation(distance(p, e), PORTEE.tir)); break;
     case 'aboie': ajouter('aboie', attenuation(distance(p, e), PORTEE.arme)); break;
-    case 'foudre': ajouter('vitre', .8); ajouter('laser', 1); break;
-    case 'boites': ajouter('vitre', Math.max(.2, attenuation(distance(p, e), PORTEE.arme))); ajouter('douille', 1); break;
-    case 'pigeons': ajouter('bat', attenuation(distance(p, e), PORTEE.arme)); break;
+    case 'foudre': ajouter('foudre', 1); break;
+    case 'boites': ajouter('tole', Math.max(.2, attenuation(distance(p, e), PORTEE.arme))); ajouter('douille', 1); break;
+    case 'pigeons': ajouter('pigeons', attenuation(distance(p, e), PORTEE.arme)); break;
     case 'ding': ajouter('option'); break;
-    case 'cogne': ajouter('pied', attenuation(distance(p, e), PORTEE.intrigue) * .6); break;
-    case 'fuite': ajouter('souffle', Math.max(.4, attenuation(distance(p, e), PORTEE.arme))); break;
-    case 'porteCoup': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .6); break;
+    case 'cogne': ajouter('barricadeCoup', attenuation(distance(p, e), PORTEE.intrigue) * .6); break;
+    case 'fuite': ajouter('gaz', Math.max(.4, attenuation(distance(p, e), PORTEE.arme))); break;
+    case 'porteCoup': ajouter('barricadeCoup', attenuation(distance(p, e), PORTEE.arme) * .6); break;
     case 'pousse': ajouter('pied', .5); break;
-    case 'passage': ajouter('portiere', .8); break;
+    case 'passage': ajouter('pasEscalier'); break;
     case 'reveil': ajouter(e.gisant ? 'alerte' : 'intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
-    case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
-    case 'jet': ajouter(e.weapon === 'couteau' ? 'couteau' : 'bat', 1); break;
+    case 'coupPied': ajouter('bat', .7); if (e.hits) ajouter(e.crosse ? 'crosse' : 'coupPied'); break;        // le même souffle qu'un coup dans le vide
+    case 'jet': ajouter('lancerArme'); break;
     // chocs.js, progres.js, tombe.js
-    case 'percute': ajouter(e.quoi === 'mur' ? 'choc' : 'tombe', attenuation(distance(p, e), PORTEE.arme) * (.45 + .55 * e.force)); if (e.quoi === 'mur') ajouter('tombe', .6); break;
+    case 'percute': ajouter(e.quoi === 'mur' ? 'choc' : 'corps', attenuation(distance(p, e), PORTEE.arme) * (.45 + .55 * e.force)); if (e.quoi === 'mur') ajouter('corps', .6); break;
     case 'niveau': ajouter('unlock', .9); break;
     case 'prime': ajouter('refermer', .8); break;
     case 'elanPlein': ajouter('option', 1); break;
     case 'tombePrise': ajouter('pickup'); break;
-    case 'jetMur': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * (e.weapon === 'couteau' ? .35 : .8)); break;
+    case 'jetMur': ajouter('armeMetal', attenuation(distance(p, e), PORTEE.arme) * (e.weapon === 'couteau' ? .35 : .8)); break;
     case 'jetSol': ajouter('douille', attenuation(distance(p, e), PORTEE.arme)); break;
-    case 'porteFerme': ajouter('portiere', attenuation(distance(p, e), PORTEE.arme) * .6); break;
+    case 'porteFerme': ajouter('porteClaque', attenuation(distance(p, e), PORTEE.arme) * .8); break;
     case 'sortie': ajouter('depart', .5); break;
     case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
-    case 'victoire': case 'depart': ajouter('depart'); break;
+    case 'jetTouche': ajouter('armePlantee', attenuation(distance(p, e), PORTEE.arme)); break;
+    case 'victoire': ajouter('victoire'); break;
+    case 'depart': ajouter('depart'); break;
     case 'essouffle': ajouter('souffle'); break;
     case 'achat': ajouter('pickup'); break;             // son déjà dans le jeu (audio.js)
     case 'boutique': ajouter('option'); break;
-    case 'fouille': if (e.sorte === 'porte') ajouter('portiere', .4); else if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
-    case 'cadenas': ajouter('cles', .8); break;
+    case 'fouille': if (e.sorte === 'porte') ajouter('porteOuvre'); else if (e.sorte === 'cadavre' || e.sorte === 'voisin' || e.sorte === 'pillard') ajouter('sacOuvre'); else if (e.sorte === 'maison') ajouter('tiroirOuvre'); else if (e.sorte === 'voiture' || e.sorte === 'police' || e.sorte === 'pickup') ajouter('portiere'); break;
+    case 'cadenas': ajouter('cadenas'); break;
     case 'casier': break;
     case 'soin': if (e.k === 'nourriture') ajouter('manger'); break;
   }

@@ -21,14 +21,17 @@ const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Longueur d'une foulée (deux pas, en m) selon la vitesse (m/s), relevée sur la vidéo de référence : 3 m/s à 1,96 foulée/s,
 // 3,9 à 2,01, 5,2 de côté à 2,93, 6 à 1,96, 7 à 2,26 ; accroupi, 2 à 1,53.
 const FOULEES = [[0, .8], [2, 1.31], [3, 1.53], [3.9, 1.94], [5.2, 2.25], [6, 3], [7, 3.09]], FOULEE_COTE = 1.77, FOULEE_BAS = 1.31;
+// Jambes plus lentes que sur la vidéo (demandé le 24/12) : des foulées LENT fois plus longues, donc une cadence LENT fois plus basse à la même
+// vitesse. Le pied reste au sol une part plus courte du cycle, pour ne pas dépasser la portée de la jambe.
+export const LENT = 1.25;
 export function foulee(vitesse, avant = 1, accroupi = false) {
   const v = vitesse / M; let L = FOULEES[FOULEES.length - 1][1];
   for (let i = 1; i < FOULEES.length; i++) if (v < FOULEES[i][0]) { const [a, la] = FOULEES[i - 1], [b, lb] = FOULEES[i]; L = mix(la, lb, (v - a) / (b - a)); break; }
   const k = lisse(avant, .3, .85), course = lisse(v, 2.4, 5);
   L = accroupi ? Math.min(L, FOULEE_BAS) : mix(Math.min(L, FOULEE_COTE), L, k);
   return {
-    L: L * M,                                      // unités
-    appui: accroupi ? .62 : mix(.62, mix(.42, .38, k), course),          // part du cycle où un pied est au sol : sous .5, il court (les deux décollent)
+    L: L * LENT * M,                                      // unités
+    appui: accroupi ? .56 : mix(.54, mix(.34, .3, k), course),           // part du cycle où un pied est au sol : sous .5, il court (les deux décollent)
     leve: accroupi ? 4.5 : mix(3.5, mix(6, 10, k), course),              // hauteur du pied au passage
     rebond: accroupi ? -.5 : mix(-.7, 1.7, course),                      // en marchant, il est au plus haut sur sa jambe d'appui ; en courant, au plus bas
     penche: accroupi ? 0 : mix(.03, mix(.07, .1, k), course), course,
@@ -74,7 +77,7 @@ export function mesurer(scene, clip) {
 const ECART = 3.4;                                 // demi-écart des deux pieds en marche
 const REPOS = { l: { a: 5, g: 5.2, cap: 8 * DEG }, r: { a: -5.5, g: -5.4, cap: -32 * DEG } };          // à l'arrêt : pied gauche devant, comme un tireur
 const REPOS_BAS = { l: { a: 8, g: 5, cap: 4 * DEG }, r: { a: -8, g: -5, cap: -22 * DEG } };
-const PAS_S = .19, PAS_LEVE = 3.6, PAS_LOIN = 4.5, PAS_ANGLE = 32 * DEG;   // un pas de replacement : durée, hauteur, écart de position ou d'angle qui le déclenche
+const PAS_S = .24, PAS_LEVE = 3.6, PAS_LOIN = 4.5, PAS_ANGLE = 32 * DEG;   // un pas de replacement : durée, hauteur, écart de position ou d'angle qui le déclenche
 const ARRET_S = .12, PORTEE = 20, SAUT = 60;                      // un pied planté ne reste pas plus loin que PORTEE du corps ; au-delà de SAUT dans une image, il a été déplacé d'un coup
 const _c = new THREE.Vector3(), _pole = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);

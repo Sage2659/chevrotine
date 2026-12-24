@@ -143,7 +143,7 @@ try {
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
   const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee, temps: () => devManche.temps });
-  const douilles = createDouilles(view.scene, { surSol: () => audio.play('douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
+  const douilles = createDouilles(view.scene, { surSol: genre => audio.play(genre === 'rouge' ? 'douilleRouge' : 'douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
   // les navigateurs n'autorisent le son qu'après un geste
   for (const geste of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(geste, () => audio.init());
@@ -225,7 +225,7 @@ try {
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
     surLook(l) { look = l; saveLook(l); actors.setLook(l); },
-    surOption: () => audio.play('option'),
+    surOption: () => audio.play('option'), surRetour: () => audio.play('retour'), surSurvol: () => audio.play('survol'), surValider: () => audio.play('valider'),
   });
   hud.montrer(false); overlay.montrer(false);
   if (params.get('base')) menu.allerBase();

@@ -44,13 +44,13 @@ export function createSequence({ surEtape = () => {}, sonPret = () => true } = {
 // Enregistrements de assets/sons/ (origine : assets/CREDITS.md). niveau : énergie visée au début du son.
 const SONS = { amorcage: { fichier: 'amorcage.mp3', niveau: .12 }, tir: { fichier: 'tir.mp3', niveau: .3 } };
 export const CLACS = [.1, .26];                      // s : les deux chocs de amorcage.mp3, silence du début coupé
-// Silence du début à sauter (s) et volume à appliquer, sans saturer.
-export function calerSon(tampon, niveau) {
+// Silence du début à sauter (s) et volume à appliquer, sans saturer. seuil : part du pic où le son commence ; duree : s mesurées ensuite.
+export function calerSon(tampon, niveau, seuil = .06, duree = .4) {
   const d = tampon.getChannelData(0), sr = tampon.sampleRate; let pic = 0, e = 0;
   for (let i = 0; i < d.length; i++) pic = Math.max(pic, Math.abs(d[i]));
   if (!pic) return { debut: 0, volume: 0 };
-  let k = 0; while (Math.abs(d[k]) < pic * .06) k++;
-  const fin = Math.min(d.length, k + Math.round(sr * .4));
+  let k = 0; while (Math.abs(d[k]) < pic * seuil) k++;
+  const fin = Math.min(d.length, k + Math.round(sr * duree));
   for (let i = k; i < fin; i++) e += d[i] * d[i];
   return { debut: Math.max(0, k / sr - .003), volume: Math.min(niveau / Math.sqrt(e / (fin - k)), .95 / pic) };
 }

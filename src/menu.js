@@ -4,7 +4,7 @@
 //   createManetteMenu(api) → { lire(dt) → actions, oublier(), sert(index), delaisser() } : appuis de la manette, une seule fois par appui ;
 //     sert : cette manette est le dernier appareil utilisé (delaisser : le clavier ou la souris a repris la main).
 //   createMenu(racine, opts) → { montrer(etat), tick(dt), ecran(), carte(), avertir(texte), majSon(), panneauLook() → place du panneau de personnalisation } ; tick : une fois par image, dans tous les états.
-//     opts : partie, records (records.js), look, surApercu(look | null), surLook(look), surOption() (un choix vient de changer), surReessayer(id), bilan() → statistiques de fin,
+//     opts : partie, records (records.js), look, surApercu(look | null), surLook(look), surOption() (un choix vient de changer), surRetour() (retour à l'écran d'avant), surSurvol() (le foyer bouge), surValider() (un bouton est suivi), surReessayer(id), bilan() → statistiques de fin,
 //     refuge (la base, refuge.js ; absent : pas de base), surRefuge(nom) (sons de la base : 'batir', 'recolte', 'refus', 'option'),
 //     tactile (téléphone : commandes au doigt, grands boutons), son { lire() → muet, basculer() }, carte, manette, fenetre et page (cibles des événements), autoPause (false : mesures).
 import { LOOK_OPTS, LOOK_DEFAUT, TENUES } from './render/look.js';
@@ -188,7 +188,7 @@ const STYLE = `
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
-  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
+  const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surRetour = () => {}, surSurvol = () => {}, surValider = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
     coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {} } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
@@ -343,6 +343,7 @@ export function createMenu(racine, opts) {
   function agir(n, clavier) {
     if (garde > 0) return;
     const a = n.dataset.action;
+    if (a && !['retour', 'option', 'hasard'].includes(a)) surValider();
     if (ecran === 'base') { const r = maison.agir(n, clavier); if (r === 'partir') { coop.choisir(false); choisirCarte('suburbs'); lancer('suburbs'); } else if (r === 'quitter') ouvrir('title', baseB); return; }
     if (a === 'base') { if (etat !== 'title') partie.toMenu(); ouvrir('base'); return; }
     if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
@@ -368,7 +369,7 @@ export function createMenu(racine, opts) {
     else if (a === 'reessayer') surReessayer(partie.carte);
     else if (a === 'reprendre') partie.setPause(false);
     else if (a === 'quitter') partie.toMenu();
-    else if (a === 'retour') ouvrir(base(), foyerAvant);
+    else if (a === 'retour') { surRetour(); ouvrir(base(), foyerAvant); }
     else if (a === 'valider') { look = essai; surLook(look); ouvrir('title', foyerAvant); }
     else if (a === 'hasard') { essai = Object.fromEntries(LOOK_OPTS.map(([k, , v]) => [k, v[Math.floor(Math.random() * v.length)][0]])); majLook(); surOption(); }
     else if (a === 'option') changerOption(n.parentNode.dataset.cle, Number(n.dataset.sens));
@@ -376,6 +377,9 @@ export function createMenu(racine, opts) {
   }
   // Déplace le foyer d'une rangée à l'autre, ou change la valeur de la rangée.
   function bouger(dir) {
+    const avant = document.activeElement; deplacer(dir); if (document.activeElement !== avant) surSurvol();
+  }
+  function deplacer(dir) {
     if (ecran === 'base') { maison.bouger(dir); return; }
     const { defaut } = ecrans[ecran]; if (!defaut) return;
     const rangs = ecrans[ecran].rangs.map(l => l.filter(x => !x.hidden)).filter(l => l.length);
@@ -393,7 +397,7 @@ export function createMenu(racine, opts) {
   function retour() {
     if (garde > 0) return;
     if (ecran === 'base') { if (!maison.retour()) ouvrir('title', baseB); }
-    else if (ecran === 'look' || ecran === 'commandes') ouvrir(base(), foyerAvant);
+    else if (ecran === 'look' || ecran === 'commandes') { surRetour(); ouvrir(base(), foyerAvant); }
     else if (ecran === 'pause') partie.setPause(false);
     else if (ecran === 'over') partie.toMenu();
   }
@@ -412,7 +416,7 @@ export function createMenu(racine, opts) {
   racine.addEventListener('mousedown', e => { e.preventDefault(); const n = e.target.closest('.m-option, .m-bouton, .m-carte, .r-piece'); if (n) n.focus({ preventScroll: true }); });
   racine.addEventListener('mousemove', e => {        // seulement si la souris bouge vraiment : un écran qui s'ouvre dessous garde son foyer
     if (!e.movementX && !e.movementY) return;
-    const n = e.target.closest('.m-option, .m-bouton, .m-carte'); if (n && n !== document.activeElement) n.focus({ preventScroll: true });
+    const n = e.target.closest('.m-option, .m-bouton, .m-carte'); if (n && n !== document.activeElement) { n.focus({ preventScroll: true }); surSurvol(); }
   });
   const DIRS = { ArrowUp: 'haut', ArrowDown: 'bas', ArrowLeft: 'gauche', ArrowRight: 'droite' };
   fenetre.addEventListener('mousemove', e => { if (e.movementX || e.movementY) manette.delaisser(); });
