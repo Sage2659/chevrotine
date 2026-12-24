@@ -19,7 +19,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qp = new THREE
 const lieu = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
 
 // Donne à un os une orientation monde, puis met à jour ses matrices et celles de ses descendants.
-function orienter(os, qMonde) {
+export function orienter(os, qMonde) {
   os.parent.getWorldQuaternion(_qp).invert();
   os.quaternion.copy(_qp.multiply(qMonde)).normalize();
   os.updateWorldMatrix(false, true);
@@ -152,14 +152,15 @@ export function createAimPose(object3D, clip) {
       corriges.forEach((o, i) => avant[i].copy(o.quaternion)); modifie = true;
       object3D.updateWorldMatrix(true, true);
       object3D.getWorldQuaternion(qPerso);
+      os.spine_01.getWorldQuaternion(qBuste).premultiply(q.copy(qPerso).invert());   // dans le repère du bassin : courir de travers ne tourne pas le buste
       if (geste.vrille) qPerso.premultiply(q.setFromAxisAngle(Y, geste.vrille));   // jambes en retard sur la visée : le buste et l'arme, eux, y sont
       // buste : balancement des hanches réduit, puis tourné selon l'arme ; la tête regarde la cible
-      os.spine_01.getWorldQuaternion(qBuste).premultiply(q.copy(qPerso).invert());
       const ex = geste.exec, xw = ex ? ex.w : 0;        // exécution en cours (execPose.js)
       const buste = pose.buste * Math.PI / 180;
       q.copy(ref.spine_01).slerp(qBuste, SUIVI).premultiply(qBuste.setFromAxisAngle(Y, buste + (cap * .55 - buste) * coup));
       orienter(os.spine_01, q.premultiply(qPerso));
       if (geste.courbe && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(1, 0, 0).applyQuaternion(qPerso), COURBE * geste.courbe))); }   // accroupi : le buste penché, la tête droite
+      if (geste.penche > .001 && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(geste.pz, 0, -geste.px).normalize(), geste.penche))); }   // il se penche vers où il court
       if (xw) {
         _q2.copy(qPerso).multiply(q.setFromAxisAngle(X, ex.penche)).multiply(q.setFromAxisAngle(Y, ex.buste * Math.PI / 180)).multiply(ref.spine_01);
         os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.slerp(_q2, xw));

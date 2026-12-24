@@ -39,6 +39,7 @@ import { reglee } from '../sim/ameliorations.js';
 import { renforcer } from '../sim/progres.js';
 import { mainsNues } from '../sim/inventaire.js';
 import { poseExecution } from './execPose.js';
+import { capBassin } from './demarche.js';
 import { zoneEn } from '../sim/zones.js';
 import { chezQui } from '../sim/interieurs.js';
 
@@ -55,12 +56,8 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
-const TOURNE = 7;                          // 1/s : ses jambes rattrapent la visée en ~0,3 s (le buste et l'arme y sont tout de suite)
 const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de direction tourne en ~0,4 s
 const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
-// Pas chassés : le héros qui se déplace de côté par rapport à sa visée (|cos| < CHASSE_ENTREE, il en sort au-delà de
-// CHASSE_SORTIE) garde les jambes face à la visée et fait des pas de côté ; le poids passe de 0 à 1 en ~1/CHASSE_FONDU s.
-export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
@@ -270,24 +267,12 @@ export function createActors(scene, packId, opts = {}) {
       c.setReload(reste > 0 ? 1 - reste / renforcer(state, reglee(w, arsenal[p.weapon])).reload : -1);
     }
     let anim = mort ? 'death' : p.moving ? 'run' : 'idle';
-    // pas chassé : déplacement de côté par rapport à la visée (avec hystérésis, pour ne pas hésiter en diagonale)
-    const mx = p.x - hero.x, my = p.y - hero.y, dist = Math.hypot(mx, my);
-    if (anim === 'run' && dist > 1e-6) {
-      const c = Math.abs((mx * Math.cos(p.angle) + my * Math.sin(p.angle)) / dist);
-      hero.chasse = hero.chasse ? c < CHASSE_SORTIE : c < CHASSE_ENTREE;
-      if (hero.chasse) hero.cote = (my * Math.cos(p.angle) - mx * Math.sin(p.angle)) > 0 ? -1 : 1;   // +1 : vers sa gauche
-    } else if (anim !== 'run') hero.chasse = false;
-    hero.poidsChasse = (hero.poidsChasse || 0) + ((hero.chasse ? 1 : 0) - (hero.poidsChasse || 0)) * Math.min(1, dt * CHASSE_FONDU);
-    if (hero.poidsChasse < .02 && !hero.chasse) hero.poidsChasse = 0;
-    // accroupi : ses jambes ont leur propre pas (characters.js), par-dessus un clip immobile
-    const bas = !mort && !p.exec && p.accroupi && !(p.leveT > 0), devant = dist > 1e-6 && mx * Math.cos(hero.cap || 0) + my * Math.sin(hero.cap || 0) < -.2 * dist ? -1 : 1;
-    c.setAccroupi(bas, bas && anim === 'run' ? dist * devant : 0, dt); if (bas) { hero.poidsChasse = 0; hero.chasse = false; if (anim === 'run') anim = 'idle'; }
-    c.setFrontale(state.rogue ? !!p.lampe : null);
-    c.setChasse(hero.cote || 1, hero.poidsChasse, dist);
-    if (hero.chasse && anim === 'run') anim = 'idle';   // les jambes : celles du pas chassé, sur un clip immobile
-    // il se tourne : l'angle affiché (ses jambes) rattrape la visée (TOURNE /s), d'un coup au premier appel
-    if (hero.cap === undefined || mort) hero.cap = p.angle;
-    else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
+    // ses jambes : le bassin a son propre cap, les pieds de vrais appuis (demarche.js), par-dessus un clip immobile
+    const mx = p.x - hero.x, my = p.y - hero.y, dist = Math.hypot(mx, my), avance = !mort && p.moving && dist > 1e-4, bas = !mort && !p.exec && p.accroupi && !(p.leveT > 0);
+    const b = hero.bassin || (hero.bassin = {}); if (mort || p.exec) b.cap = undefined;
+    if (avance) hero.route = Math.atan2(my, mx); capBassin(b, p.angle, !mort && p.moving && hero.route !== undefined ? hero.route : null, dt); hero.cap = b.cap;
+    c.setAccroupi(bas); c.setFrontale(state.rogue ? !!p.lampe : null);
+    if (c.setDemarche(mort ? null : { x: p.x, z: p.y, cap: hero.cap, dx: mx, dz: my, marche: p.moving, accroupi: bas }) && !mort) anim = 'idle';
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
     // roguelite : accroupi, genoux pliés ; pendant une exécution, ses gestes à lui (execPose.js)
     const ex = p.exec && !mort ? poseExecution(p.exec.genre, p.exec.t, p.exec.arme) : null;

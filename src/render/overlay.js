@@ -1,6 +1,6 @@
 // Calque 2D transparent posé sur la vue 3D : viseur, textes flottants, bannières, repères des derniers
 // zombies et santé des brutes (plus de minicarte). Lit l'état, ne le modifie jamais.
-// Le viseur montre aussi les cartouches du chargeur de l'arme en main, puis l'avancement de la recharge.
+// Le viseur : un petit cercle et quatre traits en diagonale ; il s'ouvre quand on court et quand on tire, se remplit pendant la recharge.
 //   handle(events, state)        bannières et textes de l'image, AVANT que state.events soit vidé ;
 //   draw(state, view, dt, souris) souris : [x, y] en px, ou null (manette : viseur projeté sur le point visé) ;
 //                                visee : [x, y, hauteur] monde, utilisée seulement sans souris ;
@@ -123,29 +123,27 @@ export function createOverlay(canvas, opts = {}) {
     }
   }
 
-  // p : le héros du viseur (coop : chacun le sien) ; couleur : celle des branches (héros 2 : COULEUR_J2).
-  function viseur(state, x, y, p = state.player, couleur = '#fff') {
-    const w = WEAPONS[p.weapon], a = (p.arsenal || state.arsenal)[w.id], g = 6 + Math.max(0, a.cd) * 20;
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.45)';
-    ctx.beginPath();
-    ctx.moveTo(x - g - 7, y); ctx.lineTo(x - g, y); ctx.moveTo(x + g, y); ctx.lineTo(x + g + 7, y);
-    ctx.moveTo(x, y - g - 7); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + g + 7);
-    ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = couleur; ctx.stroke();
-    ctx.fillStyle = '#ff9f2e'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-    if (w.mag && !p.porte) chargeur(x, y, reglee(w, a), a);
-  }
-  // Chargeur : un anneau autour du viseur, une section par coup (double canon : deux moitiés). Pleine : orange ; tirée : grise.
-  // En recharge, les sections se remplissent dans l'ordre (cartouche par cartouche : à mesure qu'elles entrent).
-  const RAYON_CHARGEUR = 21, ECART_SECTION = .09;   // rad entre deux sections (moins quand il y en a beaucoup)
-  function chargeur(x, y, w, a) {
-    const n = w.mag, part = TAU / n, ecart = Math.min(ECART_SECTION, part * .25);
-    const pleines = a.reloadT > 0 && !w.parCartouche ? a.mag + (Math.min(n, a.ammo) - a.mag) * (1 - a.reloadT / w.reload) : a.mag;
-    for (let i = 0; i < n; i++) {
-      const d = -Math.PI / 2 + i * part + ecart / 2, f = d + part - ecart, rempli = Math.max(0, Math.min(1, pleines - i));
-      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, f); ctx.stroke();
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(160,166,178,.55)'; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, f); ctx.stroke();
-      if (rempli > 0) { ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.arc(x, y, RAYON_CHARGEUR, d, d + (f - d) * rempli); ctx.stroke(); }
-    }
+  // Viseur (¤) : un cercle et quatre traits en diagonale. Il est serré accroupi, plus large en marchant, et s'ouvre à chaque tir
+  // (image seulement : la dispersion des balles ne change pas). En recharge, le cercle se remplit. p : le héros du viseur (coop :
+  // chacun le sien) ; couleur : la sienne.
+  const VISEUR = { accroupi: 4.8, repos: 5.6, marche: 6.4, tir: 3.8, trait: 3.6 }, ouvertures = new Map();   // px ; ouvertures : héros → { r, tir, cd }
+  function viseur(state, x, y, dt, p = state.player, couleur = '#f2f6f5') {
+    const w = WEAPONS[p.weapon], a = (p.arsenal || state.arsenal)[w.id], o = ouvertures.get(p.n || 0) || { r: VISEUR.repos, tir: 0, cd: 0, arme: w.id };
+    if (o.arme === w.id && a.cd > o.cd + 1e-6) o.tir = Math.min(1, o.tir + .32 + Math.min(.6, w.rate || 0));   // un coup vient de partir : une arme lente ouvre d'un coup, une rapide petit à petit
+    o.arme = w.id; o.cd = a.cd; o.tir *= Math.exp(-3.2 * dt);
+    o.r += ((p.accroupi ? VISEUR.accroupi : p.moving ? VISEUR.marche : VISEUR.repos) + VISEUR.tir * o.tir - o.r) * (1 - Math.exp(-30 * dt)); ouvertures.set(p.n || 0, o);
+    const r = o.r, d = (r - .4) * Math.SQRT1_2, f = d + VISEUR.trait * Math.SQRT1_2, recharge = w.mag && !p.porte && a.reloadT > 0;
+    const trace = () => {
+      ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU);
+      for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(x + i * d, y + j * d); ctx.lineTo(x + i * f, y + j * f); }
+      ctx.stroke();
+    };
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(8,12,14,.42)'; trace();
+    if (recharge) {
+      const b = reglee(w, a), n = b.mag, fait = (b.parCartouche ? a.mag + 1 - a.reloadT / b.reload : a.mag + (Math.min(n, a.ammo) - a.mag) * (1 - a.reloadT / b.reload)) / n;
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(190,196,200,.45)'; trace(); ctx.lineWidth = 2; ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, Math.min(1, fait))); ctx.stroke();
+    } else { ctx.lineWidth = 1.5; ctx.strokeStyle = couleur; trace(); }
+    ctx.restore();
   }
 
   // ---------- mode roguelite (sim/rogue.js) ----------
@@ -320,12 +318,12 @@ export function createOverlay(canvas, opts = {}) {
         if (b.t <= 0) bannieres.shift(); else dessinerBanniere(b, state);
       }
       if (state.over) return;
-      const p1 = J[0], c1 = coop ? COULEUR_J1 : '#fff';
+      const p1 = J[0], c1 = coop ? COULEUR_J1 : undefined;
       if (!p1.aTerre) {
-        if (souris) viseur(state, souris[0], souris[1], p1, c1);
-        else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y, p1, c1); }
+        if (souris) viseur(state, souris[0], souris[1], dt, p1, c1);
+        else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y, dt, p1, c1); }
       }
-      if (visee2 && coop && !J[1].aTerre) { const [x, y] = view.groundToScreen(visee2[0], visee2[1], visee2[2]); viseur(state, x, y, J[1], COULEUR_J2); }
+      if (visee2 && coop && !J[1].aTerre) { const [x, y] = view.groundToScreen(visee2[0], visee2[1], visee2[2]); viseur(state, x, y, dt, J[1], COULEUR_J2); }
     },
     reset() { bannieres.length = 0; etincelles.clear(); for (const f of textes) f.vie = 0; },
     stats() { return { bannieres: bannieres.map(b => ({ texte: b.texte, sous: b.sous })), textes: textes.reduce((n, f) => n + (f.vie > 0 ? 1 : 0), 0), liste: textes.filter(f => f.vie > 0).map(f => ({ texte: f.texte, x: f.x, h: f.h })) }; },
