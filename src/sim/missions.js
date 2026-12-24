@@ -33,7 +33,8 @@ export const MISSIONS = {
 export const missionDe = state => MISSIONS[state.map.id] || MISSIONS.suburbs;
 
 export function etape(state) {
-  const r = state.rogue, { map } = state;
+  const r = state.rogue, { map } = state, q = map.issue;
+  if (q) return { texte: q.pickup ? 'Partez avec le pick-up blindé' : 'Trouvez la sortie', cible: map.sortie, repere: q.pickup ? 'PICK-UP BLINDÉ' : 'SORTIE', sue: !!r.essaim };
   if (r.abri) return { texte: 'Dépensez, reposez-vous, puis repartez', cible: null, repere: '' };
   if (map.id === 'stripmall') {
     if (r.cles) return { texte: 'Ramenez le jerrican au pick-up', cible: null, repere: '' };

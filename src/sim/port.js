@@ -15,7 +15,7 @@ import { T, ROUTE, HERBE, EAU, MUR, TROTTOIR, HAIE, MOBILIER, SAC, MARITIME, VOI
 import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
 import { createEspeces } from './especes.js';
 
-export const COLS = 96, ROWS = 88, AVANT_NUIT_PORT = 420;   // 7 min : la nuit tombe plus tôt que sur les trois cartes d'avant
+export const COLS = 96, ROWS = 88;
 export const NIVEAU = 62;                            // hauteur d'un conteneur [u] : 2,6 m
 const G = 3, D = 93;                                 // première colonne du terminal, et celle d'après la dernière
 const RIVE = 7, QUAI = 24, REMPART = 32, ALLEE = 59, FACADE = 64, RUE = 76;   // première rangée : après la ville d'en face, du quai, du rempart, de l'allée, des entrepôts, de la chaussée
@@ -169,7 +169,7 @@ export function buildPort(seed = 1, measureText = (t, px) => t.length * px * .62
   const route = [[1, RUE + 2], [cols - 1, RUE + 2]], nomRue = 'SEAWALL ROAD';
   L.etiquette(nomRue, 48, RUE + 1.02, 0);
   const map = {
-    id: 'port', name: 'Port', nom: 'LE PORT', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 110, avantNuit: AVANT_NUIT_PORT,
+    id: 'port', name: 'Port', nom: 'LE PORT', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 110,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps: L.lamps, cars: L.cars, carAt: L.carAt, labels: L.labels,
     streetSegs: [], centerLines: [route.map(p => p.slice())], roads: [{ cls: 3, pts: route, demi: 2, demiT: 3, nom: nomRue }], marques, dalles: true, blocs: [],
     zombies, conteneurs, interieurs: B.liste, objectif: { x: barre.x, y: barre.y }, sortie: { x: barre.x, y: barre.y }, pickup, barrage,

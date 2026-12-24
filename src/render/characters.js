@@ -150,6 +150,8 @@ export function createCharacter(loadedPack, role, outfit) {
     if (geste.vrille) _qPerso.premultiply(_qd.setFromAxisAngle(_ax.set(0, 1, 0), geste.vrille));   // vers la visée
     tournerOs('thigh_r', AX, -1.8 * w); tournerOs('calf_r', AX, (1.8 - 1.65 * tendu) * w); tournerOs('foot_r', AX, .35 * w);
   }
+  // Coup de crosse (setCrosse) : l'arme se dresse, la crosse part devant lui (aimPose.js) ; avancement de 0 à 1, −1 : aucun.
+  let crosse = -1;
   function appliquerRampe() {
     object3D.updateMatrixWorld(true);
     _f.set(0, 0, 1).applyQuaternion(object3D.quaternion); _f.y = 0; _f.normalize();
@@ -338,6 +340,7 @@ export function createCharacter(loadedPack, role, outfit) {
     setPlie(u) { plieVoulu = u; },
     // Coup de pied : avancement de 0 à 1 ; −1 : aucun.
     setPied(u) { pied = u; },
+    setCrosse(u) { crosse = u; },
     setRepos(oui) { reposVoulu = oui ? 1 : 0; },
     setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = geste.derriere = 0; armeFrappe = false; armeT = Infinity; geste.recharge = -1; coupT = Infinity; } },
     // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
@@ -413,6 +416,7 @@ export function createCharacter(loadedPack, role, outfit) {
           geste.coup = retour > 0 ? 1 - retour * retour * (3 - 2 * retour) : Math.max(geste.coup, depart);
           if (retour >= 1) coupT = Infinity;
         }
+        geste.crosse = crosse < 0 ? 0 : crosse < .3 ? lisse01(crosse / .3) : 1 - lisse01((crosse - .45) / .55); geste.crosseA = crosse < 0 ? 0 : crosse / .3;
         pose.apply(armeId, modeles[0], geste, object3D.scale.x / lr.desc.scale);
         geste.recul *= Math.exp(-RETOUR_RECUL * dt);
       }

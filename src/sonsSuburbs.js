@@ -56,6 +56,11 @@ export function sonsBrefs(events, state) {
     case 'passage': ajouter('portiere', .8); break;
     case 'reveil': ajouter(e.gisant ? 'alerte' : 'intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
     case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
+    case 'jet': ajouter('bat', 1); break;
+    case 'jetMur': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .8); break;
+    case 'jetSol': ajouter('douille', attenuation(distance(p, e), PORTEE.arme)); break;
+    case 'porteFerme': ajouter('portiere', attenuation(distance(p, e), PORTEE.arme) * .6); break;
+    case 'sortie': ajouter('depart', .5); break;
     case 'courant': ajouter('depart', Math.max(.4, attenuation(distance(p, e), PORTEE.alarme))); break;   // un moteur qui part
     case 'victoire': case 'depart': ajouter('depart'); break;
     case 'essouffle': ajouter('souffle'); break;

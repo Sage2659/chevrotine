@@ -4,6 +4,8 @@
 //   3. murs et cloisons des bâtiments où l'on entre : une explosion toute proche ouvre une brèche d'une ou deux cases, la hache passe les cloisons
 //   state.casse = { par (Map case → { sorte, pv, k, cases, b, ref, c (conteneur) }), decor (Uint8Array : 1, brisé), grille (Map case → rangs du petit décor),
 //     journal [{ quoi, k, i, x, y, ux, uy, force, ref, b }] (tout ce qui a cassé, dans l'ordre : render/casse.js), seuils (cases qu'on enjambe : on y va moins vite) }
+// Portes : on les ouvre et on les referme (conteneur 'porte' : ouverte, pv). Fermée, seul son battant arrête la marche, pas toute sa case (battantEn) ; celles qu'on a
+// défoncées avant nous (battue) sont par terre.
 // Au début d'une partie, une partie des portes sont fermées (PORTE) et les fenêtres deviennent des VITRES. map.neuf garde la carte telle qu'elle
 // était : initCasse la rétablit à chaque partie. Casser ne fait qu'ouvrir des passages : aucun chemin ne se ferme, aucun butin ne se perd (un meuble
 // brisé laisse le sien dans ses débris), les casiers et caisses d'armes ne cèdent pas.
@@ -48,15 +50,17 @@ export function initCasse(state) {
   const { map } = state, { cols, rows, grid, tile: T } = map;
   if (map.neuf) { grid.set(map.neuf.grid); if (map.carAt) map.carAt.set(map.neuf.carAt); } else map.neuf = { grid: grid.slice(), carAt: map.carAt ? map.carAt.slice() : null };
   const C = state.casse = { par: new Map(), decor: new Uint8Array((map.decors || []).length), grille: new Map(), journal: [], seuils: new Set() };
-  if (map.abri) return;
+  map.portes = new Map(); map.chezHeros = null; if (map.abri) return;
   const rng = graine(((map.seed || 0) ^ 0x2f6e2b1) >>> 0), mettre = (sorte, c, r, plus) => { const k = r * cols + c; C.par.set(k, { sorte, pv: PV[sorte], k, cases: [k], ...plus }); return k; };
   for (const b of tousNiveaux(map)) {
     const [c0, r0, c1, r1] = b.rect, bord = (c, r) => c === c0 || r === r0 || c === c1 - 1 || r === r1 - 1;
     for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (grid[r * cols + c] === CLOISON) { const coin = (c === c0 || c === c1 - 1) && (r === r0 || r === r1 - 1); if (!coin && !(b.parent && bord(c, r))) mettre(bord(c, r) ? 'mur' : 'cloison', c, r, { b }); }
     if (!b.parent) for (const [c, r] of b.fenetres) grid[mettre('vitre', c, r, b.clouee ? { b, pv: 45 } : { b })] = VITRE;
-    for (const [c, r, cote] of b.portes) if (rng() < (b.fermee || PART_FERMEE)) {
-      const k = mettre('porte', c, r, { b, cote }); grid[k] = PORTE;
-      state.conteneurs.push({ id: state.conteneurs.length, x: (c + .5) * T, y: (r + .5) * T, sorte: 'porte', nom: 'la porte', verbe: 'Ouvrir', bref: 'OUVRIR', duree: .35, bruit: 2, alarme: 0, butin: [], k, discret: true, fouille: false });
+    for (const [c, r, cote] of b.portes) {
+      const k = r * cols + c, ouverte = !(rng() < (b.fermee || PART_FERMEE)); map.portes.set(k, { b, cote, k });
+      if (ouverte && Math.imul(k + 11, 2654435761) >>> 0 < 0x40000000) { map.portes.get(k).battue = true; continue; }
+      if (!ouverte) { mettre('porte', c, r, { b, cote }); grid[k] = PORTE; }
+      state.conteneurs.push({ id: state.conteneurs.length, x: (c + .5) * T, y: (r + .5) * T, sorte: 'porte', nom: 'la porte', verbe: ouverte ? 'Fermer' : 'Ouvrir', bref: ouverte ? 'FERMER' : 'OUVRIR', duree: 0, bruit: 2, alarme: 0, butin: [], k, ouverte, pv: PV.porte, discret: true, fouille: false, hors: !!map.dehors && map.dehors[k] !== 0 });
     }
     for (const m of b.meubles) {
       const c = m.fouille === undefined ? null : state.conteneurs[m.fouille]; if ((c && FERMES.has(c.sorte)) || TIENNENT.has(m.sorte)) continue;
@@ -66,9 +70,12 @@ export function initCasse(state) {
   }
   const SORTE = { [HAIE]: 'haie', [PALISSADE]: 'palissade', [GRILLAGE]: 'grillage', [SAC]: 'sac' };
   const [z0, y0, z1, y1] = map.zones ? map.zones[0].rect : [0, 0, cols, rows];
-  for (let r = y0 + BORD; r < y1 - BORD; r++) for (let c = z0 + BORD; c < z1 - BORD; c++) { const s = SORTE[grid[r * cols + c]]; if (s && !C.par.has(r * cols + c)) mettre(s, c, r); }
+  for (let r = y0 + BORD; r < y1 - BORD; r++) for (let c = z0 + BORD; c < z1 - BORD; c++) { const s = SORTE[grid[r * cols + c]]; if (map.dehors && auBord(map, r * cols + c)) continue; if (s && !C.par.has(r * cols + c)) mettre(s, c, r); }
   (map.decors || []).forEach((d, i) => { if (!FRAGILES[d.sorte] || d.c !== undefined) return; const k = Math.floor(d.y / T) * cols + Math.floor(d.x / T); let l = C.grille.get(k); if (!l) C.grille.set(k, l = []); l.push(i); });
 }
+
+// Haies et palissades qui ferment le morceau de carte (morceaux.js) : elles tiennent.
+function auBord(map, k) { const D = map.dehors, n = map.cols; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (D[k + a + b * n] === 1) return true; return false; }
 
 const refaireChamp = state => { state.fieldCase = -1; state.fieldT = 0; };
 function noter(state, o, matiere, metres = BRUIT[matiere]) { state.casse.journal.push(o); state.events.push({ type: 'bris', x: o.x, y: o.y, quoi: o.quoi, matiere, metres }); }
@@ -84,10 +91,28 @@ export function ceder(state, o, ux = 0, uy = 0, force = 1) {
   refaireChamp(state); noter(state, { quoi: o.sorte, k: o.k, x: sx / o.cases.length * T, y: sy / o.cases.length * T, ux, uy, force, ref: o.ref, b: o.b, cote: o.cote }, o.matiere || MATIERE[o.sorte]);
 }
 // On l'ouvre à la main (rogue.js) : la porte reste sur ses gonds.
+const verbePorte = c => { c.verbe = c.ouverte ? 'Fermer' : 'Ouvrir'; c.bref = c.verbe.toUpperCase(); };
 export function ouvrirPorte(state, c) {
-  const o = state.casse.par.get(c.k); c.fouille = true; if (!o || o.sorte !== 'porte') return;
+  const o = state.casse.par.get(c.k); if (!o || o.sorte !== 'porte') return;
+  c.ouverte = true; c.pv = o.pv; verbePorte(c);
   state.casse.par.delete(c.k); state.map.grid[c.k] = CARRELAGE; refaireChamp(state);
   state.casse.journal.push({ quoi: 'ouverte', k: c.k, x: c.x, y: c.y, ux: Math.sign(c.x - state.player.x), uy: Math.sign(c.y - state.player.y), b: o.b, cote: o.cote });
+}
+// On la referme : elle les retient le temps qu'ils la défoncent. Faux si quelqu'un est dans l'embrasure.
+export function fermerPorte(state, c) {
+  const { map } = state, T = map.tile, x = c.k % map.cols * T, y = Math.floor(c.k / map.cols) * T, q = map.portes.get(c.k); if (!q) return false;
+  const dedans = o => !o.toit && Math.hypot(Math.max(x - o.x, 0, o.x - x - T), Math.max(y - o.y, 0, o.y - y - T)) < o.r * .5;
+  if (state.enemies.some(e => !e.dead && dedans(e)) || dedans(state.player)) return false;
+  c.ouverte = false; verbePorte(c); map.grid[c.k] = PORTE; refaireChamp(state);
+  state.casse.par.set(c.k, { sorte: 'porte', pv: c.pv, k: c.k, cases: [c.k], b: q.b, cote: q.cote });
+  state.casse.journal.push({ quoi: 'fermee', k: c.k, x: c.x, y: c.y }); state.events.push({ type: 'porteFerme', x: c.x, y: c.y }); return true;
+}
+// Le battant fermé de la case k : [x0, y0, x1, y1] ou null. Vu du dehors il est dans la façade ; du dedans, au ras de la pièce (render/casse.js).
+const EPAIS = 6;
+export function battantEn(map, k) {
+  const q = map.portes && map.portes.get(k); if (!q) return null;
+  const T = map.tile, x = k % map.cols * T, y = Math.floor(k / map.cols) * T, dedans = map.chezHeros === q.b, loin = q.cote === 'S' || q.cote === 'E', p = loin ? (dedans ? 2 : T - 16) : dedans ? T - 8 : 2;
+  return q.cote === 'S' || q.cote === 'N' ? [x, y + p, x + T, y + p + EPAIS] : [x + p, y, x + p + EPAIS, y + T];
 }
 export function frapper(state, o, cause, k = 1, ux = 0, uy = 0, force = 1) {
   const d = (DEGATS[o.sorte === 'meuble' ? o.poids : o.sorte][cause] || 0) * k; if (!d) return false;
@@ -138,6 +163,7 @@ export function casserAvec(state, e) {
   if (!state.casse) return;
   if (e.type === 'swing') { if (!state.player.toit) { const w = WEAPONS[e.weapon]; coup(state, e.x, e.y, e.ang, w.reach, w.arc * Math.PI / 360, COUPS[e.weapon] || 'coup', 1); } }
   else if (e.type === 'coupPied') coup(state, e.x, e.y, e.ang, 50, .8, 'pied');
+  else if (e.type === 'jetMur') coup(state, e.x - Math.cos(e.ang) * 10, e.y - Math.sin(e.ang) * 10, e.ang, 40, .6, 'coup');
   else if (e.type === 'explosion') souffle(state, e.x, e.y, e.radius);
 }
 // Une balle avance (game.js) : elle brise les vitres et abîme ce qu'elle traverse, une fois par case.
@@ -155,10 +181,11 @@ export function balleArretee(state, b) {
 }
 // Un zombie alerté dont le chemin passe par une barricade, une porte ou une fenêtre : contre elle, il frappe. Vrai s'il est occupé à ça.
 export function forcer(state, e, c, r, cadence) {
+  { const T = state.map.tile, c1 = Math.floor(e.x / T), r1 = Math.floor(e.y / T); if (state.map.grid[r1 * state.map.cols + c1] === PORTE) { c = c1; r = r1; } }   // déjà dans l'embrasure, le battant devant lui
   const { map, casse: C } = state, T = map.tile, k = r * map.cols + c, t = map.grid[k];
   if (t === BARRICADE) return defoncer(state, e, c, r, cadence);
   if ((t !== PORTE && t !== VITRE) || !C) return false;
-  const o = C.par.get(k), x = (c + .5) * T, y = (r + .5) * T; if (!o || Math.hypot(Math.max(c * T - e.x, 0, e.x - (c + 1) * T), Math.max(r * T - e.y, 0, e.y - (r + 1) * T)) > e.r + 5) return false;
+  const o = C.par.get(k), x = (c + .5) * T, y = (r + .5) * T, q = battantEn(map, k) || [c * T, r * T, (c + 1) * T, (r + 1) * T]; if (!o || Math.hypot(Math.max(q[0] - e.x, 0, e.x - q[2]), Math.max(q[1] - e.y, 0, e.y - q[3])) > e.r + 5) return false;
   e.ang = Math.atan2(y - e.y, x - e.x);
   if (e.atkCd <= 0 && !(e.stagger > 0)) {
     e.atkCd = cadence; e.atkAnim = .35; o.pv -= (ETYPES[e.type].dmg || 8) * (o.sorte === 'vitre' ? .5 : 1);

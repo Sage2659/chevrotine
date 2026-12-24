@@ -16,9 +16,9 @@ export const PAR_METRE = 24;                         // unités par mètre (1 ca
 // allumée la nuit ou dans un intérieur noir : × LAMPE ; sans lampe dans un intérieur noir : × NOIR ; VU_S : s à voir le joueur avant de l'alerter (deux fois moins la nuit ou intrigué).
 // Bulle : il sent le héros tout autour de lui, même dans son dos ; accroupi, pas de bulle (on peut l'exécuter) ; en courant,
 // la bulle l'alerte d'un coup, sinon elle compte comme le voir (VU_S avant l'alerte : le temps d'un coup de couteau).
-export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, propre: .7, vuS: .6 };
+export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, propre: .7, vuS: .45 };
 const court = p => p.moving && !p.marche && !p.accroupi;
-export const CRI_M = 6;                              // un zombie qui s'alerte alerte ceux qui sont à moins de CRI_M
+export const CRI_M = 5;                              // un zombie qui s'alerte alerte ceux qui sont à moins de CRI_M
 export const PERDU_S2 = 5, INTRIGUE_S = 9;           // s : alerté qui ne voit plus le joueur ; intrigué qui ne trouve rien
 // Allures (part de la vitesse du type) : calme, intrigué.
 export const ALLURE_CALME = .3, ALLURE_INTRIGUE = .6;
@@ -53,7 +53,6 @@ export function alerter(state, e, crier = true) {
   e.etat = 'alerte'; e.perduT2 = 0;
   const p = state.player; e.dernier = { x: p.x, y: p.y };
   state.events.push({ type: 'alerte', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id });
-  if (state.rogue) state.rogue.tapage += 2;
   if (!crier) return;
   for (const o of state.enemies) if (o !== e && !(o.gisant && o.etat === 'dort') && o.type !== 'pillard' && o.etat !== 'alerte' && Math.hypot(o.x - e.x, o.y - e.y) < (o.etat === 'dort' ? SOMMEIL.cri : CRI_M) * PAR_METRE) alerter(state, o, false);
 }

@@ -118,7 +118,7 @@ export function pousser(state, input, dt) {
 
 // ---------- le siège ----------
 export function demarrer(state, c) {
-  const s = state.rogue.siege; s.etat = 'chauffe'; s.t = 0; state.rogue.horde = null; state.rogue.tapage = 0;
+  const s = state.rogue.siege; s.etat = 'chauffe'; s.t = 0; 
   state.events.push({ type: 'siege', x: c.x, y: c.y });
   sonner(state, c.x, c.y, -1, { t: CHAUFFE_S, metres: FERRY_M, pas: 4, moteur: true });
 }

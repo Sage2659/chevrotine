@@ -10,6 +10,7 @@ import { corpsCivil } from './civils.js';
 import { hayon, poseVoitures } from './cityProps.js';
 import { materiauVoxel } from './voxel.js';
 import { battant, gout } from './meubles.js';
+import { createButins, iconeDe } from './butins.js';
 import { RARETES } from '../sim/inventaire.js';
 import { memeNiveau } from '../sim/couvert.js';
 import { isSolid } from '../sim/arena.js';
@@ -33,6 +34,8 @@ const FORMES = {
   ballon: [[9, 13, 9, '#d8742a', 0], [13, 9, 9, '#d8742a', 0, 2], [9, 9, 13, '#d8742a', 0, 2]],   // elements/tripledeckers.js
   munitions: [[40, 16, 24, '#56623c', 0], [41, 3, 25, '#3b4429', 0], [12, 4, 25.5, '#d8c33a', 0]],
 };
+// L'éclat de lumière à l'ouverture, par sorte : couleur, hauteur d'où il part, largeur [u] ; RAYON_S : sa durée.
+const LUMIERE = { caisse: ['#ffe9b0', 20, 26], munitions: ['#e6ff9a', 16, 40], caisseArmes: ['#ffd24a', 24, 40], casierArmes: ['#ffd24a', 34, 40] }, OUVRE_COFFRE = .22, RAYON_S = .9;
 
 // Ce qui s'ouvre, meuble par meuble : battant(m, style) de meubles.js. { p [largeur, hauteur, épaisseur, couleur], c charnière [a, y, b] dans le repère du meuble (a le long du mur, b depuis
 // le mur), axe ('y' : porte, 'x' : couvercle, 'z' : tiroir), a : course (radians ou unités) }. Derrière une porte ou un couvercle, le noir qu'on découvre.
@@ -52,8 +55,19 @@ function disque() {
   q.addColorStop(0, 'rgba(255,255,255,.75)'); q.addColorStop(.6, 'rgba(255,255,255,.28)'); q.addColorStop(.72, 'rgba(255,255,255,.6)'); q.addColorStop(.8, 'rgba(255,255,255,.06)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv);
 }
 
+// L'éclat de lumière d'un coffre qui s'ouvre : un faisceau qui s'évase vers le haut.
+function faisceau() {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const c = cv.getContext('2d'); 
+  for (let i = 0; i < 9; i++) { const a = (i - 4) * .11, q = c.createLinearGradient(0, 64, 0, 0); q.addColorStop(0, `rgba(255,255,255,${i % 2 ? .5 : .85})`); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.beginPath(); c.moveTo(32 + a * 40, 64); c.lineTo(32 + (a - .045) * 64, 0); c.lineTo(32 + (a + .045) * 64, 0); c.fill(); }
+  return new THREE.CanvasTexture(cv);
+}
+
 export function createConteneurs(scene) {
   const g = new THREE.Group(); g.name = 'conteneurs'; scene.add(g);
+  const butins = createButins(g), texFaisceau = faisceau(); let rayons = [];
+  function eclater(c) {
+    const [couleur, h, L] = LUMIERE[c.sorte], m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texFaisceau, color: couleur, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.y = Math.PI / 4; m.renderOrder = 4; m.position.set(c.x, 0, c.y); g.add(m); rayons.push({ m, t: 0, y: (c.z || 0) + h, L });
+  }
   const geo = new THREE.BoxGeometry(1, 1, 1), mats = new Map(), texEtoile = etoile(), texDisque = disque();
   const mat = (couleur, sombre) => {
     const k = couleur + (sombre ? ':s' : '');
@@ -69,7 +83,7 @@ export function createConteneurs(scene) {
   const chez = (map, c) => (c.toit && map.toits ? map.toits[c.toit - 1] : chezQui(map, c.x, c.y));   // un toit rasé (rase.js) emporte aussi ce qu'il porte
   const styles = new Map();                        // meuble → le goût de sa maison (mobilier/outils.js)
   const maisons = new Map();                       // ce qui est dans une maison disparaît avec elle quand elle devient une dalle (interieurs.js : b.masse)
-  function vider() { for (const o of objets) o.groupe.removeFromParent(); for (const q of maisons.values()) g.remove(q); maisons.clear(); objets = []; liste = null; faits = 0; eclats.visible = false; if (glaciere) g.remove(glaciere.groupe); glaciere = null; }
+  function vider() { for (const o of objets) o.groupe.removeFromParent(); for (const q of maisons.values()) g.remove(q); maisons.clear(); objets = []; liste = null; faits = 0; eclats.visible = false; if (glaciere) g.remove(glaciere.groupe); glaciere = null; for (const q of rayons) q.m.removeFromParent(); rayons = []; butins.vider(); }
 
   // Pièces mobiles : { groupe, bras: [{ o, axe, angle }], t (0 : fermé … 1 : ouvert) }
   const bras = (parent, mesh, pivot, axe, angle) => { const o = new THREE.Group(); o.position.set(...pivot); o.add(mesh); parent.add(o); return { o, axe, angle, z: pivot[2] }; };
@@ -114,6 +128,15 @@ export function createConteneurs(scene) {
     o.c = c; o.fouille = false; o.t = 0; o.groupe.visible = !o.soloOuvert; objets.push(o);
     const b = o.p || ((c.z || 0) > 20 && !c.toit) || c.sorte === 'glaciere' ? null : chez(state.map, c); if (b && !maisons.has(b)) { const q = new THREE.Group(); maisons.set(b, q); g.add(q); } (b ? maisons.get(b) : g).add(o.groupe);
   }
+  // Les armes lancées (sim/jets.js) tournoient à plat.
+  const vols = new Map();
+  function voler(state) {
+    for (const j of state.jets || []) {
+      let o = vols.get(j.id); if (!o) { o = new THREE.Group(); const m = buildWeaponModel(j.arme.id); new THREE.Box3().setFromObject(m).getCenter(m.position).negate(); m.traverse(q => { q.castShadow = true; }); o.add(m); g.add(o); vols.set(j.id, o); }
+      o.position.set(j.x, j.z, j.y); o.rotation.y = -j.tour;
+    }
+    if (vols.size) for (const [id, o] of vols) if (!state.jets.some(j => j.id === id)) { o.removeFromParent(); vols.delete(id); }
+  }
   function construire(state) {
     vider(); liste = state.conteneurs; poses = state.map.cars && state.map.cars.length ? poseVoitures(state.map) : [];
     meubles = new Map(); for (const b of tousNiveaux(state.map)) for (const m of b.meubles) if (m.fouille !== undefined) { meubles.set(m.fouille, m); styles.set(m, b.style); }
@@ -123,7 +146,7 @@ export function createConteneurs(scene) {
   function briller(state) {
     const p = state.player, r = state.rogue; let n = 0;
     if (r && !r.abri && !p.porte) for (const c of liste) {
-      if (c.fouille || c.discret || n >= ECLATS || !memeNiveau(c, p)) continue; const b = maisons.size && chez(state.map, c); if (b && b.masse) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
+      if (c.fouille || c.discret || c.hors || n >= ECLATS || !memeNiveau(c, p)) continue; const b = maisons.size && chez(state.map, c); if (b && b.masse) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
       const f = Math.max(0, Math.sin(t * 2.3 + c.id * 1.7)) ** 3, k = Math.min(1, (ECLAT_M - d) / 60) * (.35 + .65 * f), h = (c.z || 0) + (HAUT_ECLAT[c.sorte] || (c.meuble ? 60 : 44)); if (k < .05) continue;
       let x = c.x, y = c.y; const q = c.sorte === 'voiture' && poses[c.voiture]; if (q) { x = q.x - Math.cos(q.ang) * (q.L / 2 - 6); y = q.y - Math.sin(q.ang) * (q.L / 2 - 6); }
       eclats.setMatrixAt(n, _m.compose(_p.set(x + 14, h + 9, y + 14), face, _s.setScalar(9 + 13 * f))); eclats.setColorAt(n, _c.set(c.arme ? RARETES[c.sorte === 'arme' ? c.arme.rarete || 0 : 3].couleur : '#ffe9b0').multiplyScalar(k)); n++;
@@ -140,12 +163,18 @@ export function createConteneurs(scene) {
       const ici = chez(state.map, state.player); for (const [b, q] of maisons) q.visible = b.parent ? b === ici : !b.masse;   // un étage : rien que celui où il est
       for (const o of objets) {
         if (o.tourne) { o.groupe.visible = !o.c.fouille; o.tourne.rotation.y = t * 1.1 + o.c.id; o.tourne.position.y = 17 + 2 * Math.sin(t * 2 + o.c.id); continue; }
-        if (o.fouille !== o.c.fouille) { o.fouille = o.c.fouille; if (o.boites) for (const m of o.boites) m.material = mat(m.userData.couleur, o.fouille); if (o.soloOuvert) o.groupe.visible = o.fouille; if (!o.fouille) o.t = 0; }
+        if (o.fouille !== o.c.fouille) {
+          o.fouille = o.c.fouille;
+          if (o.fouille && dt) { if (LUMIERE[o.c.sorte]) eclater(o.c); if (o.c.butin && o.c.butin.length) butins.jaillir(o.c.butin.map(iconeDe), o.c.x, o.c.y, (o.c.z || 0) + ((LUMIERE[o.c.sorte] || [])[1] || 26)); }
+          if (o.boites) for (const m of o.boites) m.material = mat(m.userData.couleur, o.fouille); if (o.soloOuvert) o.groupe.visible = o.fouille; if (!o.fouille) o.t = 0; }
         if (o.p && o.fouille) { const v = state.cars[o.c.voiture]; o.groupe.visible = !v.wreck; o.groupe.position.set(o.p.x, 0, o.p.y); }
         if (o.c.debris) { o.groupe.visible = false; continue; }
         if (!o.bras.length || !o.fouille || o.t >= 1) continue;
-        o.t = dt ? Math.min(1, o.t + dt / OUVRE_S) : 1; const k = elan(o.t); for (const b of o.bras) if (b.axe === 'z') b.o.position.z = b.z + b.angle * k; else b.o.rotation[b.axe] = b.angle * k;
+        o.t = dt ? Math.min(1, o.t + dt / (LUMIERE[o.c.sorte] ? OUVRE_COFFRE : OUVRE_S)) : 1; const k = elan(o.t); for (const b of o.bras) if (b.axe === 'z') b.o.position.z = b.z + b.angle * k; else b.o.rotation[b.axe] = b.angle * k;
       }
+      rayons = rayons.filter(q => { q.t += dt; const u = q.t / RAYON_S; if (u >= 1) { q.m.removeFromParent(); q.m.geometry.dispose(); q.m.material.dispose(); return false; } const h = 95 * (1 - (1 - Math.min(1, u * 4)) ** 2); q.m.scale.set(q.L * 2.3, h, 1); q.m.position.y = q.y + h / 2; q.m.material.opacity = (1 - u) ** 1.4 * .9; return true; });
+      voler(state);
+      butins.sync(state.player, dt);
       briller(state);
     },
     reset: vider,

@@ -135,14 +135,15 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
   const enL = (b, c, r, t) => poser(b.ox + c, b.oy + r, t);
   const lireL = (b, c, r) => lire(b.ox + c, b.oy + r);
 
-  // haies entre blocs voisins (côtés E et S de chaque bloc), sauf aux ouvertures
+  // haies entre blocs voisins (côtés E et S de chaque bloc), sauf aux ouvertures ; un trou de une ou deux cases toutes les quatre ou cinq
+  const trous = new Map(), troue = (k, i) => { let q = trous.get(k); if (!q) { trous.set(k, q = new Set()); const g = graine((seed ^ (k + 1) * 7349) >>> 0); for (let j = 1 + Math.floor(g() * 3); j < BLOC - 1; j += 4 + Math.floor(g() * 3)) { q.add(j); if (g() < .6) q.add(j + 1); } } return q.has(i); };
   for (const b of blocs) {
     for (const cote of ['E', 'S']) {
       const voisin = cote === 'E' ? b.bx < NX - 1 : b.by < NY - 1;
       if (!voisin) continue;
       const o = b.ouv[cote], [a, z] = o === 'rue' ? [R0, R1] : o === 'sentier' ? [S0, S1] : [99, -1];
       for (let i = 0; i < BLOC; i++) {
-        if (i >= a && i <= z) continue;
+        if (i >= a && i <= z || troue(b.k * 2 + (cote === 'E' ? 0 : 1), i)) continue;
         if (cote === 'E') enL(b, BLOC - 1, i, HAIE); else enL(b, i, BLOC - 1, HAIE);
       }
     }

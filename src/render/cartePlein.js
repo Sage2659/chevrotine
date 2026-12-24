@@ -39,7 +39,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     peindreCases(state);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     // case (c, r) → écran : u = (c − r) / √2, v = (c + r) / √2 / 2
-    const zone = map.zones && map.zones[r.zone], [c0, r0, c1, r1] = zone ? zone.rect : [0, 0, cols, rows], n = c1 - c0 + r1 - r0;   // carte à étages : la zone où il est
+    const zone = map.zones && map.zones[r.zone], Q = map.morceau && !r.zone && map.morceau.rect, [c0, r0, c1, r1] = Q ? [Math.max(0, Q[0] - 2), Math.max(0, Q[1] - 2), Math.min(cols, Q[2] + 2), Math.min(rows, Q[3] + 2)] : zone ? zone.rect : [0, 0, cols, rows], n = c1 - c0 + r1 - r0;   // carte à étages : la zone où il est
     const largeur = n / Math.SQRT2, hauteur = n / Math.SQRT2 / 2;
     const k = Math.min(W * .9 / largeur, (H - 150) / hauteur), ox = W / 2 - k * (c0 + c1 - r0 - r1) / Math.SQRT2 / 2, oy = 84 + (H - 150 - k * hauteur) / 2 - k * (c0 + r0) / Math.SQRT2 / 2;
     const versEcran = (x, y) => { const c = x / T, l = y / T; return [ox + k * (c - l) / Math.SQRT2, oy + k * (c + l) / Math.SQRT2 / 2]; };
@@ -50,7 +50,7 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     const vu = (x, y) => { const c = Math.floor(x / T), l = Math.floor(y / T); return c >= c0 && l >= r0 && c < c1 && l < r1 && r.vus[l * cols + c] === 1; };
     // conteneurs vus
     for (const c of state.conteneurs) {
-      if (!vu(c.x, c.y) || c.sorte === 'pickup' || c.discret) continue;
+      if (!vu(c.x, c.y) || c.sorte === 'pickup' || c.discret || c.hors) continue;
       const [x, y] = versEcran(c.x, c.y);
       ctx.fillStyle = c.fouille ? 'rgba(120,120,120,.8)' : c.sorte === 'escalier' ? '#5fd0ff' : c.sorte === 'propane' || c.sorte === 'barriere' ? '#ff8a3a' : '#ffd24a';
       ctx.beginPath(); ctx.arc(x, y, c.fouille ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();
@@ -63,9 +63,9 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
       ctx.font = `800 13px ${POLICE_TEXTE}`; ctx.fillStyle = '#000'; ctx.fillText(texte, sx + 1, sy - 16); ctx.fillStyle = couleur; ctx.fillText(texte, sx, sy - 17);
     };
     const but = etape(state);
-    if (but.cible && (but.sue || vu(but.cible.x, but.cible.y))) repere(but.cible.x, but.cible.y, but.repere, '#ff5a4a');
+    if (but.cible && !map.issue && (but.sue || vu(but.cible.x, but.cible.y))) repere(but.cible.x, but.cible.y, but.repere, '#ff5a4a');
     for (const a of r.alarmes) if (!a.moteur) repere(a.x, a.y, 'ALARME', '#ffb03a');
-    if (vu(map.sortie.x, map.sortie.y)) repere(map.sortie.x, map.sortie.y, missionDe(state).sortie, '#7fe07f');
+    if (vu(map.sortie.x, map.sortie.y) || but.sue && map.issue) repere(map.sortie.x, map.sortie.y, map.issue ? but.repere : missionDe(state).sortie, '#7fe07f');
     // le héros : un triangle vers sa visée (même rotation que l'écran)
     const p = state.player, [hx, hy] = versEcran(p.x, p.y), [ax, ay] = versEcran(p.x + Math.cos(p.angle) * T, p.y + Math.sin(p.angle) * T);
     const a = Math.atan2(ay - hy, ax - hx);

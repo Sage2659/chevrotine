@@ -10,6 +10,7 @@ const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1
 function canStep(map, c, r, dc, dr) {
   const nc = c + dc, nr = r + dr, { cols, rows } = map;
   if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) return false;
+  if (map.dehors && map.dehors[nr * cols + nc]) return false;   // hors du morceau (morceaux.js), même par une porte
   if (isSolid(map, nr * cols + nc) && (!COUT[map.grid[nr * cols + nc]] || (dc && dr))) return false;
   return !(dc && dr && (isSolid(map, r * cols + nc) || isSolid(map, nr * cols + c)));
 }

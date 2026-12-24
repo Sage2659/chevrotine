@@ -18,7 +18,7 @@ import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
 import { createEspeces } from './especes.js';
 
 const MARGE = 3, BLOC_L = 26, BANDE = 19, COLONNES = [3, 35, 67], AVENUES = [29, 61], RANGS = 4;
-export const COLS = 96, ROWS = 82, AVANT_NUIT_TRIPLE = 480;   // 8 min
+export const COLS = 96, ROWS = 82;
 const NIVEAUX = 120;                                 // lignes gardées sous la carte pour les étages (interieurs.js)
 export const H_BOIS = 8.4, H_BRIQUE = 10, Z_TOIT = 132;         // mètres (hauteurMur, buildingMesh.js) ; dessus du toit de brique [u]
 export const LOIN_DEPART = 24;                       // cases : aucun pillard plus près du départ
@@ -248,7 +248,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   habiter(rng, B.niveaux, zombies, createEspeces(rng, 'tripledeckers', quartier), depart);
   const lignes = B.lignes(), garder = l => l.slice(0, cols * lignes);
   const map = {
-    id: 'tripledeckers', name: 'Triple-deckers', nom: 'LES TRIPLE-DECKERS', mode: 'roguelite', seed, cols, rows: lignes, tile: T, spawnMode: 'roam', fieldMax: 90, avantNuit: AVANT_NUIT_TRIPLE,
+    id: 'tripledeckers', name: 'Triple-deckers', nom: 'LES TRIPLE-DECKERS', mode: 'roguelite', seed, cols, rows: lignes, tile: T, spawnMode: 'roam', fieldMax: 90,
     start: depart, spawns: [], barrels, grid: garder(grid), bid: garder(L.bid), bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps, cars, carAt: garder(L.carAt), labels: L.labels,
     streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste, niveaux: B.niveaux, zones: B.zones([0, 0, cols, rows], 'rue', 'LES TRIPLE-DECKERS'),
     objectif: { x: bidon.x, y: bidon.y }, essence: { x: bidon.x, y: bidon.y }, sortie: { x: sortie.x, y: sortie.y }, ralliement: { x: (cx + 13.5) * T, y: (cy + RUE + 1.5) * T }, pickup, barrage, camp, toits, plan,

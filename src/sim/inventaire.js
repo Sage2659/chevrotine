@@ -28,7 +28,7 @@ export const capacite = id => WEAPONS[id].max || (id === 'pistol' ? 200 : Infini
 // Chances de chaque rareté [%], par quartier ; à partir du cinquième, plus rien ne change.
 const CHANCES = [[54, 31, 12, 3], [46, 34, 15, 5], [38, 36, 19, 7], [30, 37, 23, 10], [22, 38, 27, 13]];
 const CONTENU = [['pistol', 'bat', 'pied', 'barre', 'pistol'], ['pistol', 'hache', 'pied', 'barre', 'shotgun'], ['hache', 'katana', 'dual', 'shotgun'], ['katana', 'dual', 'autoshotgun', 'shotgun']];
-const MUNITIONS = { pistol: 14, dual: 40, double: 6, shotgun: 12, autoshotgun: 20 };
+const MUNITIONS = { pistol: 27, dual: 60, double: 12, shotgun: 20, autoshotgun: 30 };
 export function tirer(rng, quartier = 1) {
   const c = CHANCES[Math.min(CHANCES.length, Math.max(1, quartier)) - 1]; let x = rng() * 100, rarete = 0;
   while (rarete < 3 && (x -= c[rarete]) >= 0) rarete++;

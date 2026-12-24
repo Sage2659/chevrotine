@@ -12,12 +12,12 @@
 //   magasin     [c0, r0, c1, r1] : l'intérieur du magasin (cases, bornes exclues)
 //   rideau      indices des cases du rideau de fer (RIDEAU tant qu'il est baissé, rogue.js l'ouvre)
 //   objectif    le groupe électrogène ; essence : les jerricans ; { x, y [u] }
-//   avantNuit   s avant la nuit ; marques : lignes de parking (groundPainter.js) ; cars[n].antivol : voiture à alarme
+//   marques : lignes de parking (groundPainter.js) ; cars[n].antivol : voiture à alarme
 import { T, ROUTE, HERBE, MUR, TROTTOIR, BOIS, HAIE, RAYON, CARRELAGE, RIDEAU, MOBILIER, COULEURS, COULEUR_PICKUP, graine, chantier, retourner } from './chantier.js';
 import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
 import { createEspeces } from './especes.js';
 
-export const COLS = 112, ROWS = 86, AVANT_NUIT_MALL = 480;   // 8 min : la carte est plus grande
+export const COLS = 112, ROWS = 86;
 export const PART_ALARMES = .32;                     // part des voitures garées qui ont une alarme
 const MARGE = 3, COUR_L = 42, COUR_H = 24, HAUT = 8; // le magasin : 84 × 48 m, murs compris ; première rangée des bâtiments
 const RUE = 70;                                      // première rangée de la route (trottoir, 4 de chaussée, trottoir)
@@ -218,7 +218,7 @@ export function buildStripmall(seed = 1, measureText = (t, px) => t.length * px 
   const route = [[1, RUE + 3], [cols - 1, RUE + 3]], nomRue = 'TURNPIKE STREET';
   L.etiquette(nomRue, entrees[0] + 25, RUE + 2.02, 0);
   const map = {
-    id: 'stripmall', name: 'Strip mall', nom: 'LE STRIP MALL', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 75, avantNuit: AVANT_NUIT_MALL,
+    id: 'stripmall', name: 'Strip mall', nom: 'LE STRIP MALL', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 75,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps: L.lamps, cars, carAt: L.carAt, labels: L.labels,
     streetSegs: [], centerLines: [route.map(p => p.slice())], roads: [{ cls: 3, pts: route, demi: 2, demiT: 3, nom: nomRue }], marques, dalles: true,
     blocs: [], zombies, conteneurs, interieurs: B.liste, objectif: { x: groupe.x, y: groupe.y }, essence: { x: essence.x, y: essence.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage,

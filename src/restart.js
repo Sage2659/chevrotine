@@ -18,7 +18,7 @@ import { donner } from './sim/rogue.js';
 export function nouvellePartie(state, map, { coop = false, dev = null, suite = null, depart = null, compagnon = false, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
   Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
   if (suite) reprendre(state, suite); else if (depart && state.rogue) equiper(state, depart, donner);
-  if (compagnon && state.rogue) suivreDesLeDepart(state);
+  if ((compagnon || suite && suite.chien) && state.rogue) suivreDesLeDepart(state);
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
   actors.reset();                          // vivants, héros, cadavres libérés (ids réutilisés)
   capsules.clear();                        // capsules de secours (recréées à l'image suivante)

@@ -15,7 +15,7 @@ import { T, BATI, ROUTE, PAVE, HERBE, MUR, TROTTOIR, RAYON, CARRELAGE, MOBILIER,
 import { COMMERCE_PIECES, createBatisseur, habiter } from './interieurs.js';
 import { createEspeces } from './especes.js';
 
-export const COLS = 96, ROWS_VILLE = 75, ROWS = 170, AVANT_NUIT_DOWNTOWN = 540;   // 9 min
+export const COLS = 96, ROWS_VILLE = 75, ROWS = 170;
 const HOP_L = 40, HOP_P = 20, HOP_R = 3;             // l'hôpital : 80 × 40 m, murs compris
 const PARVIS = 23, RUES = [32, 49, 66], BLOCS = [38, 55], COLONNES = [[3, 27], [35, 26], [66, 27]], RUELLES = [30, 61];
 const COUR = 4, PROF = 6;                            // derrière les immeubles : 4 rangées de ruelle (ce que cachent leurs murs)
@@ -294,7 +294,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
     { id: 'morgue', nom: 'HÔPITAL · MORGUE', rect: [mx, my, mx + ml, my + mp], noir: true }, { id: 'quai', nom: 'LE MÉTRO', rect: [qx, qy, qx + ql, qy + qp], noir: true },
   ];
   const map = {
-    id: 'downtown', name: 'Downtown', nom: 'DOWNTOWN', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 80, avantNuit: AVANT_NUIT_DOWNTOWN,
+    id: 'downtown', name: 'Downtown', nom: 'DOWNTOWN', mode: 'roguelite', seed, cols, rows, tile: T, spawnMode: 'roam', fieldMax: 80,
     start: depart, spawns: [], barrels, grid, bid: L.bid, bHgt: L.bHgt, bNat: L.bNat, buildings, trees: L.trees, lamps, cars: L.cars, carAt: L.carAt, labels: L.labels,
     streetSegs: [], centerLines, roads, marques, dalles: true, blocs: [], zombies, conteneurs, interieurs: B.liste, zones, pieces: pieces.map(q => ({ rect: [q.c, q.r, q.c + q.l, q.r + q.p] })), sansCourant: true,
     objectif: { x: glaciere.x, y: glaciere.y }, sortie: { x: sortie.x, y: sortie.y }, pickup, barrage, magasin: [hx, hy, hx + HOP_L, hy + HOP_P], hautMagasin: 380, plan,

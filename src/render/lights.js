@@ -56,8 +56,8 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
 // Ambiances du mode roguelite, par heure : [heure, couleur ambiante, intensité, couleur du soleil, intensité]. Aube rosée, plein
 // jour (celui des autres modes), ombres qui s'allongent, crépuscule orange, nuit bleue.
 export const AMBIANCES = [
-  [6, '#c7a3b6', .5, '#ffb08f', .9], [8, '#ffffff', .9, '#fff2dd', 2.2], [16.5, '#ffffff', .9, '#fff2dd', 2.2],
-  [19.5, '#e3a77c', .7, '#ff9248', 1.5], [21, '#33447a', .24, '#6f86c4', .32],
+  [6, '#cfaab8', .68, '#ffb08f', 1.35], [8, '#ffffff', .9, '#fff2dd', 2.2], [16.5, '#ffffff', .9, '#fff2dd', 2.2],
+  [19.5, '#e3a77c', .7, '#ff9248', 1.5], [21, '#5468a8', .58, '#8fa6e6', .85],   // nuit claire : la horde arrive, on doit la voir
 ];
 // L'air de chaque carte : [couleur ambiante, part, couleur du soleil, part, force du soleil]. Couchant orange, brume soufrée, soir rouge, brouillard froid, pluie bleue.
 const AIRS = {

@@ -1,0 +1,57 @@
+// Lancer l'arme de corps à corps (roguelite) : elle part en tournoyant, frappe le premier zombie, rebondit et tombe ; en marchant dessus, on la reprend. Pur.
+//   lancerArme(state) → vrai si elle part : celle de l'emplacement « corps à corps », qu'elle soit en main ou dans le dos. Le couteau ne se lance pas.
+//   updateJets(state, dt) : vol, choc, chute ; state.jets = [{ id, arme, x, y, z, ang, v, t, chute, tour }].
+//   ramasser(state) : reprise au passage (conteneur 'arme' marqué lancee, inventaire.js : tomber), si la place est libre.
+// Événements : jet { x, y, ang, weapon }, jetTouche { x, y, z, ang, weapon, id }, jetMur { x, y, ang, weapon }, jetSol { x, y, weapon }, puis ceux du ramassage.
+import { WEAPONS } from './config.js';
+import { hurtEnemy, knockbackSpeed, solidCell } from './game.js';
+import { lacher, portee, prendre, tomber } from './inventaire.js';
+import { reglee } from './ameliorations.js';
+import { alerter } from './furtif.js';
+
+export const JET = { vitesse: 760, vol: .5, cout: 16, degats: 1.35, recul: 1.5, surprise: 2.5, chute: .3, cd: .35, rayon: 10, prise: 30, usure: 1 };   // u/s, s de vol au plus ; surprise : × dégâts sur un zombie qui ne l'a pas vu
+
+export function lancerArme(state) {
+  const p = state.player, id = portee(state, 'melee'); if (!id || p.jetCd > 0 || p.exec || p.porte || p.toit) return false;
+  const st = state.arsenal[id], a = { id, rarete: (st.plus && st.plus.rarete) || 0, n: 0, usure: st.usure, plus: st.plus }, n = state.conteneurs.length, enMain = p.weapon === id;
+  if (!lacher(state, 'melee')) return false;
+  state.conteneurs.length = n;                       // elle ne tombe pas à ses pieds : elle vole
+  if (enMain) { const e = portee(state, 'poing') || portee(state, 'epaule'); if (e && state.arsenal[e].ammo > 0) { p.weapon = e; state.events.push({ type: 'changeArme', weapon: e }); } }
+  p.jetCd = JET.cd;
+  state.jets.push({ id: state.jetN = (state.jetN || 0) + 1, arme: a, x: p.x + Math.cos(p.angle) * 12, y: p.y + Math.sin(p.angle) * 12, z: (p.z0 || 0) + 40, ang: p.angle, v: JET.vitesse, t: 0, chute: -1, tour: 0, touches: [] });
+  state.events.push({ type: 'jet', x: p.x, y: p.y, ang: p.angle, weapon: id });
+  return true;
+}
+const plein = (state, x, y) => { const T = state.map.tile; return solidCell(state.map, Math.floor(x / T), Math.floor(y / T)); };
+function tombe(state, j, ang, v) { j.chute = 0; j.z0 = j.z; j.ang = ang; j.v = v; }
+
+export function updateJets(state, dt) {
+  const p = state.player; if (p.jetCd > 0) p.jetCd -= dt;
+  if (state.jets.length) state.jets = state.jets.filter(j => {
+    j.t += dt; j.tour += dt * (j.chute < 0 ? 22 : 9);
+    const n = Math.max(1, Math.ceil(j.v * dt / 8));
+    for (let i = 0; i < n; i++) {
+      const x = j.x + Math.cos(j.ang) * j.v * dt / n, y = j.y + Math.sin(j.ang) * j.v * dt / n;
+      if (plein(state, x, y)) { if (j.chute < 0) { state.events.push({ type: 'jetMur', x: j.x, y: j.y, ang: j.ang, weapon: j.arme.id }); tombe(state, j, j.ang + Math.PI, 90); } else j.v = 0; break; }
+      j.x = x; j.y = y; if (j.chute >= 0) continue;
+      const e = state.enemies.find(o => !o.dead && !o.masque && Math.hypot(o.x - x, o.y - y) < o.r + JET.rayon && Math.abs((o.z0 || 0) - (p.z0 || 0)) < 40); if (!e) continue;
+      const w = reglee(WEAPONS[j.arme.id], { plus: j.arme.plus || { rarete: j.arme.rarete } }), sournois = e.etat && e.etat !== 'alerte', k = knockbackSpeed(w.dmg, w.kb) * JET.recul;
+      j.arme.usure = j.arme.usure === undefined ? undefined : j.arme.usure - JET.usure;
+      state.events.push({ type: 'jetTouche', x: e.x, y: e.y, z: j.z, ang: j.ang, weapon: j.arme.id, id: e.id });
+      hurtEnemy(state, e, w.dmg * JET.degats * (sournois ? JET.surprise : 1), Math.cos(j.ang) * k, Math.sin(j.ang) * k, w.cut ? 'blade' : 'melee', w.id, 1, 0); if (!e.dead) alerter(state, e);
+      state.arret = Math.max(state.arret || 0, .05); tombe(state, j, j.ang + Math.PI + (state.rng() - .5) * 1.4, 110); break;
+    }
+    if (j.chute < 0) { if (j.t >= JET.vol) tombe(state, j, j.ang, 160); return true; }
+    j.chute += dt; const u = Math.min(1, j.chute / JET.chute); j.z = (j.z0 + 26 * u) * (1 - u) + 2; j.v *= Math.exp(-3 * dt);
+    if (u < 1) return true;
+    if (j.arme.usure !== undefined && j.arme.usure <= 0) { state.events.push({ type: 'casse', x: j.x, y: j.y, weapon: j.arme.id }); return false; }
+    const c = tomber(state, j.arme, j.x, j.y); c.lancee = true; c.z = 0; c.toit = 0; state.events.push({ type: 'jetSol', x: j.x, y: j.y, weapon: j.arme.id }); return false;
+  });
+  ramasser(state);
+}
+function ramasser(state) {
+  const p = state.player; if (p.exec || p.porte || p.toit || p.jetCd > 0) return;
+  for (const c of state.conteneurs) if (c.lancee && !c.fouille && Math.hypot(c.x - p.x, c.y - p.y) < JET.prise && !portee(state, 'melee')) {
+    c.fouille = true; const t = prendre(state, c.arme, c.x, c.y, { main: WEAPONS[p.weapon].type === 'melee' }); state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: [t] }); return;
+  }
+}

@@ -35,7 +35,7 @@ import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
 import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 import { GENRES } from '../sim/executions.js';
-import { PIED } from '../sim/porter.js';
+import { CROSSE, PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
 import { poseExecution } from './execPose.js';
 import { zoneEn } from '../sim/zones.js';
@@ -235,6 +235,7 @@ export function createActors(scene, packId, opts = {}) {
   function animerTir(c, e, p) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
+    if (e.type === 'jet') { c.swing(1, 2.2, .3); return; }
     if (e.type === 'elan') c.armer(VERTICAL.arc * Math.PI / 180, ELAN_S);
     if (e.type === 'swing') c.swing(e.side, (e.incline === 2 ? VERTICAL.arc : w.arc) * Math.PI / 180, w.rate * (e.incline === 2 ? VERTICAL.cd : 1) + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
@@ -251,7 +252,7 @@ export function createActors(scene, packId, opts = {}) {
     c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);
     c.setRepos(!!p.repos && !p.porte);
-    c.setPied(p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1);
+    c.setPied(p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1); c.setCrosse(p.crosseT >= 0 ? Math.min(1, p.crosseT / CROSSE.duree) : -1);
     if (mort) c.setUpperClip(null);
     else {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);

@@ -249,9 +249,9 @@ export function paintChunk(ctx, map, cx, cy) {
 export function angleLisible(a) { return Math.cos(a) - Math.sin(a) < -1e-9 ? (a > 0 ? a - Math.PI : a + Math.PI) : a; }
 
 export function createStreetNames(map) {
-  const L = 4096, RANG = 40, pos = [], uv = [], index = [], places = [];
+  const L = 4096, RANG = 40, pos = [], uv = [], index = [], places = [], labels = map.mode === 'roguelite' ? [] : map.labels;   // roguelite : des panneaux dans la rue (morceaux.js)
   let x = 0, rang = 0;
-  for (const l of map.labels) {
+  for (const l of labels) {
     const w = Math.min(L, Math.ceil(l.w) + 8); if (x + w > L) { x = 0; rang++; }
     places.push([x, rang, w]); x += w;
   }
@@ -259,7 +259,7 @@ export function createStreetNames(map) {
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
   if ('letterSpacing' in c) c.letterSpacing = '3px';
-  map.labels.forEach((l, i) => {
+  labels.forEach((l, i) => {
     const [px, rg, w] = places[i], a = angleLisible(l.ang), ca = Math.cos(a), sa = Math.sin(a), b = pos.length / 3;
     c.font = `700 ${l.fs}px "Segoe UI",system-ui,sans-serif`; c.fillText(l.name, px + w / 2, rg * RANG + RANG / 2 + 1);
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {

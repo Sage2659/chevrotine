@@ -107,13 +107,12 @@ export function createInterieurs(scene) {
     liste.push({ b, G, jour, dalle, flammes, interieur, dessus: dessusG, mats: dessusG.children.map(o => o.material), k: 1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(large, prof) / 2, lot: dessus, coque, plages, HH });
   }
 
-  // Battants (ouverts ou enfoncés), encadrements, perrons, auvents.
+  // Battants enfoncés, encadrements, perrons, auvents.
   function entrees(b, F, I, D, clair, boutique) {
     const [, , c1, r1] = b.rect, x1 = c1 * T, z1 = r1 * T, PERRON = '#7f796b', MARCHE = '#6f695c';
     for (const [c, r, k] of b.portes) {
-      const X = c * T, Z = r * T, ferme = map.grid[r * map.cols + c] === 23, a = ferme ? 2 : alea(c, r, 9), bois = ['#7a2f2a', '#3f5566', '#5b422b', '#4c5a4a'][Math.floor(a * 4)], S = k === 'S' || k === 'N';
-      if (ferme) ; else if (a < .3) I.push(S ? [X + 4, 1.6, Z + (k === 'S' ? -60 : 40), 40, 4, 64, bois] : [X + (k === 'E' ? -60 : 40), 1.6, Z + 4, 64, 4, 40, bois]);   // enfoncée, à plat
-      else I.push(S ? [X + 1, 1, Z + (k === 'S' ? -34 : 40), 4, PORTE - 2, 42, bois] : [X + (k === 'E' ? -34 : 40), 1, Z + 1, 42, PORTE - 2, 4, bois]);
+      const X = c * T, Z = r * T, porte = map.portes && map.portes.get(r * map.cols + c), bois = ['#7a2f2a', '#3f5566', '#5b422b', '#4c5a4a'][Math.floor(alea(c, r, 9) * 4)], S = k === 'S' || k === 'N';
+      if (porte && porte.battue) I.push(S ? [X + 4, 1.6, Z + (k === 'S' ? -60 : 40), 40, 4, 64, bois] : [X + (k === 'E' ? -60 : 40), 1.6, Z + 4, 64, 4, 40, bois]);   // enfoncée, à plat ; les autres, ouvertes ou fermées : casse.js
       if (k === 'S') {
         D.push([X - 4, 0, z1, 5, PORTE + 5, 3, clair], [X + T - 1, 0, z1, 5, PORTE + 5, 3, clair], [X - 4, PORTE, z1, T + 8, 5, 3, clair]); F.push([X - 6, 0, z1, T + 12, 5, 26, PERRON], [X, 0, z1 + 26, T, 2.5, 9, MARCHE], [X + 6, 5, z1 + 5, 34, .8, 15, '#5a4a38']);
         if (!boutique) D.push([X - 12, PORTE + 10, z1, T + 24, 5, 34, b.toit], [X - 10, 5, z1 + 24, 4, PORTE + 5, 4, clair], [X + T + 6, 5, z1 + 24, 4, PORTE + 5, 4, clair]);

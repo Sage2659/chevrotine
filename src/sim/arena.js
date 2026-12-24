@@ -11,10 +11,10 @@ export const COLS = 36, ROWS = 26;
 export const idx = (c, r, cols = COLS) => r * cols + c;
 export const ARENA_SPAWNS = [[17,0],[18,0],[17,25],[18,25],[0,12],[0,13],[35,12],[35,13]];
 //              0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
-const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];   // arrête la marche, les corps et la vue
+export const SOLIDE = [0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];   // arrête la marche, les corps et la vue
 const ARRETE = [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0];   // arrête les projectiles
-// i : index d'une case de la carte.
-export const isSolid = (map, i) => SOLIDE[map.grid[i]] === 1;
+// i : index d'une case de la carte. map.dehors : hors du morceau de carte en cours (morceaux.js), on n'y marche pas ; les balles y passent.
+export const isSolid = (map, i) => SOLIDE[map.grid[i]] === 1 || !!map.dehors && map.dehors[i] !== 0;
 export const blocksShot = (map, i) => ARRETE[map.grid[i]] === 1;
 
 const RECTS = [

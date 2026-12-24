@@ -10,11 +10,11 @@ import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
 import { ENDURANCE } from '../sim/weapons.js';
-import { AVANT_NUIT_S, texteHeure } from '../sim/rogue.js';
+import { AVANT_NUIT_S, resteS, texteHeure } from '../sim/rogue.js';
+import { RANGS } from '../sim/morceaux.js';
 import { poids } from '../sim/base.js';
 import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
-import { QUARTIERS } from '../sim/abri.js';
 import { SPECIALS } from '../sim/elements.js';
 import { createRecords } from '../records.js';
 
@@ -55,10 +55,11 @@ const STYLE = `
   .hud-j2.terre .hud-jauge > i { background: #555; } .hud-terre { display: none; margin-top: 6px; font-weight: 800; font-size: 13px; color: var(--hud-sante-basse); } .terre .hud-terre { display: block; }
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-  .hud-vague .hud-titre { font-size: 34px; line-height: 34px; color: var(--hud-accent); }
+  .hud-vague .hud-titre { font-size: 21px; line-height: 22px; color: var(--hud-accent); }
+  .hud-vague.essaim span { color: #ff5a4a; font-weight: 800; letter-spacing: .5px; animation: hud-horde .6s steps(2) infinite; } @keyframes hud-horde { 50% { color: #ffb0a0; } }
   .hud-vague span { display: block; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); margin-top: 2px; }
   .hud-score { right: 22px; top: 12px; text-align: right; }
-  .hud-score .hud-titre { font-size: 34px; line-height: 34px; }
+  .hud-score .hud-titre { font-size: 21px; line-height: 22px; }
   .hud-record { font-size: 12px; font-weight: 600; color: var(--hud-record); }
   .hud-temps { display: none; font-size: 12px; font-weight: 600; color: #7fd4e8; white-space: nowrap; }
   .hud-combo { display: none; margin-top: 6px; font-weight: 800; font-size: 15px; color: var(--hud-combo); }
@@ -82,7 +83,7 @@ const STYLE = `
   /* Écran étroit (téléphone tenu droit, petite fenêtre) : la vague passe sous la santé, à gauche ; au centre, elle couvrait la santé et le score. */
   @media (max-width: 720px) {
     .hud-vague { left: 22px; top: 58px; transform: none; text-align: left; } .hud-ville .hud-vague { top: 82px; }
-    .hud-vague .hud-titre, .hud-score .hud-titre { font-size: 26px; line-height: 26px; } .hud-sante { width: min(220px, 48vw); }
+    .hud-vague .hud-titre, .hud-score .hud-titre { font-size: 18px; line-height: 19px; } .hud-sante { width: min(220px, 48vw); }
   }
   .hud-g { width: 14px; height: 17px; border-radius: 6px 6px 7px 7px; background: radial-gradient(circle at 35% 35%, #8fa36a, #4b5a33); box-shadow: 0 -3px 0 -1px #c8c8c8; }
   .hud-laser { position: fixed; z-index: 1; left: 50%; bottom: 104px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #ff8d84; white-space: nowrap; display: none; }
@@ -107,10 +108,10 @@ export function texteVague(state) {
   if (state.rogue) {                                // roguelite : la carte et son objectif, ou la horde
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
-    if (r.horde) return ['LA HORDE', 'Tenez bon, ou fuyez'];
+    const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    if (r.rang) return [state.map.nom || 'SUBURBS', r.essaim ? `HORDE · NIVEAU ${r.essaim.niveau}` : `${state.map.morceau.nom} · ${r.rang}/${RANGS} · horde dans ${minutes(Math.ceil(resteS(state)))}`];   // le titre ne change jamais : la horde s'annonce dessous
     if (r.siege && r.siege.etat !== 'calme') return ['LE SIÈGE', etape(state).texte];   // port
-    const nom = r.quartier > 1 ? `QUARTIER ${r.quartier} / ${QUARTIERS}` : state.map.nom || 'SUBURBS';
-    return [nom, etape(state).texte];
+    return [state.map.nom || 'SUBURBS', etape(state).texte];
   }
   const titre = state.wave ? `VAGUE ${state.wave}` : 'PRÉPAREZ-VOUS';
   if (state.inBreak) return [titre, Number.isFinite(state.breakT) ? `Prochaine vague dans ${Math.max(0, Math.ceil(state.breakT))} s` : ''];
@@ -196,7 +197,7 @@ export function createHud(root, opts = {}) {
   const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function majTemps(state) {
     const r = opts.temps && opts.temps() ? state.rogue : null; poser('tempsVu', tempsEl.style, r ? 'block' : 'none', 'display'); if (!r) return;
-    const reste = (state.map.avantNuit || AVANT_NUIT_S) - r.t;
+    const reste = AVANT_NUIT_S - r.t;
     poser('temps', tempsEl, `${r.abri ? 'ABRI' : 'NIVEAU'} ${minutes(r.t)}${r.abri ? '' : ` · ${texteHeure(r.heure)} · nuit ${reste > 0 ? `dans ${minutes(Math.ceil(reste))}` : `depuis ${minutes(-reste)}`}`} · partie ${minutes((r.duree || 0) + r.t)}`);
   }
   const records = opts.records || createRecords();
@@ -306,7 +307,7 @@ export function createHud(root, opts = {}) {
       poser('enduranceVide', ligneEnd, en < ENDURANCE.coup / ENDURANCE.max ? 'hud-ligne hud-endurance vide' : 'hud-ligne hud-endurance', 'className');
       poser('faibleSante', sante, r < .3 ? 'hud-bloc hud-sante faible' : 'hud-bloc hud-sante', 'className');
       const [titre, detail] = texteVague(state);
-      poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail);
+      poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail); if (change('essaim', !!(state.rogue && state.rogue.essaim))) vague.classList.toggle('essaim', !!(state.rogue && state.rogue.essaim));
       const sc = state.rogue ? `${state.player.dollars || 0} $` : nombre(state.score);   // roguelite : les dollars
       if (change('score', sc)) score.textContent = sc;
       majSoins(state);

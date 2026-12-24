@@ -23,9 +23,12 @@ import { arrete, memeNiveau } from './couvert.js';
 import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 import { dormir } from './dormeurs.js';
 import { EMPLACEMENTS, portee } from './inventaire.js';
-import { avancerPied, coupDePied, porter } from './porter.js';
+import { avancerPied, corpsACorps, coupDePied, porter } from './porter.js';
+import { lancerArme, updateJets } from './jets.js';
 import { pointAssaut } from './siege.js';
-import { balleArretee, balleTraverse, forcer } from './casse.js';
+import { balleArretee, balleTraverse, battantEn, forcer } from './casse.js';
+import { PORTE } from './chantier.js';
+import { chezQui } from './interieurs.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
 export const DT_MAX = 0.05;
@@ -87,6 +90,7 @@ export function createGame(map, rng = Math.random) {
     // Absents d'une partie ordinaire, écrits exprès : nouvellePartie (restart.js) recopie cet état par-dessus l'ancien.
     rogue: null, conteneurs: null, dev: null,   // mode roguelite (rogue.js) ; manche sur mesure (menu développeur)
     casse: null, elements: null, flammes: null, flaques: null, impacts: null,   // roguelite : ce qui casse, éléments de la carte, feux et flaques
+    jets: [],                              // armes lancées (jets.js)
     laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
     echelleTemps: 1, ralentiT: -1,       // ralenti du dernier ennemi (ralenti.js)
     arsenal: createArsenal(), combo: 0, comboT: 0, maxCombo: 0,
@@ -149,11 +153,13 @@ export function collideWalls(map, o) {
     const r0 = Math.floor((o.y - o.r) / T), r1 = Math.floor((o.y + o.r) / T);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       if (!plein(map, c, r)) continue;
+      const B = map.portes && !o.toit && map.grid[r * map.cols + c] === PORTE ? battantEn(map, r * map.cols + c) : null;   // une porte : son battant seulement
       const rx = c * T, ry = r * T;
-      const nx = clamp(o.x, rx, rx + T), ny = clamp(o.y, ry, ry + T);
+      const nx = B ? clamp(o.x, B[0], B[2]) : clamp(o.x, rx, rx + T), ny = B ? clamp(o.y, B[1], B[3]) : clamp(o.y, ry, ry + T);
       const dx = o.x - nx, dy = o.y - ny, d2 = dx * dx + dy * dy;
       if (d2 >= o.r * o.r) continue;
       if (d2 > 1e-4) { const d = Math.sqrt(d2), p = o.r - d; o.x += dx / d * p; o.y += dy / d * p; }
+      else if (B) { if (B[2] - B[0] > B[3] - B[1]) o.y = o.y < (B[1] + B[3]) / 2 ? B[1] - o.r : B[3] + o.r; else o.x = o.x < (B[0] + B[2]) / 2 ? B[0] - o.r : B[2] + o.r; }
       else { // centre dans le mur : sortir par le côté le plus proche, en évitant les murs voisins
         const opts = [[o.x - rx, -1, 0], [rx + T - o.x, 1, 0], [o.y - ry, 0, -1], [ry + T - o.y, 0, 1]];
         opts.sort((a, b) => a[0] - b[0]);
@@ -517,7 +523,7 @@ export function allure(c) {
 }
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
-  const p = state.player, map = state.map;
+  const p = state.player, map = state.map; if (map.portes) map.chezHeros = p.toit ? null : chezQui(map, p.x, p.y);   // le battant d'une porte suit la façade (casse.js)
   if (p.leveT > 0) p.leveT -= dt;                    // accroupi, il se relève le temps de tirer (couvert.js)
   const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
@@ -549,6 +555,8 @@ function updatePlayer(state, input, dt) {
   tickWeapons(state, dt);
   const range = state.rogue && (state.rogue.abri || state.rogue.passage);   // à l'abri, on ne tire pas
   if (input.pied && !range && !(p.execT > 0)) coupDePied(state);
+  if (input.crosse && !range && !(p.execT > 0) && !(p.piedT >= 0)) corpsACorps(state);
+  if (input.lancer && !range && state.rogue) lancerArme(state);
   if (!avancerPied(state, dt) && input.fire && !range && !(p.execT > 0)) fire(state, !!input.vertical);
   if (input.grenade && !range) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
   if (state.rogue) actionsRogue(state, input, dt);
@@ -838,7 +846,7 @@ function finirLesTirs(state, dt) {
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
-  if (state.rogue && state.rogue.ouverture && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), tout attend
+  if (state.rogue && (state.rogue.ouverture || state.rogue.choix) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
@@ -874,6 +882,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateEshots(state, dt);
   updateBarrels(state, dt);
   updateGrenades(state, dt, explode);
+  if (state.rogue) updateJets(state, dt);
   updateCars(state, dt);
   updateGibs(state, dt);
   updateRagdolls(state, dt);

@@ -190,6 +190,11 @@ export function createAimPose(object3D, clip) {
         qArme.copy(qPerso).multiply(q.setFromAxisAngle(X, -recul * CABRE - ouvert * .3 + rp * REPOS_BAISSE));
         placer(pose.main[0] * (1 - REPOS_AXE * rp), pose.main[1] - ouvert * 5 - rp * REPOS_BAS, pose.main[2] + ouvert * 1.5 - rp * REPOS_RECUL);
       }
+      const kc = xw || pose.garde ? 0 : geste.crosse || 0;   // coup de crosse : canon vers le ciel et en arrière, les mains lancées en avant
+      if (kc > 0) {
+        const long = arme.userData.grip2; placer(pose.main[0] + (long ? 4 : 1) * kc, pose.main[1] + (long ? 3 : 6) * kc, pose.main[2] + (long ? 13 : 9) * kc);
+        qArme.slerp(_q2.copy(qPerso).multiply(q.setFromAxisAngle(Y, long ? .5 : .2)).multiply(q.setFromAxisAngle(X, long ? -2.15 : -1.5)), kc);
+      }
       const rg = geste.range || 0, dos = AU_DOS(id);
       const ranger = (ou, k) => { if (k > 0) { placer(...ou, _rg); prise.lerp(_rg, k); } };
       if (rg > 0) { ranger(dos ? DOS : ETUI, rg); qArme.slerp(_q2.copy(qPerso).multiply(q.setFromAxisAngle(X, dos ? A_DOS : A_ETUI)), rg); }

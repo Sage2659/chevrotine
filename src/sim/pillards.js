@@ -5,11 +5,11 @@
 //   plus le contournent ; blessés, ils s'enfuient. Ceux des toits ne quittent pas leur poste. Zombies et pillards se battent.
 //   Champs d'un pillard : arme ('pistol' ou 'shotgun'), poste { x, y, ang }, ronde, toit, bas (accroupi, à couvert), geste
 //     ('va', 'cache', 'vise', 'tire', 'fuit'), gesteT, abri { x, y } sa place, vise (sa cible), viseT (0…1 : le tir part à 1), salve.
-//   state.rogue.pillards : { vu { x, y, toit, t } (où l'un d'eux a vu le héros pour la dernière fois), renforts, leves (morts qui se relèveront), champs (chemins gardés),
+//   state.rogue.pillards : { vu { x, y, toit, t } (où l'un d'eux a vu le héros pour la dernière fois), leves (morts qui se relèveront), champs (chemins gardés),
 //     champ (vers le camp, la nuit : la horde le suit), couverts, montee (escaliers, game.js) }
-// Événements : tirPillard { x, y, z0, ang, weapon, id }, alerte et intrigue { …, humain: true }, renforts { n }, releveZombie { x, y }.
+// Événements : tirPillard { x, y, z0, ang, weapon, id }, alerte et intrigue { …, humain: true }, releveZombie { x, y }.
 import { ETYPES } from './config.js';
-import { creerEnnemi, hurtEnemy, lineClear, spawnPoint, MAX_VIVANTS } from './game.js';
+import { creerEnnemi, hurtEnemy, lineClear, MAX_VIVANTS } from './game.js';
 import { computeField, createField, fieldStep } from './field.js';
 import { isSolid } from './arena.js';
 import { SORTES, SAC, VOITURE, MOBILIER } from './chantier.js';
@@ -26,7 +26,7 @@ export const ARMES_P = {
   pistol: { dmg: 8, n: 1, ouv: .055, salve: 3, pas: .2, vise: .75, portee: 430, vitesse: 860 },
   shotgun: { dmg: 6, n: 5, ouv: .13, salve: 1, pas: .3, vise: .95, portee: 260, vitesse: 800 },
 };
-export const RENFORTS_MAX = 6, LEVE_S = 6, PART_LEVE = .5;   // pillards appelés par le vacarme ; s avant qu'un mordu se relève ; chance
+export const LEVE_S = 6, PART_LEVE = .5;   // s avant qu'un mordu se relève ; chance
 const ecart = (a, b) => { const d = (a - b) % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -37,7 +37,7 @@ export function armer(state, e, z) {
   if (e.toit) e.z0 = state.map.toits[e.toit - 1].z;
   return e;
 }
-export function initPillards(state) { state.rogue.pillards = { vu: null, renforts: 0, leves: [], couverts: null, champs: [], champ: null, montee: 0 }; }
+export function initPillards(state) { state.rogue.pillards = { vu: null, leves: [], couverts: null, champs: [], champ: null, montee: 0 }; }
 
 function butinDe(state, e) {
   const si = p => state.rng() < p, n = (a, b) => a + Math.floor(state.rng() * (b - a + 1)), b = [{ k: 'dollars', n: n(8, 28) }];
@@ -287,17 +287,6 @@ export function updatePillards(state, dt) {
     state.events.push({ type: 'releveZombie', x: b.x, y: b.y });
   }
   G.leves = G.leves.filter(l => l.t > 0);
-}
-// Le vacarme fait venir du monde : n pillards, hors de l'écran, qui savent où est le héros.
-export function renfortsPillards(state, n) {
-  const G = state.rogue.pillards; let k = 0;
-  for (let i = 0; i < n && G.renforts < RENFORTS_MAX && state.enemies.length < MAX_VIVANTS; i++) {
-    const p = spawnPoint(state); if (!p) break;
-    const e = armer(state, creerEnnemi(state, 'pillard', p[0], p[1]), { x: p[0], y: p[1], arme: state.rng() < .3 ? 'shotgun' : 'pistol' });
-    alerterPillard(state, e, false); G.renforts++; k++;
-  }
-  if (k) { reveler(state, state.player); state.events.push({ type: 'renforts', n: k }); }
-  return k;
 }
 
 // Un zombie s'en prend au pillard le plus proche s'il est plus près que le héros ; il le mord. Renvoie sa proie ou null.

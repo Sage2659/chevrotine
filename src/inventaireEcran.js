@@ -58,7 +58,7 @@ export function createInventaireEcran(parent = document.body, opts = {}) {
     for (const k in SOINS) { const n = el('button', 'i-soin' + (p.soins[k] ? '' : ' vide'), el('span', '', NOMS[k] + ' ', el('small', '', `+${SOINS[k].gain} santé`)), el('b', '', `×${p.soins[k]}`)); n.dataset.cle = 'soin:' + k; soins.append(n); }
     const ligne = (nom, v, ic) => el('div', 'i-ligne', el('span', '', ic ? icone(ic) : '', nom), el('b', '', String(v))), butin = el('div', '', el('h3', '', `Dans le sac · ${poids(p.sac)} / ${p.sacMax}`));
     for (const k in MATERIAUX) if (p.sac[k]) butin.append(ligne(MATERIAUX[k][0].toUpperCase() + MATERIAUX[k].slice(1), p.sac[k], k));
-    butin.append(ligne('Grenades', `${p.grenades || 0} / ${GRENADES_MAX}`)); if (r.montre) butin.append(ligne('Montre', texteHeure(r.heure))); if (r.cles) butin.append(ligne('De quoi partir', 'oui'));
+    butin.append(ligne('Grenades', `${p.grenades || 0} / ${GRENADES_MAX}`)); if (r.montre) butin.append(ligne('Montre', texteHeure(r.heure))); if (r.cles && !state.map.issue) butin.append(ligne('De quoi partir', 'oui'));
     const poser = el('button', 'm-bouton', 'POSER L’ARME'), fermer = el('button', 'm-bouton fort', 'FERMER'); poser.dataset.geste = 'poser'; fermer.dataset.geste = 'retour';
     panneau.replaceChildren(el('div', 'i-tete', el('h2', '', 'SAC À DOS'), el('b', '', `${p.dollars || 0} $`)), armes, el('div', 'i-sac', soins, butin), el('div', 'i-bas', el('span', '', opts.tactile ? 'Touchez une arme pour la prendre en main' : 'E prendre en main, se soigner · X poser · I fermer'), el('div', '', poser, fermer)));
     panneau.scrollTop = haut; marquer();
