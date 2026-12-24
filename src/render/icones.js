@@ -29,6 +29,15 @@ const DESSINS = {
   balles: [J, '............', '............', '....+...+...', '...+M..+M...', '...MM..MM...', '...+X..+X...', '...+X..+X...', '...+X..+X...', '...+X..+X...', '...ooo.ooo..', '............', '............'],
   grenade: ['#6f8a3c', '.....GGGG...', '....GG..JJ..', '....GG...JJ.', '...++++..J..', '..+XXoXX....', '.+XXXoXXXo..', '.oooooooooo.', '.+XXXoXXXo..', '.+XXXoXXXo..', '.oooooooooo.', '..XXXoXXo...', '...ooooo....'],
 };
+Object.assign(DESSINS, {                             // bonus (sim/progres.js)
+  botte: [M, '............', '...++XXX....', '...+XXXo....', '...+XXXo....', '...+XXXo....', '...+XXXo....', '...+XXXXo...', '..+XXXXXXXo.', '..+XXXXXXXXo', '..GGGGGGGGGG', '..kk.kk.kkkk', '............'],
+  chargeur: [G, '..JJ..JJ....', '..JJ..JJ....', '.+XXXXXXX...', '.+XkXkXko...', '.+XXXXXXo.W.', '.+XkXkXkoWWW', '.+XXXXXXo.W.', '.+XkXkXko.W.', '.+XXXXXXo.W.', '.+XXXXXXo.W.', '.+oooooooWW.', '............'],
+  course: [V, '............', '++....++....', '+XX...+XX...', '.XXX...XXX..', '..XXX...XXX.', '...XXX...XXX', '...XXo...XXo', '..XXo...XXo.', '.XXo...XXo..', 'XXo...XXo...', 'oo....oo....', '............'],
+  lame: [G, '..........+.', '.........+X.', '........+Xo.', '.......+Xo..', '......+Xo...', '.....+Xo....', '....+Xo.....', '.M.+Xo......', '.MMXo.......', '..MM........', '.MMMM.......', 'MM..........'],
+  souffle: [B, '............', '.....WW.....', '.....WW.....', '..++.WW.++..', '.+XX.WW.XXo.', '.+XXXWWXXXo.', '+XXXX..XXXXo', '+XXXX..XXXXo', '+XXXX..XXXXo', '+XXX....XXXo', '.+X......Xo.', '............'],
+  bouclier: [G, '............', '.++++++++++.', '.+XXXRRXXXo.', '.+XXXRRXXXo.', '.+XRRRRRRXo.', '.+XRRRRRRXo.', '.+XXXRRXXXo.', '..+XXRRXXo..', '..+XXXXXXo..', '...+XXXXo...', '....+Xoo....', '............'],
+  eclair: [J, '......+++...', '.....+XX....', '....+XX.....', '...+XX......', '..+XXXXXX...', '..XXXXXXo...', '.....XXo....', '....XXo.....', '...XXo......', '...Xo.......', '..Xo........', '............'],
+});
 export const ICONES = Object.keys(DESSINS);
 const NUIT = '#0b0a0b', FIXES = { W: '#ffffff', k: NUIT, G, J, R, M, O };
 const teinte = (c, k) => { const n = parseInt(c.slice(1), 16), v = [n >> 16, n >> 8 & 255, n & 255].map(x => Math.round(k > 1 ? x + (255 - x) * (k - 1) : x * k)); return `rgb(${v})`; };

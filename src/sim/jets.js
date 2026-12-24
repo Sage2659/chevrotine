@@ -4,10 +4,11 @@
 //   ramasser(state) : reprise au passage (conteneur 'arme' marqué lancee, inventaire.js : tomber), si la place est libre.
 // Événements : jet { x, y, ang, weapon }, jetTouche { x, y, z, ang, weapon, id }, jetMur { x, y, ang, weapon }, jetSol { x, y, weapon }, puis ceux du ramassage.
 import { WEAPONS } from './config.js';
-import { hurtEnemy, knockbackSpeed, solidCell } from './game.js';
+import { hurtEnemy, knockbackSpeed, lineClear, solidCell } from './game.js';
 import { lacher, portee, prendre, tomber } from './inventaire.js';
 import { reglee } from './ameliorations.js';
 import { alerter } from './furtif.js';
+import { bonus, renforcer } from './progres.js';
 
 export const JET = { vitesse: 760, vol: .5, cout: 16, degats: 1.35, recul: 1.5, surprise: 2.5, chute: .3, cd: .35, rayon: 10, prise: 30, usure: 1 };   // u/s, s de vol au plus ; surprise : × dégâts sur un zombie qui ne l'a pas vu
 
@@ -34,12 +35,15 @@ export function updateJets(state, dt) {
       const x = j.x + Math.cos(j.ang) * j.v * dt / n, y = j.y + Math.sin(j.ang) * j.v * dt / n;
       if (plein(state, x, y)) { if (j.chute < 0) { state.events.push({ type: 'jetMur', x: j.x, y: j.y, ang: j.ang, weapon: j.arme.id }); tombe(state, j, j.ang + Math.PI, 90); } else j.v = 0; break; }
       j.x = x; j.y = y; if (j.chute >= 0) continue;
-      const e = state.enemies.find(o => !o.dead && !o.masque && Math.hypot(o.x - x, o.y - y) < o.r + JET.rayon && Math.abs((o.z0 || 0) - (p.z0 || 0)) < 40); if (!e) continue;
-      const w = reglee(WEAPONS[j.arme.id], { plus: j.arme.plus || { rarete: j.arme.rarete } }), sournois = e.etat && e.etat !== 'alerte', k = knockbackSpeed(w.dmg, w.kb) * JET.recul;
+      const e = state.enemies.find(o => !o.dead && !o.masque && !j.touches.includes(o.id) && Math.hypot(o.x - x, o.y - y) < o.r + JET.rayon && Math.abs((o.z0 || 0) - (p.z0 || 0)) < 40); if (!e) continue;
+      const w = renforcer(state, reglee(WEAPONS[j.arme.id], { plus: j.arme.plus || { rarete: j.arme.rarete } })), sournois = e.etat && e.etat !== 'alerte', k = knockbackSpeed(w.dmg, w.kb) * JET.recul;
       j.arme.usure = j.arme.usure === undefined ? undefined : j.arme.usure - JET.usure;
       state.events.push({ type: 'jetTouche', x: e.x, y: e.y, z: j.z, ang: j.ang, weapon: j.arme.id, id: e.id });
       hurtEnemy(state, e, w.dmg * JET.degats * (sournois ? JET.surprise : 1), Math.cos(j.ang) * k, Math.sin(j.ang) * k, w.cut ? 'blade' : 'melee', w.id, 1, 0); if (!e.dead) alerter(state, e);
-      state.arret = Math.max(state.arret || 0, .05); tombe(state, j, j.ang + Math.PI + (state.rng() - .5) * 1.4, 110); break;
+      state.arret = Math.max(state.arret || 0, .05); j.touches.push(e.id);
+      const s = bonus(state, 'ricochet') && j.touches.length < 2 ? suivant(state, j) : null;   // bonus : elle repart vers un second zombie
+      if (s) { j.ang = Math.atan2(s.y - j.y, s.x - j.x); j.t = Math.max(0, JET.vol - (Math.hypot(s.x - j.x, s.y - j.y) + 40) / j.v); break; }
+      tombe(state, j, j.ang + Math.PI + (state.rng() - .5) * 1.4, 110); break;
     }
     if (j.chute < 0) { if (j.t >= JET.vol) tombe(state, j, j.ang, 160); return true; }
     j.chute += dt; const u = Math.min(1, j.chute / JET.chute); j.z = (j.z0 + 26 * u) * (1 - u) + 2; j.v *= Math.exp(-3 * dt);
@@ -48,6 +52,11 @@ export function updateJets(state, dt) {
     const c = tomber(state, j.arme, j.x, j.y); c.lancee = true; c.z = 0; c.toit = 0; state.events.push({ type: 'jetSol', x: j.x, y: j.y, weapon: j.arme.id }); return false;
   });
   ramasser(state);
+}
+const REBOND = 260;                                  // unités : le plus loin où elle rebondit
+function suivant(state, j) {
+  let q = null, m = REBOND; for (const o of state.enemies) { const d = Math.hypot(o.x - j.x, o.y - j.y); if (!o.dead && !o.masque && !j.touches.includes(o.id) && !o.toit && d < m && lineClear(state, j.x, j.y, o.x, o.y)) { m = d; q = o; } }
+  return q;
 }
 function ramasser(state) {
   const p = state.player; if (p.exec || p.porte || p.toit || p.jetCd > 0) return;

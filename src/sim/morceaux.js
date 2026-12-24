@@ -156,14 +156,15 @@ export function premier(map) { const l = decouper(map), doux = l.filter(m => m.d
 export function aChoisir(map, pris, rng) { return melange(rng, map.morceaux.filter(m => !pris.includes(m.id))).slice(0, 3); }
 
 // ---------- la partie ----------
-export function activer(map, id, { rang = 1, quartier = 1 } = {}) {
+// special : un quartier spécial (speciaux.js), que la partie installe à l'arrivée.
+export function activer(map, id, { rang = 1, quartier = 1, special = null } = {}) {
   const m = decouper(map).find(q => q.id === id) || map.morceaux[0], { D: D0, atteint, arrivee, sortie } = m.etude, { cols, tile: T } = map, g = base(map), D = D0.slice();
   const rng = graine((((map.seed || 0) + 1) * 7919 ^ (m.id + 1) * 104729 ^ rang * 31) >>> 0), centre = k => [(k % cols + .5) * T, (Math.floor(k / cols) + .5) * T];
   if (!map.tout) {
     map.tout = { zombies: map.zombies, camp: map.camp || null, start: map.start };
     for (const c of map.conteneurs) if (c.butin) c.butin = c.butin.map(o => (o.k === 'cles' || o.k === 'essence' ? { k: 'cartouches', n: 4 } : o));   // plus rien à chercher pour partir
   }
-  map.dehors = D; map.morceau = { id: m.id, nom: m.nom, rang, rect: m.rect, danger: m.danger, butin: m.butin, tresors: m.tresors };
+  map.dehors = D; map.morceau = { id: m.id, nom: m.nom, rang, rect: m.rect, danger: m.danger, butin: m.butin, tresors: m.tresors, special };
   // arrivée : quelques pas en deçà du bord
   let k = arrivee.k; for (let i = 0; i < 3; i++) { const n = k - arrivee.dir[0] - arrivee.dir[1] * cols; if (atteint[n] < 0) break; k = n; }
   map.start = centre(k);

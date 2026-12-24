@@ -5,6 +5,7 @@ import { createManetteMenu } from './menu.js';
 import { RANGS } from './sim/morceaux.js';
 import { choisir } from './sim/rogue.js';
 import { icone } from './render/icones.js';
+import { SPECIAUX } from './sim/speciaux.js';
 
 const COULEURS = ['#6f6a5e', '#c58a5c', '#4a4e55', '#a08c6c', '#5f8045', '#3d7c9a', '#2a2c31', '#a19e93', '#c4473e', '#6a5a3a', '#3f6432', '#4c7236', '#7a6048', '#d8d0ba', '#d0632f', '#7f8a92', '#b39a62', '#8a959c', '#8d6a42', '#b8c0c4', '#101012', '#b06f42', '#d8a83a'].map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const DANGER = ['', 'Calme', 'Rôdeurs', 'Infesté'], BUTIN = ['', 'Maigre', 'Correct', 'Riche'], TRESOR = { armes: ['arme', 'Armes'], soins: ['soin', 'Soins'], munitions: ['munitions', 'Munitions'], pillards: ['pillards', 'Pillards'], chien: ['patte', 'Un chien'] };
@@ -16,6 +17,8 @@ const CSS = `
   .cx-carte { width: 15.5em; padding: .9em .9em 1em; box-sizing: border-box; font: inherit; color: #f4ece4; text-align: center; background: #1b1716; border: 3px solid #3a322f; border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .5em; transition: transform .1s, border-color .1s; animation: cx-monte .28s cubic-bezier(.2,1.5,.4,1) backwards; }
   .cx-carte:nth-child(2) { animation-delay: .05s; } .cx-carte:nth-child(3) { animation-delay: .1s; } @keyframes cx-monte { from { transform: translateY(2.5em) scale(.94); opacity: 0; } }
   .cx-carte.choisi { border-color: #e8473b; background: #2a1c19; transform: translateY(-.5em) scale(1.03); }
+  .cx-carte.special { border-color: #b98a1c; background: linear-gradient(#2c2412, #1b1716 45%); } .cx-carte.special.choisi { border-color: #ffd24a; background: #332914; }
+  .cx-rare { display: flex; align-items: center; justify-content: center; gap: .4em; width: 100%; margin: -.3em 0 0; font: 1.05em/1 Pixelta, monospace; color: #ffd24a; } .cx-carte .cx-quoi { margin: 0; font-size: .86em; line-height: 1.3; font-weight: 600; color: #ffe9b0; }
   .cx-carte > canvas { width: 100%; height: 7.4em; object-fit: contain; image-rendering: pixelated; } .cx-carte h3 { margin: 0; font: 1.35em/1.1 Pixelta, monospace; min-height: 2.2em; display: flex; align-items: center; }
   .cx-ligne { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: .88em; font-weight: 600; color: #cbbfb8; } .cx-ligne span { display: flex; gap: 1px; }
   .cx-ligne .eteint { opacity: .2; filter: grayscale(1); } .cx-tresors { display: flex; gap: .5em; flex-wrap: wrap; justify-content: center; min-height: 1.9em; } .cx-tresors i { display: flex; align-items: center; gap: .25em; font-style: normal; font-size: .82em; font-weight: 700; color: #ffd24a; }
@@ -43,7 +46,9 @@ export function createChoixEcran(parent = document.body, opts = {}) {
   function montrer(state) {
     const r = state.rogue; rang = 0; t = 0; demandes = []; cartes.textContent = ''; sous.textContent = r.rang + 1 === RANGS ? 'Dernière étape : le pick-up blindé vous y attend' : `Étape ${r.rang + 1} sur ${RANGS}`;
     choix.options.forEach((m, i) => {
-      const b = el('button', 'cx-carte'); b.type = 'button'; b.tabIndex = -1; b.dataset.n = i; b.append(vignette(state.map, m), el('h3', '', m.nom));
+      const s = SPECIAUX[m.special], b = el('button', s ? 'cx-carte special' : 'cx-carte'); b.type = 'button'; b.tabIndex = -1; b.dataset.n = i;
+      if (s) { const x = el('div', 'cx-rare'); x.append(icone(s.icone, 24), s.nom); b.append(x); }
+      b.append(vignette(state.map, m), el('h3', '', m.nom)); if (s) b.append(el('p', 'cx-quoi', s.texte));
       for (const [mot, n, ic] of [[DANGER[m.danger], m.danger, 'crane'], [`Butin ${BUTIN[m.butin].toLowerCase()}`, m.butin, 'coffre']]) { const l = el('div', 'cx-ligne'), s = el('span'); for (let k = 1; k <= 3; k++) { const c = icone(ic, 21); if (k > n) c.classList.add('eteint'); s.append(c); } l.append(el('b', '', mot), s); b.append(l); }
       const q = el('div', 'cx-tresors'); for (const x of m.tresors) if (TRESOR[x]) { const c = el('i'); c.append(icone(TRESOR[x][0], 21), TRESOR[x][1]); q.append(c); } b.append(q); cartes.append(b);
     });

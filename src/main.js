@@ -46,6 +46,10 @@ import { createVibrations } from './vibrations.js';
 import { createTactile, estTactile, pleinEcran } from './tactile.js';
 import { createBoutique } from './boutique.js';
 import { createChoixEcran } from './choixEcran.js';
+import { createPrimeEcran } from './primeEcran.js';
+import { createTombeau } from './tombeau.js';
+import { creerTombe, poserTombe } from './sim/tombe.js';
+import { createSpeciaux } from './render/speciaux.js';
 import { createMorceaux } from './render/morceaux.js';
 import { createButinEcran } from './butinEcran.js';
 import { createInventaireEcran } from './inventaireEcran.js';
@@ -72,6 +76,8 @@ const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier')
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
 const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
+const SPECIAL = params.get('special');              // ?special=marchand (convoi, maudit) : le premier quartier en est un (essais)
+const tombeau = createTombeau();                    // la tombe de la partie précédente (sim/tombe.js)
 const CLE_CHIEN = 'chevrotineChien';                // le berger allemand du port, une fois ramené, suit le joueur à chaque partie roguelite
 const chienSauve = () => { try { return localStorage.getItem(CLE_CHIEN) === '1'; } catch { return false; } };
 const refuge = createRefuge({ chien: chienSauve });   // la base (sim/base.js) ; ?base=1 : ouverte sans avoir gagné, ?base=plein : avec de quoi bâtir (essais)
@@ -148,14 +154,14 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
+  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), speciaux = createSpeciaux(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
-  const panneauOuvert = () => boutique.ouverte || butin.ouverte || choix.ouverte || inventaire.ouverte;
+  const panneauOuvert = () => boutique.ouverte || butin.ouverte || choix.ouverte || prime.ouverte || inventaire.ouverte;
   const boutique = createBoutique(document.body, { tactile: TACTILE, enJeu: () => partie.etat === 'play', surOuvrir: relacherTout, surFermer: relacherTout, surChoix: () => audio.play('option') });
   // le cadenas d'un casier, et le sac à dos : la partie attend
-  const ecran = { tactile: TACTILE, enJeu: () => partie.etat === 'play', surOuvrir: relacherTout, surFermer: relacherTout, son: nom => audio.play(nom) }, butin = createButinEcran(document.body, ecran), choix = createChoixEcran(document.body, ecran), inventaire = createInventaireEcran(document.body, ecran);
+  const ecran = { tactile: TACTILE, enJeu: () => partie.etat === 'play', surOuvrir: relacherTout, surFermer: relacherTout, son: nom => audio.play(nom) }, butin = createButinEcran(document.body, ecran), choix = createChoixEcran(document.body, ecran), prime = createPrimeEcran(document.body, ecran), inventaire = createInventaireEcran(document.body, ecran);
 
   // Personnages : modèles du pack réaliste ; capsules de secours s'il n'a pas pu être chargé (le jeu continue).
   let look = loadLook(), pack = null, modelesKO = false;
@@ -181,15 +187,16 @@ try {
       const quartier = suite ? suite.sac.quartier : QUARTIER, morceau = suite && suite.vers.morceau, meme = morceau !== undefined && morceau !== null, id = meme ? monde.id : suite ? suite.vers : voulue === 'suburbs' ? carteDe(quartier) : voulue;
       if (monde.id !== id || !actors.isReady()) await peindre();
       await chargerCarte(id, GENEREES.includes(id) && !meme, quartier); await pret;   // roguelite : un nouveau quartier à chaque partie, le même d'un morceau à l'autre
-      if (GENEREES.includes(id)) activer(monde.map, meme ? morceau : MORCEAU >= 0 ? MORCEAU : premier(monde.map).id, { rang: suite ? suite.sac.rang : RANG, quartier });
+      if (GENEREES.includes(id)) activer(monde.map, meme ? morceau : MORCEAU >= 0 ? MORCEAU : premier(monde.map).id, { rang: suite ? suite.sac.rang : RANG, quartier, special: suite ? suite.vers.special : SPECIAL });
       nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: coopVoulue && !monde.map.mode, suite: suite && suite.sac, depart: !suite && monde.map.mode === 'roguelite' ? refuge.preparer() : null, compagnon: chienSauve() });   // manche sur mesure : seulement à la partie lancée ; roguelite : seul
       if (state.rogue && !suite) state.rogue.quartier = quartier;
+      if (state.rogue) { poserTombe(state, tombeau.lire()); speciaux.preparer(state, pack); }
       input.roguelite = !!state.rogue;
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
       conteneurs.preparer(state); abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state); morceaux.preparer(monde.map);   // leur décor, ou rien ailleurs
       chauffer();
     },
-    abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
+    abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); prime.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
     surEtat(etat, avant) {
       input.relacher(); input2.relacher();
       if (tactile) tactile.montrer(etat === 'play' && !panneauOuvert());
@@ -201,7 +208,8 @@ try {
       // pas de son à l'ouverture ni à la fermeture du menu de pause
       if (etat === 'over' && state.rogue && state.rogue.victoire && state.rogue.chien) try { localStorage.setItem(CLE_CHIEN, '1'); } catch { /* stockage refusé */ }
       let decouverte = false; if (etat === 'over' && state.rogue && state.rogue.victoire) decouverte = refuge.rapporter({ sac: state.player.sac, quartier: state.rogue.quartier, victoire: true }).ouverte;
-      if (etat === 'over') bilan = { rogue: state.rogue && { decouverte, sac: poids(state.player.sac), victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
+      const tombe = etat === 'over' ? creerTombe(state) : null; tombeau.garder(tombe);
+      if (etat === 'over') bilan = { rogue: state.rogue && { decouverte, tombe: tombe ? tombe.dollars : 0, sac: poids(state.player.sac), victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
       menu.montrer(etat, avant);
     },
   });
@@ -259,11 +267,12 @@ try {
     garde('Calque (événements)', () => overlay.handle(state.events, state));
     garde('Effets (événements)', () => fx.handle(state.events, bouche));
     garde('Caméra du dernier kill', () => killcam.handle(state.events, bouche));
+    if (state.rogue && state.events.some(e => e.type === 'tombePrise')) tombeau.oublier();
     state.events.length = 0;
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
-    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
+    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); speciaux.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
     { const k = Math.min(1, dt * VISER.vite); mire += ((enJoue ? 1 : 0) - mire) * k; if (mire < .002) mire = 0; mireX += (Math.cos(p.angle) - mireX) * k; mireY += (Math.sin(p.angle) - mireY) * k; }
 
@@ -343,13 +352,13 @@ try {
       enJoue = !!cmd.vise && !state.over && J.length < 2;
       if (cmd.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);
-      if (state.rogue || boutique.ouverte) { boutique.sync(state, dt); butin.sync(state, dt); choix.sync(state, dt); inventaire.sync(state, dt); }   // avant les sons de l'image
+      if (state.rogue || boutique.ouverte) { boutique.sync(state, dt); butin.sync(state, dt); choix.sync(state, dt); prime.sync(state, dt); inventaire.sync(state, dt); }   // avant les sons de l'image
       choixLaser.retenir(state.laser.actif);
-      renderFrame(butin.ouverte || choix.ouverte || inventaire.ouverte ? 0 : dt);
+      renderFrame(butin.ouverte || choix.ouverte || prime.ouverte || inventaire.ouverte || boutique.ouverte && !state.rogue.abri ? 0 : dt);
       if (state.over && etat === 'play') partie.finir();
       else if (etat === 'play' && state.rogue && state.rogue.passage) changerDeCarte();
     } else if (etat === 'pause') {
-      audio.taire(); boutique.pause(); butin.pause(); choix.pause(); inventaire.pause();
+      audio.taire(); boutique.pause(); butin.pause(); choix.pause(); prime.pause(); inventaire.pause();
       if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms);
     } else if (etat === 'title') { audio.taire(); if (apercu) renderStudio(dt); else if (fondVisible && menu.ecran() !== 'base') renderFond(dt); }
   }

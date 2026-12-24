@@ -6,7 +6,7 @@
 //     c'est fini ici, main.js ouvre la suite), cles (de quoi faire partir le pick-up), montre, victoire, proche (conteneur à portée), fouille { c, t }, vus (cases découvertes),
 //     alarmes [{ x, y, n (rang de la voiture, -1 : aucune), t, pouls, metres, pas, moteur (le groupe électrogène), champ }] : bruits qui durent, sonnees (voitures dont l'alarme a servi),
 //     courant (le groupe électrogène tourne), dedans (dans le magasin géant), noir (dedans et sans courant : la lampe y sert comme la nuit),
-//     siege, barricades, pousse, chien (port : siege.js),
+//     siege, barricades, pousse, chien (port : siege.js), progres, prime (élan, expérience, bonus : progres.js), special, speciaux, decor (speciaux.js), tombe (tombe.js),
 //     zone (rang dans map.zones, zones.js), traque (zones.js), glaciere, trouvee (la glacière, porter.js : cles suit ce qu'il porte),
 //     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
 //   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
@@ -37,13 +37,16 @@ import { LENTEUR, PORTES, prendre, poser } from './porter.js';
 import { materiaux, nomMateriau, ranger, sacVide, SAC, talent } from './base.js';
 import { CADENAS, capacite, ouvrir, portee, prendre as prendreArme, reserve, trouver } from './inventaire.js';
 import { demarrer, initSiege, inviteSiege, pousser, soignerChien, souffler, updateSiege } from './siege.js';
+import { compterMort, force, nouveauProgres, updateProgres, vitesseProgres } from './progres.js';
+import { TEMPS_MAUDIT, abondance, installer, proposer } from './speciaux.js';
+import { reprendreTombe } from './tombe.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
 export const AVANT_NUIT_S = 270;                     // 4 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
 // L'essaim : il arrive des zombies sans arrêt, de plus en plus vite et de plus en plus durs, jusqu'au départ. Un niveau de plus toutes les NIVEAU_S.
 export const NIVEAU_S = 25, ESSAIM = { pas: 1.9, k: .8, min: .32, groupe: 4, vitesse: .06, sante: .12 };
-// Le rythme : le héros et les zombies vont plus vite que dans les autres modes, et les simples zombies tombent plus vite.
-export const RYTHME = { heros: 1.15, zombie: 1.25, sante: .75 };
+// Le rythme : l'allure de tous, à laquelle l'élan du héros s'ajoute (progres.js : à fond, + 25 %) ; les simples zombies tombent plus vite que dans les autres modes.
+export const RYTHME = { heros: .92, zombie: 1, sante: .75 };
 // Bruits (m) : allures, armes (par coup ou tir), explosion. Un tir n'attire que ceux qui sont dans ce rayon.
 export const BRUIT_ALLURE = { accroupi: 0, marche: 2, course: 5 };
 export const BRUIT_ARME = { couteau: 1, bat: 4, pied: 4, barre: 4, hache: 4, katana: 2, pistol: 11, dual: 11, double: 16, shotgun: 16, autoshotgun: 16 };
@@ -70,6 +73,7 @@ export function initRogue(state) {
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, ouverture: null, rayon: null, armeDuJour: null, zone: 0, traque: null, passeA: 0, glaciere: null, trouvee: false,
     siege: null, barricades: [], pousse: null, appuiT: 0, chien: false, base: null, grace: 0, rapporte: null,
+    progres: nouveauProgres(), prime: null, special: null, speciaux: [], decor: null, tombe: null,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
   initCasse(state); state.flammes = []; state.flaques = [];
@@ -92,12 +96,12 @@ export function initRogue(state) {
   if (map.camp) initPillards(state);
   const morts = [];
   for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; vif(e); if (z.fige) e.fige = true; if (z.type === 'pillard') armer(state, e, z); else if (z.dort || z.gisant || z.mort) { endormir(state, e, !!z.gisant); if (z.mort) morts.push(e); } }
-  coucher(state); planter(state, morts); initElements(state);
+  coucher(state); planter(state, morts); initElements(state); installer(state);
   decouvrir(state);
 }
 
-// Au rythme de ce mode : plus rapide, moins coriace. Géants et pillards gardent leur santé.
-function vif(e, niveau = 0) {
+// Au rythme de ce mode : moins coriace, et plus rapide avec les niveaux de la horde. Géants et pillards gardent leur santé.
+export function vif(e, niveau = 0) {
   if (e.type === 'pillard') return e;
   e.speed *= RYTHME.zombie * (1 + ESSAIM.vitesse * niveau); if (e.type !== 'brute') e.hp = e.max = e.max * RYTHME.sante;
   e.hp = e.max = e.max * (1 + ESSAIM.sante * niveau); return e;
@@ -125,7 +129,7 @@ const antivol = (state, n) => !!(state.map.cars && state.map.cars[n] && state.ma
 // Les événements de ce pas qui font du bruit : tirs, coups, explosions, morts.
 export function entendre(state) {
   const r = state.rogue, ev = state.events;
-  if (ev.length < r.evN) r.evN = 0;                  // vidés par le rendu
+  if (ev.length < r.evN || r.evN && ev[r.evN - 1] !== r.evVu) r.evN = 0;   // vidés par le rendu, même si autant d'autres sont arrivés depuis
   for (let i = r.evN; i < ev.length; i++) {
     const e = ev[i]; casserAvec(state, e); entendreElements(state, e);
     if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
@@ -138,15 +142,16 @@ export function entendre(state) {
       bruit(state, e.x, e.y, BRUIT_EXPLOSION); if (r.barricades.length) souffler(state, e.x, e.y, e.radius);
       state.cars.forEach((v, n) => { if (antivol(state, n) && Math.hypot(v.x - e.x, v.y - e.y) < ALARME_SOUFFLE) sonner(state, v.x, v.y, n); });
     } else if (e.type === 'carHit' && antivol(state, e.n)) sonner(state, state.cars[e.n].x, state.cars[e.n].y, e.n);
-    else if (e.type === 'death' && e.execution) r.executions = (r.executions || 0) + 1;
+    else if (e.type === 'percute') bruit(state, e.x, e.y, e.quoi === 'mur' ? 7 : 4);
+    else if (e.type === 'death') { if (e.execution) r.executions = (r.executions || 0) + 1; compterMort(state, e); reprendreTombe(state, e); }
   }
-  r.evN = ev.length;
+  r.evN = ev.length; r.evVu = ev[r.evN - 1];
 }
 
 // ---------- horloge, essaim ----------
 // Heure après t secondes sur la carte. La nuit tombe quand le temps est écoulé.
 export function heureDe(t) { return AUBE + t * (NUIT - AUBE) / AVANT_NUIT_S; }
-export const resteS = state => Math.max(0, AVANT_NUIT_S - state.rogue.t);   // s avant l'essaim
+export const resteS = state => Math.max(0, AVANT_NUIT_S - state.rogue.t) / (state.rogue.special === 'maudit' ? TEMPS_MAUDIT : 1);   // s avant l'essaim, au rythme de ce quartier
 export function texteHeure(h) { const m = Math.floor(h * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 
 // Où arrive un zombie de l'essaim : par-dessus la clôture du morceau, hors de l'écran si possible, jamais contre le héros ; dans un étage, par
@@ -187,7 +192,9 @@ function updateEssaim(state, dt) {
 export function updateRogue(state, dt) {
   updateFlammes(state, dt);
   const r = state.rogue, p = state.player;
+  updateProgres(state, dt);
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
+  if (r.special === 'maudit') r.t += dt * (TEMPS_MAUDIT - 1);
   r.heure = heureDe(r.t);
   if (!r.nuit && r.heure >= NUIT) { r.nuit = true; if (!p.lampe) p.lampe = true; state.events.push({ type: 'nuit' }); }   // sa lampe s'allume toute seule
   updateSiege(state, dt); if (r.pillards) updatePillards(state, dt);
@@ -220,7 +227,7 @@ function aLaSortie(state) {
 }
 export function choisir(state, id) {
   const r = state.rogue; if (!r.choix || !r.choix.options.some(m => m.id === id)) return false;
-  r.choix = null; r.passage = { morceau: id }; state.events.push({ type: 'depart' }); return true;
+  const { special = null } = r.choix.options.find(m => m.id === id); r.choix = null; r.passage = { morceau: id, special }; state.events.push({ type: 'depart' }); return true;
 }
 
 // ---------- le héros : allure, fouille, soins ----------
@@ -236,7 +243,7 @@ export function allureRogue(state, input, dt) {
   if (p.porte) k *= LENTEUR;
   if (auSeuil(state, p)) k *= SEUIL;
   if (r.fouille) k = 0;
-  return k * RYTHME.heros * allureElement(state, dt);
+  return k * RYTHME.heros * vitesseProgres(state) * allureElement(state, dt);
 }
 
 // Après le déplacement : bruit de pas, conteneur à portée, fouille, soins.
@@ -244,7 +251,7 @@ export function actionsRogue(state, input, dt) {
   const r = state.rogue, p = state.player;
   if (r.passage || r.choix || r.boutique || r.ouverture) return;
   if (r.siege) { pousser(state, input, dt); if (r.pousse) { r.proche = null; return; } }
-  if (aLaSortie(state)) { r.choix = { options: aChoisir(state.map, r.pris, state.rng) }; r.fouille = null; state.events.push({ type: 'sortie', x: p.x, y: p.y }); if (r.choix.options.length) return; r.choix = null; r.passage = 'abri'; return; }
+  if (aLaSortie(state)) { r.choix = { options: proposer(state, aChoisir(state.map, r.pris, state.rng)) }; r.fouille = null; state.events.push({ type: 'sortie', x: p.x, y: p.y }); if (r.choix.options.length) return; r.choix = null; r.passage = 'abri'; return; }
   // pas : un petit bruit régulier selon l'allure
   r.bruitT -= dt;
   if (p.moving && r.bruitT <= 0 && !masque(state, p.x, p.y)) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course'] - (talent(state, 'pas') && !p.accroupi && !p.marche ? 3 : 0)); }
@@ -270,7 +277,8 @@ export function actionsRogue(state, input, dt) {
 
 function commencerFouille(state, c) {
   const r = state.rogue, p = state.player;
-  if (r.abri && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
+  if (c.ambulant && r.essaim) { state.events.push({ type: 'message', texte: 'Il plie boutique : la horde est là' }); return; }
+  if ((r.abri || c.ambulant) && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
   if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   { const i = inviteSiege(state, c); if (i && !i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   if (c.sorte === 'element') { const q = refusElement(state, c); if (q) { state.events.push({ type: 'message', texte: q }); return; } }
@@ -305,8 +313,8 @@ function finirFouille(state, c) {
   if (c.sorte === 'generateur') { rallumer(state, c); return; }
   if (c.sorte === 'leurre') { sonner(state, c.x, c.y, -1, { cri: c.cri }); return; }
   const textes = [];
-  for (const o of c.butin) textes.push(donner(state, o));
-  for (const o of materiaux(state.map, c)) textes.push(donner(state, o));
+  for (const o of c.butin) textes.push(donner(state, abondance(state, o)));
+  for (const o of materiaux(state.map, c)) textes.push(donner(state, abondance(state, o)));
   state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: textes.length ? textes : ['Rien'] });
   if (c.mot !== undefined && state.elements) { const e = state.elements.liste[c.mot]; DEFS[e.sorte].mot(state, e); }
 }
@@ -322,7 +330,7 @@ function rallumer(state, c) {
 
 // Donne un objet au héros ; renvoie le texte à afficher.
 export function donner(state, o) {
-  const p = state.player, r = state.rogue;
+  const p = state.player, r = state.rogue; if (force(state, 'fouineur') && ['dollars', 'cartouches', 'balles'].includes(o.k) && !o.achete) o = { ...o, n: Math.round(o.n * (1 + force(state, 'fouineur'))) };
   switch (o.k) {
     case 'cartouches': { const a = reserve(state, 'epaule'); a.ammo = Math.min(capacite(portee(state, 'epaule') || 'double'), a.ammo + o.n); } return `+${o.n} cartouche${o.n > 1 ? 's' : ''}`;
     case 'balles': { const a = reserve(state, 'poing'); a.ammo = Math.min(capacite(portee(state, 'poing') || 'pistol'), a.ammo + o.n); } return `+${o.n} balles`;

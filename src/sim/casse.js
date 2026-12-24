@@ -163,6 +163,7 @@ export function casserAvec(state, e) {
   if (!state.casse) return;
   if (e.type === 'swing') { if (!state.player.toit) { const w = WEAPONS[e.weapon]; coup(state, e.x, e.y, e.ang, w.reach, w.arc * Math.PI / 360, COUPS[e.weapon] || 'coup', 1); } }
   else if (e.type === 'coupPied') coup(state, e.x, e.y, e.ang, 50, .8, 'pied');
+  else if (e.type === 'percute' && e.quoi === 'mur') coup(state, e.x - Math.cos(e.ang) * 12, e.y - Math.sin(e.ang) * 12, e.ang, 46, .5, 'pied', e.force);   // un corps projeté (chocs.js)
   else if (e.type === 'jetMur') coup(state, e.x - Math.cos(e.ang) * 10, e.y - Math.sin(e.ang) * 10, e.ang, 40, .6, 'coup');
   else if (e.type === 'explosion') souffle(state, e.x, e.y, e.radius);
 }

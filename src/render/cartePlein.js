@@ -64,6 +64,8 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     };
     const but = etape(state);
     if (but.cible && !map.issue && (but.sue || vu(but.cible.x, but.cible.y))) repere(but.cible.x, but.cible.y, but.repere, '#ff5a4a');
+    if (r.decor && vu(r.decor.x, r.decor.y)) repere(r.decor.x, r.decor.y, r.decor.sorte === 'marchand' ? 'MARCHAND' : 'CONVOI', '#ffd24a');
+    if (r.tombe && !r.tombe.prise) repere(r.tombe.x, r.tombe.y, 'VOTRE TOMBE', '#ffd27a');
     for (const a of r.alarmes) if (!a.moteur) repere(a.x, a.y, 'ALARME', '#ffb03a');
     if (vu(map.sortie.x, map.sortie.y) || but.sue && map.issue) repere(map.sortie.x, map.sortie.y, map.issue ? but.repere : missionDe(state).sortie, '#7fe07f');
     // le héros : un triangle vers sa visée (même rotation que l'écran)

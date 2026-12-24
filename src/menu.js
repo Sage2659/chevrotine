@@ -319,7 +319,7 @@ export function createMenu(racine, opts) {
       : [['Score', nombre(b.score)], [b.vague > 1 ? 'Vagues' : 'Vague', b.vague], ['Éliminés', nombre(b.tues)], ['Meilleur combo', b.combo]];
     finStats.replaceChildren(...stats.map(([t, v]) => el('span', {}, el('b', {}, String(v)), t)));
     finRecord.className = b.nouveau ? 'm-nouveau' : 'm-sous'; finRecord.textContent = b.nouveau ? 'NOUVEAU RECORD !' : `Record ${nombre(records.lire(b.carte))}`;
-    if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.${b.rogue.chien ? ' Le chien reste avec vous.' : ''}${b.rogue.decouverte ? ' Mais personne ne vous attendait ici : il faut bâtir votre refuge.' : ''}` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars${b.rogue.sac ? ` et ${b.rogue.sac} matériau${b.rogue.sac > 1 ? 'x' : ''}` : ''} sont perdus.`; }
+    if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.${b.rogue.chien ? ' Le chien reste avec vous.' : ''}${b.rogue.decouverte ? ' Mais personne ne vous attendait ici : il faut bâtir votre refuge.' : ''}` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars${b.rogue.sac ? ` et ${b.rogue.sac} matériau${b.rogue.sac > 1 ? 'x' : ''}` : ''} sont perdus${b.rogue.tombe ? `, sauf ${b.rogue.tombe} $ qui vous attendent là où vous êtes tombé` : ''}.`; }
   }
 
   // --- écrans ---

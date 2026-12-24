@@ -21,6 +21,7 @@ import { frapperCadavre } from './ragdoll.js';
 import { commencerExecution, executable } from './executions.js';
 import { reglee } from './ameliorations.js';
 import { talent } from './base.js';
+import { cadenceProgres, coupDouble, renforcer, souffleProgres, usureProgres } from './progres.js';
 
 export { WEAPON_LIST, WEAPONS };
 
@@ -77,7 +78,7 @@ function commencerRecharge(state, w, st) {
 }
 // Recharge l'arme en main ; sans effet si elle n'a pas de chargeur, s'il est plein ou si la recharge est en cours.
 export function recharger(state) {
-  const st = state.arsenal[state.player.weapon], w = reglee(WEAPONS[state.player.weapon], st);
+  const st = state.arsenal[state.player.weapon], w = renforcer(state, reglee(WEAPONS[state.player.weapon], st));
   if (entame(w, st) && st.reloadT <= 0) commencerRecharge(state, w, st);
 }
 function etape(state, w, nom, n) {
@@ -87,17 +88,17 @@ function etape(state, w, nom, n) {
 
 // Délais et recharges de toutes les armes, en main ou non.
 export function tickWeapons(state, dt) {
-  const p = state.player;
+  const p = state.player, cadence = cadenceProgres(state);   // roguelite : l'élan et les bonus du héros (progres.js)
   p.endurance ??= ENDURANCE.max; p.reposEndurance = (p.reposEndurance || 0) + dt;
-  if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * dt);
+  if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * souffleProgres(state) * dt);
   if (p.cdVertical > 0) p.cdVertical = Math.max(0, p.cdVertical - dt);
   if (p.elan > 0 && (p.elan -= dt) <= 0) {         // il retombe : le coup s'abat
     p.elan = 0; const w = WEAPONS[p.weapon];
-    if (w && w.type === 'melee' && !state.over) fireMelee(state, reglee(w, state.arsenal[p.weapon]), state.arsenal[p.weapon], true);
+    if (w && w.type === 'melee' && !state.over) fireMelee(state, renforcer(state, reglee(w, state.arsenal[p.weapon])), state.arsenal[p.weapon], true);
   }
   for (const base of WEAPON_LIST) {
-    const st = state.arsenal[base.id], w = reglee(base, st);
-    if (st.cd > 0) st.cd -= dt;
+    const st = state.arsenal[base.id], w = renforcer(state, reglee(base, st));
+    if (st.cd > 0) st.cd -= dt * cadence;
     if (!w.mag || !st.unlocked) continue;
     if (st.reloadT > 0 && w.parCartouche) {          // une cartouche à la fois ; tant qu'il en manque, la suivante
       st.reloadT -= dt;
@@ -208,7 +209,7 @@ function aPortee(state, o, reach, demi) {
 // Roguelite : l'arme trouvée s'use d'un cran (coup qui porte, exécution) et finit par casser ; le couteau reste.
 export function user(state, arme) {
   const p = state.player, st = state.arsenal[arme];
-  if (st.usure === undefined || (st.usure -= talent(state, 'poigne') ? 2 / 3 : 1) > 0) return;
+  if (st.usure === undefined || (st.usure -= (talent(state, 'poigne') ? 2 / 3 : 1) * usureProgres(state)) > 0) return;
   st.unlocked = false; st.ammo = 0; st.usure = undefined; st.cassee = st.horsJeu = true;   // gardée : l'armurier de l'abri peut la refaire (abri.js)
   state.events.push({ type: 'casse', x: p.x, y: p.y, weapon: arme });
   p.weapon = armeDeSecours(state); state.events.push({ type: 'changeArme', weapon: p.weapon });
@@ -262,7 +263,7 @@ function fireMelee(state, w, st, vertical = false) {
 const armeDeSecours = state => (state.rogue ? 'couteau' : 'pistol');
 
 export function fire(state, vertical = false) {
-  const p = state.player, st = state.arsenal[p.weapon], w = reglee(WEAPONS[p.weapon], st);
+  const p = state.player, st = state.arsenal[p.weapon], w = renforcer(state, reglee(WEAPONS[p.weapon], st));
   if (st.cd > 0) return;
   if (vertical && w.type === 'melee' && p.cdVertical > 0) return;   // coup vertical pas encore prêt
   if (p.elan > 0) return;                           // en l'air : il ne fait que retomber et frapper
@@ -287,7 +288,7 @@ export function fire(state, vertical = false) {
     state.events.push({ type: 'elan', x: p.x, y: p.y, ang: p.angle, weapon: w.id }); return;
   }
   if (w.type === 'melee') { fireMelee(state, w, st); return; }
-  fireBullets(state, w, st);
+  fireBullets(state, coupDouble(state, w, st) ? { ...w, dmg: w.dmg * 2 } : w, st);
   if (w.mag) st.mag--;
   st.ammo--;                                        // Infinity le reste
   if (st.ammo <= 0) p.weapon = armeDeSecours(state);

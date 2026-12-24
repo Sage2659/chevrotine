@@ -86,7 +86,7 @@ export function acheter(state, sorte, cle) {
   if (genre === 'reparer') reparer(state, id);       // il encaisse lui-même
   else {
     p.dollars -= o.prix;
-    if (genre === 'rayon') { state.rogue.rayon[id]--; donner(state, RAYON[id].objet); }
+    if (genre === 'rayon') { state.rogue.rayon[id]--; donner(state, { ...RAYON[id].objet, achete: true }); }
     else if (genre === 'arme') { state.rogue.armeDuJour = null; donner(state, { k: 'arme', id, n: id === 'pistol' ? BALLES_VENDUES : 1, echange: true }); }
     else if (genre === 'plus') ameliorer(state, id, k);
     else { state.laser.niveau++; state.laser.actif = true; }

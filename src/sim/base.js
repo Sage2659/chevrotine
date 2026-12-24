@@ -40,7 +40,7 @@ export const AIDE = 1.5;                             // un survivant au travail 
 export const NOMS = ['Rosa', 'Walt', 'June', 'Marcus', 'Edie', 'Tom', 'Nadia', 'Hank'];
 // niveau : celui de la salle d'entraînement ; prix en points (un par quartier traversé, deux de plus pour une victoire).
 export const TALENTS = {
-  pas: { nom: 'Pas feutrés', texte: 'Courir s’entend à 5 m au lieu de 8', niveau: 1, prix: 1 },
+  pas: { nom: 'Pas feutrés', texte: 'Courir s’entend à 2 m au lieu de 5', niveau: 1, prix: 1 },
   flair: { nom: 'Œil du voleur', texte: 'Montre les voitures dont l’alarme est branchée', niveau: 1, prix: 1 },
   soigneur: { nom: 'Secouriste', texte: 'Chaque soin rend un quart de plus', niveau: 1, prix: 1 },
   poigne: { nom: 'Bonne poigne', texte: 'Les armes de mêlée s’usent un tiers moins vite', niveau: 2, prix: 2 },

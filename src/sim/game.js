@@ -25,6 +25,8 @@ import { dormir } from './dormeurs.js';
 import { EMPLACEMENTS, portee } from './inventaire.js';
 import { avancerPied, corpsACorps, coupDePied, porter } from './porter.js';
 import { lancerArme, updateJets } from './jets.js';
+import { encaisse } from './progres.js';
+import { updateChocs } from './chocs.js';
 import { pointAssaut } from './siege.js';
 import { balleArretee, balleTraverse, battantEn, forcer } from './casse.js';
 import { PORTE } from './chantier.js';
@@ -293,6 +295,7 @@ function updateWaves(state, dt) {
 // ---------- dégâts ----------
 export function hurtPlayer(state, dmg, p = state.player) {
   if (state.over || p.aTerre || state.rogue && state.rogue.grace > state.time) return;
+  if (state.rogue) dmg = encaisse(state, dmg);
   p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
   const fin = p.hp <= 0 && !(state.rogue && defibriller(state, p)) && !sursis(state, p) && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
   state.events.push({ type: 'playerHurt', x: p.x, y: p.y, z0: p.z0 || 0, dmg, mort: fin, n: p.n || 0 });
@@ -847,7 +850,7 @@ function finirLesTirs(state, dt) {
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
-  if (state.rogue && (state.rogue.ouverture || state.rogue.choix) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
+  if (state.rogue && (state.rogue.ouverture || state.rogue.choix || state.rogue.prime || state.rogue.boutique && !state.rogue.abri) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
   if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
@@ -887,6 +890,7 @@ export function stepGame(state, input = {}, dt = 0) {
   updateCars(state, dt);
   updateGibs(state, dt);
   updateRagdolls(state, dt);
+  if (state.rogue) updateChocs(state, dt);          // ceux qu'un coup de pied a projetés
   updateLancers(state, dt);                         // corps levés par un géant, impacts des corps lancés
   monterSurLesTas(state, dt);
   if (state.rogue) entendre(state);                 // tirs, coups, explosions et morts de ce pas : bruit et jauge (rogue.js)

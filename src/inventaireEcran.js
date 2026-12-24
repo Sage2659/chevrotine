@@ -7,6 +7,8 @@ import { reglee, usureMax } from './sim/ameliorations.js';
 import { selectWeapon } from './sim/weapons.js';
 import { SOINS, choisirSoin, texteHeure } from './sim/rogue.js';
 import { MATERIAUX, poids } from './sim/base.js';
+import { BONUS } from './sim/progres.js';
+import { icone as pixels } from './render/icones.js';
 import { GRENADES_MAX } from './sim/grenades.js';
 import { createManetteMenu } from './menu.js';
 import { profilArme } from './render/weaponModels.js';
@@ -24,6 +26,7 @@ const CSS = `
   .i-sac { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 1.6em; } .i-sac h3 { margin: 0 0 .4em; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
   .i-soin { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 38px; margin: 0 0 .3em; padding: .3em .8em; border: 0; border-radius: .45em; background: rgba(244,236,228,.06); cursor: pointer; } .i-soin small { color: var(--doux); } .i-soin.vide { opacity: .45; }
   .i-ligne { display: flex; justify-content: space-between; padding: .22em 0; border-bottom: 1px solid var(--trait); } .i-ligne .r-icone { width: 1.25em; height: 1.25em; image-rendering: pixelated; vertical-align: -.25em; margin-right: .4em; }
+  .i-bonus { display: flex; flex-wrap: wrap; gap: .4em 1.2em; margin: -.3em 0 1em; font-size: .86em; color: var(--doux); } .i-bonus span { display: flex; align-items: center; gap: .4em; } .i-bonus b { color: #ffd24a; } .i-bonus canvas { width: 1.6em; height: 1.6em; image-rendering: pixelated; }
   #inventaire .choisi { box-shadow: inset 0 0 0 2px #fff, inset 0 -.25em 0 var(--r, transparent); opacity: 1; }
   .i-bas { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-top: 1em; } .i-bas span { font-size: .82em; color: var(--doux); } .i-bas div { display: flex; gap: .6em; } .i-bas .m-bouton { min-height: 44px; }
   @media (max-width: 620px) { .i-armes { grid-template-columns: repeat(2, 1fr); } .i-sac { grid-template-columns: 1fr; } }
@@ -59,8 +62,9 @@ export function createInventaireEcran(parent = document.body, opts = {}) {
     const ligne = (nom, v, ic) => el('div', 'i-ligne', el('span', '', ic ? icone(ic) : '', nom), el('b', '', String(v))), butin = el('div', '', el('h3', '', `Dans le sac · ${poids(p.sac)} / ${p.sacMax}`));
     for (const k in MATERIAUX) if (p.sac[k]) butin.append(ligne(MATERIAUX[k][0].toUpperCase() + MATERIAUX[k].slice(1), p.sac[k], k));
     butin.append(ligne('Grenades', `${p.grenades || 0} / ${GRENADES_MAX}`)); if (r.montre) butin.append(ligne('Montre', texteHeure(r.heure))); if (r.cles && !state.map.issue) butin.append(ligne('De quoi partir', 'oui'));
+    const pris = el('div', 'i-bonus'), Q = r.progres; for (const id in Q ? Q.bonus : {}) pris.append(el('span', '', pixels(BONUS[id].icone, 26), el('b', '', BONUS[id].nom + (Q.bonus[id] > 1 ? ` ${Q.bonus[id]}` : '')), BONUS[id].texte));
     const poser = el('button', 'm-bouton', 'POSER L’ARME'), fermer = el('button', 'm-bouton fort', 'FERMER'); poser.dataset.geste = 'poser'; fermer.dataset.geste = 'retour';
-    panneau.replaceChildren(el('div', 'i-tete', el('h2', '', 'SAC À DOS'), el('b', '', `${p.dollars || 0} $`)), armes, el('div', 'i-sac', soins, butin), el('div', 'i-bas', el('span', '', opts.tactile ? 'Touchez une arme pour la prendre en main' : 'E prendre en main, se soigner · X poser · I fermer'), el('div', '', poser, fermer)));
+    panneau.replaceChildren(el('div', 'i-tete', el('h2', '', 'SAC À DOS'), el('b', '', `${p.dollars || 0} $`)), armes, pris.childNodes.length ? pris : '', el('div', 'i-sac', soins, butin), el('div', 'i-bas', el('span', '', opts.tactile ? 'Touchez une arme pour la prendre en main' : 'E prendre en main, se soigner · X poser · I fermer'), el('div', '', poser, fermer)));
     panneau.scrollTop = haut; marquer();
   }
   function bouger(a) {

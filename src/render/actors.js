@@ -37,10 +37,12 @@ import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 import { GENRES } from '../sim/executions.js';
 import { CROSSE, PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
+import { renforcer } from '../sim/progres.js';
 import { poseExecution } from './execPose.js';
 import { zoneEn } from '../sim/zones.js';
 
 export const SEUIL_COURSE = 90;            // px/s
+const SEUIL_COURSE_ROGUE = 142;            // roguelite : la même chose, à son allure plus lente (rogue.js : RYTHME)
 export const SEUIL_COURSE_HEROS = 172;     // px/s : le héros ne court que le stick poussé à fond (≥ 84 % de sa vitesse), sinon il marche
 const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
 const LISSAGE = 10;                        // 1/s, lissage de la vitesse mesurée
@@ -84,11 +86,12 @@ export function createActors(scene, packId, opts = {}) {
   let pack = null, idCourant = null, demande = 0, stamp = 0, hero = null, hero2 = null;   // hero2 : le héros 2, à deux (coop.js)
   let look = opts.look || null, lookPret = null, look2Pret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène
 
-  // variante : tenue du rôle (0) ou l'une de ses variantes (packs.js : varianteDe)
-  function makeCharacter(role, type, lp = pack, variante = 0, lookHeros = look) {
+  // variante : tenue du rôle (0) ou l'une de ses variantes (packs.js : varianteDe) ; ancien : le héros de la partie précédente, devenu zombie (sim/tombe.js)
+  function makeCharacter(role, type, lp = pack, variante = 0, lookHeros = look, ancien = false) {
     const lr = lp.roles[role], d = descVariante(lr.desc, variante);
     const ch = createCharacter(lp, role, d.outfit);
-    if (role === 'hero' && lookHeros && d.outfit) applyLook(ch, lp, lookHeros);
+    if (ancien && look && d.outfit) applyLook(ch, lp, { ...look, skin: '#8d5524' });
+    else if (role === 'hero' && lookHeros && d.outfit) applyLook(ch, lp, lookHeros);
     else if (d.outfit) {
       applyOutfit(ch, d.outfit, d);
       if (opts.voxel !== false) voxeliserPersonnage(ch, { yeux: d.yeux });
@@ -119,9 +122,9 @@ export function createActors(scene, packId, opts = {}) {
   }
 
   const varianteDeId = (id, role) => (role === 'hero' || id === undefined ? 0 : varianteDe(id, pack.roles[role].desc));
-  function newActor(role, type, x, y, id, lookHeros) {   // lookHeros : seulement le héros 2 (sinon, le look courant)
+  function newActor(role, type, x, y, id, lookHeros, ancien = false) {   // lookHeros : seulement le héros 2 (sinon, le look courant)
     const variante = varianteDeId(id, role);
-    return { character: makeCharacter(role, type, pack, variante, lookHeros), role, type, variante, id, x, y, v: 0, clip: null, stamp, sol: false, coup: 0, crachat: 0, anim: null, lookHeros };
+    return { character: makeCharacter(role, type, pack, variante, lookHeros, ancien), role, ancien, type, variante, id, x, y, v: 0, clip: null, stamp, sol: false, coup: 0, crachat: 0, anim: null, lookHeros };
   }
 
   // Remplace le modèle d'un acteur par celui du pack courant (même position/orientation).
@@ -129,7 +132,7 @@ export function createActors(scene, packId, opts = {}) {
   function remake(a, libererAncien = true) {
     const old = a.character;
     a.variante = varianteDeId(a.id, a.role);
-    a.character = makeCharacter(a.role, a.type, pack, a.variante, a.lookHeros);
+    a.character = makeCharacter(a.role, a.type, pack, a.variante, a.lookHeros, a.ancien);
     a.character.object3D.position.copy(old.object3D.position);
     a.character.object3D.rotation.copy(old.object3D.rotation);
     a.clip = null; a.sol = false;
@@ -188,7 +191,7 @@ export function createActors(scene, packId, opts = {}) {
     if (e && e.crawl) ramper(a, e, dt);
     else {
       if (anim === 'auSol' || anim === 'releve') anim = 'idle';   // sans corps tombé (capsules, tests) : debout
-      const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v, a.role === 'hero' ? SEUIL_COURSE_HEROS : SEUIL_COURSE);
+      const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v, a.role === 'hero' ? a.seuil || SEUIL_COURSE_HEROS : SEUIL_COURSE);
       if (clip !== a.clip) {
         a.character.play(clip, { loop: !ONE_SHOT[clip] });
         a.clip = clip;
@@ -248,7 +251,7 @@ export function createActors(scene, packId, opts = {}) {
   // Un héros : p, celui de la simulation ; hero, son acteur ; j, son numéro (ses événements portent j, sauf le héros 1).
   function syncHero(state, dt, p = state.player, hero = api.heroActeur(0), j = 0) {
     const c = hero.character, mien = e => (e.j || 0) === j, mort = state.over || !!p.aTerre;   // à terre (coop) : comme mort
-    const arsenal = p.arsenal || state.arsenal;
+    const arsenal = p.arsenal || state.arsenal; hero.seuil = state.rogue ? SEUIL_COURSE_ROGUE : SEUIL_COURSE_HEROS;
     c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);
     c.setRepos(!!p.repos && !p.porte);
@@ -258,7 +261,7 @@ export function createActors(scene, packId, opts = {}) {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
       for (let i = 0; i < state.events.length; i++) if (mien(state.events[i])) animerTir(c, state.events[i], p);
       const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal && !p.porte ? arsenal[p.weapon].reloadT : 0;
-      c.setReload(reste > 0 ? 1 - reste / reglee(w, arsenal[p.weapon]).reload : -1);
+      c.setReload(reste > 0 ? 1 - reste / renforcer(state, reglee(w, arsenal[p.weapon])).reload : -1);
     }
     let anim = mort ? 'death' : p.moving ? 'run' : 'idle';
     // pas chassé : déplacement de côté par rapport à la visée (avec hystérésis, pour ne pas hésiter en diagonale)
@@ -348,7 +351,7 @@ export function createActors(scene, packId, opts = {}) {
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
         let a = vivants.get(e.id);
-        if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id); vivants.set(e.id, a); }
+        if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id, undefined, !!e.ancien); vivants.set(e.id, a); }
         a.stamp = stamp;
         const o = a.character.object3D;
         if (horsVue(state, a, e, mx, my, zones)) { if (o.parent) o.removeFromParent(); o.position.set(e.x, e.z0 || 0, e.y); a.x = e.x; a.y = e.y; a.v = 0; a.cap = undefined; continue; }

@@ -662,6 +662,9 @@ export function createFx(scene, opts = {}) {
           const c = Math.cos(e.ang), s = Math.sin(e.ang), h = 44 + (e.z0 || 0); lumTir.l.color.copy(ECLAIR); allumer(lumTir, e.x + c * 8, h + 6, e.y + s * 8, eclatTir(e.weapon)[0] * .7, 150, FLASH_S); flash(e.x + c * 5, h, e.y + s * 5, eclatTir(e.weapon)[1]);
         } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) { secouer(e.hits > 0 ? 18 : 12); fracas(e); } else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
         } else if (e.type === 'jetTouche') secouer(7);
+        else if (e.type === 'percute') {                // un corps projeté heurte un mur ou un autre zombie (sim/chocs.js)
+          const f = e.force; secouer(e.quoi === 'mur' ? 5 + 6 * f : 4); eclabousser(e.x, 42, e.y, Math.round(4 + 8 * f), 20, 130, 130, 2.8, sangDe('zombie'), e.ang + Math.PI, 1.2); if (e.quoi === 'mur') { gerbe('fumee', e.x, 26, e.y, 6, 20, 80, 30, .7, 7, GRIS); decal(decSang, e.x, e.y, 30 + 26 * f, alea() * 6.28, solDe('zombie')); }
+        }
         else if (e.type === 'coupPied') { if (e.hits > 0) secouer(6);
         } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, e.h || (b ? b.y : HAUT_DEFAUT)); }
         else if (e.type === 'hit') {

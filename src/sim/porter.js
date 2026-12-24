@@ -1,7 +1,7 @@
 // Ce qui occupe les deux mains : la glacière de médicaments (downtown.js), une bouteille de propane ou une barricade (port, siege.js). Tant qu'il la porte, le héros va moins vite, ne tire pas, ne
 // se soigne pas, ne fouille rien ; il lui reste le coup de pied, qui renverse. Il la pose quand il veut, et la reprend. Pur.
 // La barricade se pose sur la case devant lui, si elle est libre ; le reste, à ses pieds.
-// Le coup de pied sert aussi arme en main (touche B, bouton A, coupDePied ; RB avec une arme de mêlée) : il éloigne et jette à terre.
+// Le coup de pied sert aussi arme en main (touche B, bouton A, coupDePied ; RB avec une arme de mêlée) : il projette au loin et jette à terre.
 // Le coup de crosse (touche V, RB : corpsACorps), arme à feu en main : il frappe sans la ranger. Avec une arme de mêlée, la même touche porte un coup ordinaire.
 //   player.crosseT : s depuis le début du coup de crosse (-1 : aucun).
 //   player.porte : le conteneur porté (state.conteneurs), ou null ; player.piedT : s depuis le début du coup de pied (-1 : aucun).
@@ -9,10 +9,12 @@
 import { hurtEnemy, lineClear, solidCell } from './game.js';
 import { ENDURANCE, fire } from './weapons.js';
 import { WEAPONS } from './config.js';
+import { projeter } from './chocs.js';
+import { force } from './progres.js';
 import { oterBarricade, poserBaril, poserBarricade, prendreBaril } from './siege.js';
 
 export const LENTEUR = .84;                          // part de sa vitesse
-export const PIED = { portee: 50, arc: 100, degats: 9, recul: 430, cd: .7, impact: .14, duree: .42, cout: 14 };   // unités, °, s ; impact : quand il porte
+export const PIED = { portee: 50, arc: 100, degats: 9, recul: 900, cd: .7, impact: .14, duree: .42, cout: 14 };   // unités, °, s ; impact : quand il porte
 
 export const CROSSE = { portee: 46, arc: 110, degats: 26, recul: 330, cd: .42, impact: .09, duree: .3, cout: 9, surprise: 3 };   // surprise : × dégâts sur un zombie qui ne l'a pas vu
 
@@ -83,7 +85,8 @@ function frapper(state, F) {
     const a = Math.atan2(dy, dx), k = Math.abs(Math.atan2(Math.sin(a - p.angle), Math.cos(a - p.angle)));
     if ((d > e.r + p.r && k > F.arc * Math.PI / 360) || !lineClear(state, p.x, p.y, e.x, e.y)) continue;
     const n = F.degats * (F === PIED ? e.crawl || e.auSol > 0 ? 2 : 1 : state.rogue && e.etat && e.etat !== 'alerte' ? F.surprise : 1);
-    hits++; hurtEnemy(state, e, n, Math.cos(a) * F.recul, Math.sin(a) * F.recul, 'melee');
+    const elan = F.recul * (F === PIED ? 1 + force(state, 'botte') * .5 : 1); hits++; hurtEnemy(state, e, n, Math.cos(a) * elan, Math.sin(a) * elan, 'melee');
+    if (F === PIED) { if (e.type === 'brute') { e.lent = .25; e.stagger = Math.max(e.stagger, .5); } else projeter(state, e, a); }   // il part à la renverse, et ce qu'il heurte lui fait mal (chocs.js) ; un géant chancelle
   }
   state.events.push({ type: 'coupPied', x: p.x, y: p.y, ang: p.angle, hits, crosse: F === CROSSE });
   if (hits) state.arret = Math.max(state.arret || 0, .06);

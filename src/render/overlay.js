@@ -7,6 +7,8 @@
 //   montrer(oui)                 caché derrière un menu ; reprend la taille de la fenêtre en revenant ;
 //   resize(w, h), reset(), stats().
 // La carte passe par map.id ('city' : palette et cadrage de la ville ; sinon ceux de l'arène).
+import { BONUS } from '../sim/progres.js';
+import { SPECIAUX } from '../sim/speciaux.js';
 import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { RARETES } from '../sim/inventaire.js';
 import { talent } from '../sim/base.js';
@@ -154,12 +156,18 @@ export function createOverlay(canvas, opts = {}) {
     switch (e.type) {
       case 'start':
         if (state.rogue.abri) { const q = state.rogue.rapporte; banniere(state.map.nom, q && q.nouveau ? `${q.nouveau} vous rejoindra à la base · ${q.n} matériaux mis en sûreté` : q && q.n ? `${q.n} matériau${q.n > 1 ? 'x' : ''} mis en sûreté · dépensez vos dollars, reposez-vous` : 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4); }
+        else if (state.rogue.special) banniere(SPECIAUX[state.rogue.special].nom.toUpperCase(), SPECIAUX[state.rogue.special].texte, state.rogue.special === 'maudit' ? ROUGE : JAUNE, 4);
         else if (state.rogue.rang) banniere(state.map.morceau.nom.toUpperCase(), `${state.rogue.quartier > 1 ? `Quartier ${state.rogue.quartier} sur ${QUARTIERS} · ` : ''}${state.rogue.rang} sur ${RANGS} · ${etape(state).texte}`, ORANGE, 2.6);
         else banniere(state.map.nom, etape(state).texte, ORANGE, 3);
         return true;
       case 'sursis': banniere('SECOND SOUFFLE', 'Vous vous relevez · ce sera la seule fois', VERT, 3); return true;
       case 'horde': if (e.niveau === 1) banniere('LA HORDE', 'Elle ne s’arrêtera plus · trouvez la sortie', ROUGE, 2.6); return true;   // ensuite, son niveau se lit sous le titre (hud.js)
-      case 'nuit': case 'sortie': return true;
+      case 'nuit': case 'sortie': case 'percute': return true;
+      case 'niveau': texteFlottant(e.x, e.y, 'NIVEAU SUPÉRIEUR', JAUNE, 18, 2); return true;
+      case 'prime': texteFlottant(p.x, p.y, BONUS[e.id].nom, JAUNE, 18, 1); return true;
+      case 'elanPlein': texteFlottant(p.x, p.y, 'À FOND !', ORANGE, 17, .6); return true;
+      case 'tombe': texteFlottant(p.x, p.y, 'Vous êtes mort ici, la dernière fois…', '#ffd27a', 16, 1.6); return true;
+      case 'tombePrise': texteFlottant(e.x, e.y, `+${e.n} $ · repris à vous-même`, JAUNE, 17, 1); return true;
       case 'pickup': if (e.textes.includes('Sac à dos plein')) texteFlottant(e.x, e.y, 'Sac à dos plein', '#ccc', 14, 0); return true;   // le butin se voit : ses icônes sautent dans les poches (butins.js)
       case 'prise': aideT = temps + AIDE_S; return true;
       case 'objectif': aideT = temps + AIDE_S; banniere(...missionDe(state).annonce, VERT, 3.5); return true;
@@ -212,6 +220,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.font = `700 14px ${POLICE}`; const demi = ctx.measureText(texte).width / 2 + 8; x = Math.max(demi, Math.min(W - demi, x));   // jamais hors de l'écran
       ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillText(texte, x + 1.5, y + 1.5); ctx.fillStyle = couleur; ctx.fillText(texte, x, y);
     };
+    if (r.tombe && !r.tombe.prise) { const z = state.enemies.find(q => q.id === r.tombe.id), q = z || r.tombe; if (Math.hypot(q.x - p.x, q.y - p.y) < 460) { const [x, y] = view.groundToScreen(q.x, q.y, z ? 92 : 60); etiquette('VOUS, LA DERNIÈRE FOIS', x, y, '#ffd27a'); } }
     if (r.fouille) { jauge(r.fouille.t / r.fouille.c.duree, ICONE_DE[r.fouille.c.sorte] || 'fouille'); etiquette(ACTIONS[r.fouille.c.sorte] || (r.fouille.c.sorte === 'element' ? `${r.fouille.c.verbe} ${r.fouille.c.nom.split(' · ')[0]}…` : `Fouille de ${r.fouille.c.nom}…`), sx, sy + 30); }
     else if (p.soin) jauge(p.soin.t / p.soin.duree, 'soin');
     else if (r.proche) {

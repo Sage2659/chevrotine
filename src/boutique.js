@@ -21,6 +21,7 @@ const CSS = `
   .b-offre.choisi { background: rgba(232,71,59,.16); box-shadow: inset 0 0 0 2px var(--accent); opacity: 1; }
   .b-bas { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-top: .9em; } .b-bas span { font-size: .82em; color: var(--doux); } .b-bas .m-bouton { min-height: 44px; } .b-bas .choisi { box-shadow: 0 .22em 0 var(--accent-fonce), 0 0 0 3px #fff; }
 `;
+const AMBULANT = ['MARCHAND AMBULANT', 'Il range tout dès que la horde arrive.'];   // sim/speciaux.js
 const FERMER = 'fermer';
 const TOUCHES = { ArrowUp: 'haut', KeyW: 'haut', KeyZ: 'haut', ArrowDown: 'bas', KeyS: 'bas', Enter: 'ok', Space: 'ok', KeyE: 'ok', Escape: 'retour' };
 
@@ -79,7 +80,7 @@ export function createBoutique(parent = document.body, opts = {}) {
       if (voulue !== sorte) {
         if (!voulue) { cacher(); return; }
         sorte = voulue; signature = ''; cles = []; demandes = []; racine.hidden = false; manette.oublier(); liste.scrollTop = 0;
-        const [t, sous] = TITRES[sorte]; titre.textContent = t; ecrire(sous); choix = '';
+        const [t, sous] = !state.rogue.abri ? AMBULANT : TITRES[sorte]; titre.textContent = t; ecrire(sous); choix = '';
         aide.textContent = opts.tactile ? '' : '↑↓ choisir · E, Entrée ou A acheter · Échap ou B fermer';
         remplir(state); choix = cles[0]; marquer(); appel('surOuvrir'); return;
       }
