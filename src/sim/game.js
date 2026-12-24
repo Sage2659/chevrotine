@@ -1,6 +1,6 @@
 // Simulation de jeu pure (aucun DOM, aucun Three.js). Toute l'aléatoire passe par `rng`.
 // Logique reprise de l'ancien index.html : update, spawnEnemy, hurtEnemy, killEnemy, explode, fire.
-import { WEAPON_LIST, ETYPES, KB_MASS } from './config.js';
+import { WEAPONS, WEAPON_LIST, ETYPES, KB_MASS } from './config.js';
 import { isSolid, isWall } from './arena.js';
 import { createField, computeField, fieldStep } from './field.js';
 import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons } from './weapons.js';
@@ -546,6 +546,7 @@ function updatePlayer(state, input, dt) {
   if (p.exec) { tickWeapons(state, dt); return; }
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
+  if (input.cac) input = { ...input, [p.porte || WEAPONS[p.weapon].type === 'melee' ? 'pied' : 'crosse']: true };   // RB : le coup que sa gâchette ne donne pas
   if (p.porte) { tickWeapons(state, dt); porter(state, state.rogue.passage || state.rogue.boutique ? {} : input, dt); actionsRogue(state, input, dt); return; }   // downtown : les deux mains prises
   if (input.weaponIndex >= 100 && input.weaponIndex < 104) { const id = portee(state, Object.keys(EMPLACEMENTS)[input.weaponIndex - 100]); if (id) selectWeapon(state, id); }   // roguelite : par emplacement
   else if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);

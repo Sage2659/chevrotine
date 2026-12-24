@@ -16,7 +16,6 @@ import { REANIME_S } from '../sim/coop.js';
 import { invite, QUARTIERS } from '../sim/abri.js';
 import { etape, missionDe } from '../sim/missions.js';
 import { reglee } from '../sim/ameliorations.js';
-import { aCouvert } from '../sim/couvert.js';
 import { CHAUFFE_S, inviteSiege } from '../sim/siege.js';
 import { refusElement } from '../sim/elements.js';
 import { RANGS } from '../sim/morceaux.js';
@@ -161,6 +160,7 @@ export function createOverlay(canvas, opts = {}) {
       case 'sursis': banniere('SECOND SOUFFLE', 'Vous vous relevez · ce sera la seule fois', VERT, 3); return true;
       case 'horde': if (e.niveau === 1) banniere('LA HORDE', 'Elle ne s’arrêtera plus · trouvez la sortie', ROUGE, 2.6); return true;   // ensuite, son niveau se lit sous le titre (hud.js)
       case 'nuit': case 'sortie': return true;
+      case 'pickup': if (e.textes.includes('Sac à dos plein')) texteFlottant(e.x, e.y, 'Sac à dos plein', '#ccc', 14, 0); return true;   // le butin se voit : ses icônes sautent dans les poches (butins.js)
       case 'prise': aideT = temps + AIDE_S; return true;
       case 'objectif': aideT = temps + AIDE_S; banniere(...missionDe(state).annonce, VERT, 3.5); return true;
 
@@ -227,7 +227,6 @@ export function createOverlay(canvas, opts = {}) {
     }
     else if (r.pousse) etiquette('Vous poussez la voiture…', sx, sy + 30);
     else if (p.porte && temps < aideT) etiquette(opts.auDoigt && opts.auDoigt() ? 'Tir : coup de pied' : `${touche}Poser · tir : coup de pied`, sx, sy + 30, '#c9d0d8');
-    if (p.accroupi) { const abrite = state.map.toits && aCouvert(state, p); etiquette(abrite ? 'À COUVERT' : 'ACCROUPI', sx, sy + (r.fouille || p.soin || p.porte ? 50 : 30), abrite ? VERT : '#9fb3c8'); }
   }
 
   // Port : la chauffe des moteurs, sous l'objectif.

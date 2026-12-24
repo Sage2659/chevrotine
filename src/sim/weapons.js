@@ -188,7 +188,7 @@ function choisirCoup(st) {
   if (k === st.dernierCoup) k = (k + 1 + (h >>> 4) % (COUPS.length - 1)) % COUPS.length;
   st.dernierCoup = k; [st.side, st.incline] = COUPS[k];
 }
-// Coup vertical (gâchette gauche, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
+// Coup vertical (les deux gâchettes, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
 // frappe le cadavre le plus proche devant soi, qui éclate au COUPS_CADAVRE-ième coup (ragdoll.js).
 // Coup vertical : arc (°), portée en plus, cadence × cd ; attente : s avant d'en refaire un (state.player.cdVertical).
 // Il saute d'abord (élan : ELAN_S s, événement 'elan'), les bras montent avec lui ; le coup part quand il retombe (player.elan).

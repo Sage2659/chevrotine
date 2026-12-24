@@ -1,8 +1,8 @@
 // Ce qui occupe les deux mains : la glacière de médicaments (downtown.js), une bouteille de propane ou une barricade (port, siege.js). Tant qu'il la porte, le héros va moins vite, ne tire pas, ne
 // se soigne pas, ne fouille rien ; il lui reste le coup de pied, qui renverse. Il la pose quand il veut, et la reprend. Pur.
 // La barricade se pose sur la case devant lui, si elle est libre ; le reste, à ses pieds.
-// Le coup de pied sert aussi arme en main (touche B, coupDePied) : il éloigne et jette à terre.
-// Le coup de crosse (touche V, bouton B : corpsACorps), arme à feu en main : il frappe sans la ranger. Avec une arme de mêlée, la même touche porte un coup ordinaire.
+// Le coup de pied sert aussi arme en main (touche B, bouton A, coupDePied ; RB avec une arme de mêlée) : il éloigne et jette à terre.
+// Le coup de crosse (touche V, RB : corpsACorps), arme à feu en main : il frappe sans la ranger. Avec une arme de mêlée, la même touche porte un coup ordinaire.
 //   player.crosseT : s depuis le début du coup de crosse (-1 : aucun).
 //   player.porte : le conteneur porté (state.conteneurs), ou null ; player.piedT : s depuis le début du coup de pied (-1 : aucun).
 // Événements : objectif (prise pour la première fois), prise { sorte }, pose { x, y, sorte }, coupPied { x, y, ang, hits, crosse }.

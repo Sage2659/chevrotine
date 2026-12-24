@@ -19,7 +19,7 @@ const MIN = 60e3;
 // Pièces, de haut en bas et de gauche à droite. effets[n − 1] : ce que donne le niveau n. produit : { k, pas (ms pour un), max par niveau }.
 export const PIECES = {
   radio: { nom: 'Poste de radio', role: 'Écouter la ville avant d’y aller', couts: [{ composants: 4, ferraille: 5 }, { composants: 9, ferraille: 8, planches: 4 }, { composants: 16, ferraille: 14, planches: 8 }],
-    effets: ['Une montre dès le départ', 'L’objectif est repéré sur chaque carte', 'Chaque carte est connue dès l’arrivée'] },
+    effets: ['Une montre dès le départ', 'La sortie de chaque quartier est repérée sur la carte', 'Chaque carte est connue dès l’arrivée'] },
   dortoir: { nom: 'Dortoir', role: 'Un lit, et un survivant croisé dans un abri vous rejoint', couts: [{ planches: 6, tissu: 5 }, { planches: 12, tissu: 10 }, { planches: 20, tissu: 18, ferraille: 6 }],
     effets: ['1 lit', '2 lits', '3 lits'] },
   infirmerie: { nom: 'Infirmerie', role: 'Prépare des bandages', couts: [{ tissu: 6, planches: 4 }, { tissu: 12, planches: 6, composants: 3 }, { tissu: 20, ferraille: 8, composants: 8 }],
@@ -146,7 +146,7 @@ export function suivre(state, base) {
   if (r.abri) return;
   if (base.radio > 0) r.montre = true;
   if (base.radio > 2) r.vus.fill(1);
-  else if (base.radio > 1 && state.map.objectif) reveler(state, state.map.objectif);
+  else if (base.radio > 1) { const o = state.map.issue ? state.map.sortie : state.map.objectif; if (o) reveler(state, o); }   // morceau : sa sortie, inscrite sur la carte (missions.js : sue)
 }
 function reveler(state, o) {
   const { map } = state, R = 4, c0 = Math.floor(o.x / map.tile), r0 = Math.floor(o.y / map.tile);

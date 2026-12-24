@@ -99,9 +99,9 @@ export function createMorceaux(scene) {
   function panneaux(m) {
     const B = [], poses = [], LOIN = 22 * T;          // une rue, un panneau : le même nom ne revient pas à moins de LOIN
     for (const l of m.labels || []) {
-      const p = placePanneau(m, l); if (!p) continue; const x = (p[0] + .5) * T, z = (p[1] + .5) * T; if (m.dehors && m.dehors[p[1] * m.cols + p[0]] || poses.some(q => (q.n === l.name ? LOIN : 5 * T) > Math.hypot(q.x - x, q.z - z))) continue; poses.push({ n: l.name, x, z }); const tr = Math.abs(Math.sin(l.ang)) > .7, w = Math.max(64, Math.min(150, l.name.length * 9.5));
-      B.push([x - 2, 0, z - 2, 4, 92, 4, ACIER], [x - 5, 0, z - 5, 10, 3, 10, ACIER_2], tr ? [x - 1.5, 92, z - w / 2 - 2, 3, 22, w + 4, '#e6e0d2'] : [x - w / 2 - 2, 92, z - 1.5, w + 4, 22, 3, '#e6e0d2']);
-      ecrire(g, [[l.name, 1]], '#1f6a3a', '#f4f1e6', tr ? z : x, 103, (tr ? x : z) + 1.9, w, 18, { tr });
+      const p = placePanneau(m, l); if (!p) continue; const x = (p[0] + .5) * T, z = (p[1] + .5) * T; if (m.dehors && m.dehors[p[1] * m.cols + p[0]] || poses.some(q => (q.n === l.name ? LOIN : 5 * T) > Math.hypot(q.x - x, q.z - z))) continue; poses.push({ n: l.name, x, z }); const tr = Math.abs(Math.sin(l.ang)) > .7, w = Math.max(28, Math.min(68, l.name.length * 4.3));
+      B.push([x - 1, 0, z - 1, 2, 62, 2, ACIER], [x - 3, 0, z - 3, 6, 2, 6, ACIER_2], tr ? [x - 1, 62, z - w / 2 - 1, 2, 10, w + 2, '#e6e0d2'] : [x - w / 2 - 1, 62, z - 1, w + 2, 10, 2, '#e6e0d2']);
+      ecrire(g, [[l.name, 1]], '#1f6a3a', '#f4f1e6', tr ? z : x, 67, (tr ? x : z) + 1.4, w, 8.4, { tr });
     }
     if (B.length) semer(g, B);
   }
