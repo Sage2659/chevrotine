@@ -1,7 +1,8 @@
 // Ce qui se casse sur les cartes du mode roguelite, en trois paliers. Pur, aléatoire par la graine de la carte.
 //   1. petit décor (chaos.js) : un coup suffit ; meubles des bâtiments : ils encaissent, puis cèdent
 //   2. vitres, portes, haies, palissades, grillages, sacs de sable
-//   3. murs et cloisons des bâtiments où l'on entre : une explosion toute proche ouvre une brèche d'une ou deux cases, la hache passe les cloisons
+//   3. murs et cloisons des bâtiments où l'on entre, friables : une ou deux décharges de fusil à pompe de près ouvrent un mur, une seule une cloison ; une
+//      explosion proche en ouvre jusqu'à BRECHE cases ; hache, masse, pied et corps projetés les entament aussi. Les coins tiennent toujours.
 //   state.casse = { par (Map case → { sorte, pv, k, cases, b, ref, c (conteneur) }), decor (Uint8Array : 1, brisé), grille (Map case → rangs du petit décor),
 //     journal [{ quoi, k, i, x, y, ux, uy, force, ref, b }] (tout ce qui a cassé, dans l'ordre : render/casse.js), seuils (cases qu'on enjambe : on y va moins vite) }
 // Portes : on les ouvre et on les referme (conteneur 'porte' : ouverte, pv). Fermée, seul son battant arrête la marche, pas toute sa case (battantEn) ; celles qu'on a
@@ -19,13 +20,15 @@ import { allumer } from './flammes.js';
 import { tousNiveaux } from './interieurs.js';
 
 export const PART_FERMEE = .5, SEUIL = .55;          // part des portes fermées ; vitesse en enjambant une fenêtre ou des gravats
+export const BRECHE = 4;                             // cases de mur, au plus, qu'une explosion ouvre
 const BORD = 4;                                      // cases du bord de la carte, où rien ne cède
 // Points de vie, et ce que retire chaque cause : par coup, par balle, par plomb, souffle au plus près.
-export const PV = { porte: 60, vitre: 10, haie: 60, palissade: 70, grillage: 60, sac: 100, mur: 100, cloison: 60, leger: 22, moyen: 50, lourd: 95 };
+export const PV = { porte: 60, vitre: 10, haie: 60, palissade: 70, grillage: 60, sac: 100, mur: 75, cloison: 45, leger: 22, moyen: 50, lourd: 95 };
 const DEGATS = {
   porte: { lame: 8, coup: 22, hache: 40, pied: 60, balle: 8, plomb: 9, souffle: 220 }, vitre: { lame: 10, coup: 10, hache: 10, pied: 10, balle: 10, plomb: 10, souffle: 200 },
   haie: { lame: 4, coup: 0, hache: 22, pied: 0, balle: 0, plomb: 1, souffle: 130 }, palissade: { lame: 0, coup: 18, hache: 40, pied: 20, balle: 0, plomb: 10, souffle: 190 },
-  grillage: { hache: 9, souffle: 150 }, sac: { souffle: 170 }, mur: { souffle: 190 }, cloison: { coup: 3, hache: 21, souffle: 190 },
+  grillage: { hache: 9, souffle: 150 }, sac: { souffle: 170 }, // corps : un zombie projeté dedans (chocs.js) ; ailleurs, il compte comme un coup de pied
+  mur: { coup: 6, hache: 16, pied: 6, corps: 26, balle: 1.5, plomb: 8, souffle: 210 }, cloison: { coup: 12, hache: 21, pied: 16, corps: 46, balle: 4, plomb: 7, souffle: 210 },
 };
 for (const m of ['leger', 'moyen', 'lourd']) DEGATS[m] = { lame: 5, coup: 20, hache: 34, pied: 16, balle: 7, plomb: 6, souffle: 200 };
 const MATIERE = { porte: 'bois', vitre: 'verre', haie: 'feuille', palissade: 'bois', grillage: 'metal', sac: 'sable', mur: 'pierre', cloison: 'pierre' };
@@ -115,10 +118,18 @@ export function battantEn(map, k) {
   return q.cote === 'S' || q.cote === 'N' ? [x, y + p, x + T, y + p + EPAIS] : [x + p, y, x + p + EPAIS, y + T];
 }
 export function frapper(state, o, cause, k = 1, ux = 0, uy = 0, force = 1) {
-  const d = (DEGATS[o.sorte === 'meuble' ? o.poids : o.sorte][cause] || 0) * k; if (!d) return false;
+  const D = DEGATS[o.sorte === 'meuble' ? o.poids : o.sorte], d = (D[cause] ?? (cause === 'corps' ? D.pied : 0) ?? 0) * k; if (!d) return false;
   o.pv -= d; if (o.pv <= 0) { ceder(state, o, ux, uy, force); return true; }
-  if (o.sorte === 'porte' || o.sorte === 'cloison' || o.sorte === 'meuble' || o.sorte === 'palissade') state.events.push({ type: 'porteCoup', x: (o.k % state.map.cols + .5) * state.map.tile, y: (Math.floor(o.k / state.map.cols) + .5) * state.map.tile, matiere: o.matiere || MATIERE[o.sorte] });
+  if ((o.sorte === 'mur' || o.sorte === 'cloison') && !entamer(state, o, ux, uy)) return false;
+  if (o.sorte === 'mur' || o.sorte === 'porte' || o.sorte === 'cloison' || o.sorte === 'meuble' || o.sorte === 'palissade') state.events.push({ type: 'porteCoup', x: (o.k % state.map.cols + .5) * state.map.tile, y: (Math.floor(o.k / state.map.cols) + .5) * state.map.tile, matiere: o.matiere || MATIERE[o.sorte] });
   return false;
+}
+// Un mur entamé s'effrite : une note au journal par coup, où s'ajoutent les plombs du même pas (n). (x, y) : au milieu de la face touchée, ou là où la balle arrive (o.ou).
+// Vrai la première fois du pas.
+function entamer(state, o, ux, uy) {
+  if (o.eclat && o.eclat.t === state.time) { o.eclat.n++; if (o.ou) o.eclat.points.push(o.ou); o.ou = null; return false; }
+  const T = state.map.tile, x = (o.k % state.map.cols + .5) * T, y = (Math.floor(o.k / state.map.cols) + .5) * T, enX = Math.abs(ux) > Math.abs(uy), p = o.ou || [x - (enX ? Math.sign(ux) * T / 2 : 0), y - (enX ? 0 : Math.sign(uy) * T / 2)];
+  o.eclat = { quoi: 'eclat', k: o.k, x, y, ux, uy, b: o.b, sorte: o.sorte, t: state.time, n: 1, points: [p] }; o.ou = null; state.casse.journal.push(o.eclat); return true;
 }
 function briser(state, i, ux, uy, force) {
   const C = state.casse, d = state.map.decors[i]; if (C.decor[i]) return; C.decor[i] = 1;
@@ -154,7 +165,7 @@ function souffle(state, x, y, rayon) {
     const dx = Math.max(c * T - x, 0, x - (c + 1) * T), dy = Math.max(r * T - y, 0, y - (r + 1) * T), d = Math.hypot(dx, dy); if (d > rayon * (o.sorte === 'vitre' ? 1.4 : .85) || !degage(map, x, y, k)) continue;
     (o.sorte === 'mur' || o.sorte === 'cloison' ? murs : l).push([o, d, (c + .5) * T - x, (r + .5) * T - y]);
   }
-  murs.sort((a, b) => a[1] - b[1]).splice(2);        // une brèche : une ou deux cases
+  murs.sort((a, b) => a[1] - b[1]).splice(BRECHE);
   for (const [o, d, dx, dy] of [...l, ...murs]) { const m = Math.hypot(dx, dy) || 1, f = o.sorte === 'vitre' ? 1 : 1 - d / rayon; if (!frapper(state, o, 'souffle', f, dx / m, dy / m, 1 + 2 * f) && o.sorte === 'haie') allumer(state, (o.k % map.cols + .5) * T, (Math.floor(o.k / map.cols) + .5) * T, 26, 4); }
 }
 
@@ -163,7 +174,7 @@ export function casserAvec(state, e) {
   if (!state.casse) return;
   if (e.type === 'swing') { if (!state.player.toit) { const w = WEAPONS[e.weapon]; coup(state, e.x, e.y, e.ang, w.reach, w.arc * Math.PI / 360, COUPS[e.weapon] || 'coup', 1); } }
   else if (e.type === 'coupPied') coup(state, e.x, e.y, e.ang, 50, .8, 'pied');
-  else if (e.type === 'percute' && e.quoi === 'mur') coup(state, e.x - Math.cos(e.ang) * 12, e.y - Math.sin(e.ang) * 12, e.ang, 46, .5, 'pied', e.force);   // un corps projeté (chocs.js)
+  else if (e.type === 'percute' && e.quoi === 'mur') coup(state, e.x - Math.cos(e.ang) * 12, e.y - Math.sin(e.ang) * 12, e.ang, 46, .5, 'corps', e.force);   // un corps projeté (chocs.js)
   else if (e.type === 'jetMur') coup(state, e.x - Math.cos(e.ang) * 10, e.y - Math.sin(e.ang) * 10, e.ang, 40, .6, 'coup');
   else if (e.type === 'explosion') souffle(state, e.x, e.y, e.radius);
 }
@@ -178,7 +189,7 @@ export function balleTraverse(state, b) {
 export function balleArretee(state, b) {
   if (state.impacts) state.impacts.push([b.x, b.y, b.dmg || 10]);
   const { map } = state, T = map.tile, o = state.casse.par.get(Math.floor(b.y / T) * map.cols + Math.floor(b.x / T)), v = Math.hypot(b.vx, b.vy) || 1;
-  if (o) frapper(state, o, b.heavy ? 'plomb' : 'balle', 1, b.vx / v, b.vy / v);
+  if (o) { if (o.sorte === 'mur' || o.sorte === 'cloison') o.ou = [b.x - b.vx / v * 6, b.y - b.vy / v * 6]; frapper(state, o, b.heavy ? 'plomb' : 'balle', 1, b.vx / v, b.vy / v); }
 }
 // Un zombie alerté dont le chemin passe par une barricade, une porte ou une fenêtre : contre elle, il frappe. Vrai s'il est occupé à ça.
 export function forcer(state, e, c, r, cadence) {

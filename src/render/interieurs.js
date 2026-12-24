@@ -83,11 +83,7 @@ export function createInterieurs(scene) {
       const X = c * T, Z = r * T, u = (T - EP_C) / 2, v = u + EP_C, o = plein(c - 1, r) ? 0 : u, e = plein(c + 1, r) ? T : v, no = plein(c, r - 1) ? 0 : u, s = plein(c, r + 1) ? T : v;
       const pan = (a, d, l, p) => { if (l > 0 && p > 0) I.push([X + a, 0, Z + d, l, CLOISON, p, PLATRE], [X + a - .6, CLOISON, Z + d - .6, l + 1.2, 1.6, p + 1.2, BOISE]); };
       pan(o, u, e - o, EP_C); pan(u, no, EP_C, u - no); pan(u, v, EP_C, s - v);
-      
-    });
-    for (const [c, r, sens] of b.passages) {          // montants coupés à la hauteur des cloisons, seuil
-      const X = c * T, Z = r * T, u = (T - EP_C) / 2 - 1.6, e = EP_C + 3.2; if (sens === 'NS') I.push([X, 0, Z + u, 4, CLOISON + 6, e, S.bois2], [X + T - 4, 0, Z + u, 4, CLOISON + 6, e, S.bois2], [X + 4, 1, Z + u + 2, T - 8, .8, e - 4, S.bois3]); else I.push([X + u, 0, Z, e, CLOISON + 6, 4, S.bois2], [X + u, 0, Z + T - 4, e, CLOISON + 6, 4, S.bois2], [X + u + 2, 1, Z + 4, e - 4, .8, T - 8, S.bois3]);
-    }
+    });   // entre deux pièces, une ouverture nue
     for (const e of b.escaliers) escalier(I, e, S, k => { const [dx, dy] = VERS[k], l = []; for (let j = 0; j < e.p; j++) for (let i = 0; i < e.l; i++) l.push([e.c + i + dx, e.r + j + dy]); return l.some(([c, r]) => map.grid[r * map.cols + c] === 13); }, HH, b.etage < 0);
     if (!etage) { entrees(b, F, I, D, clair, boutique); toit(b, D, HT, q, joint); }
     for (const m of b.meubles) { noter(m, () => poserMeuble(I, m, S)); if (m.sorte === 'bougies') { const P = repere(bougies, m, m.mince ? RECUL : 0); for (const [a, z, h] of BOUGIES) P(a + .5, 16.6 + h, z + .5, 2, 4.4, 2, LUEUR); } }
@@ -175,6 +171,8 @@ export function createInterieurs(scene) {
       retirer(); for (const b of m.interieurs || []) { b.ferme = 1; b.rase = false; } if (!m.interieurs || !m.interieurs.length) return;
       map = m; g = new THREE.Group(); g.name = 'interieurs'; scene.add(g); m.interieurs.forEach(construire); (m.niveaux || []).forEach((b, i) => construire(b, i + 100));
     },
+    // La couleur du parement d'un mur (render/casse.js : ses éclats).
+    couleur({ sorte, b }) { return sorte === 'mur' && !b.parent ? b.couleur : null; },
     // Un mur, une cloison, une vitre ou un meuble a cédé (render/casse.js) : ses boîtes, retirées. Le toit et les étages tiennent toujours.
     oter({ quoi, k, ref, b }) {
       const o = liste.find(q => q.b === b); if (!o) return []; const c = k % map.cols, r = Math.floor(k / map.cols), p = o.plages.get(ref || c + ',' + r); if (!p) return [];

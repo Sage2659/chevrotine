@@ -1,19 +1,25 @@
 // Débris des choses qui cassent (sim/casse.js) : les boîtes mêmes de l'objet, coupées en morceaux, volent, retombent à plat et restent par terre.
-//   createDebris(scene) → { jeter(boites, { x, y, ux, uy, force, max }), poser(boite, tour), sync(dt), reset(), nombre }
+//   createDebris(scene, { nom, max, forme (géométrie d'un morceau, un cube par défaut), ombre }) → { jeter(boites, { x, y, ux, uy, force, max }), poser(boite, tour), sync(dt), reset(), nombre }
 //   boites : [x, y, z, w, h, d, couleur], coin minimum, unités. Au plus MAX morceaux : les plus anciens cèdent leur place.
 import * as THREE from 'three';
 import { percer } from './occlusion.js';
 
 export const MAX_DEBRIS = 1600; const MORCEAU = 20, G = 900, N = 18;   // px h py, vx vh vy, rx ry rz, wx wy wz, tailles, visées rx rz, au sol
-export function createDebris(scene) {
+// Un éclat de plâtre ou de pierre : un bloc aux huit coins rentrés chacun à sa façon, à facettes.
+export function eclat() {
+  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = g.attributes.position, R = [[.5, .8, .55], [.95, .45, .8], [.6, .95, 1], [1, .7, .5], [.85, .5, .95], [.45, .9, .7], [1, .6, .6], [.7, 1, .85]];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = R[(x > 0 ? 1 : 0) + (y > 0 ? 2 : 0) + (z > 0 ? 4 : 0)]; p.setXYZ(i, x * q[0], y * q[1], z * q[2]); }
+  g.computeVertexNormals(); return g;
+}
+export function createDebris(scene, { nom = 'debris', max: MAX = MAX_DEBRIS, forme = new THREE.BoxGeometry(1, 1, 1), ombre = true } = {}) {
   const mat = new THREE.MeshLambertMaterial(); mat.userData.grain = true; percer(mat);
-  const lot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, MAX_DEBRIS); lot.name = 'debris'; lot.castShadow = lot.receiveShadow = true; lot.frustumCulled = false; lot.count = 0; lot.visible = false;
-  lot.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DEBRIS * 3).fill(1), 3); scene.add(lot);
-  const d = new Float32Array(MAX_DEBRIS * N), bouge = new Uint8Array(MAX_DEBRIS), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+  const lot = new THREE.InstancedMesh(forme, mat, MAX); lot.name = nom; lot.castShadow = ombre; lot.receiveShadow = true; lot.frustumCulled = false; lot.count = 0; lot.visible = false;
+  lot.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3).fill(1), 3); scene.add(lot);
+  const d = new Float32Array(MAX * N), bouge = new Uint8Array(MAX), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   let suivant = 0, total = 0, mobiles = 0; const entre = (a, b) => a + Math.random() * (b - a);
   function placer(i) { const o = i * N; _p.set(d[o], d[o + 1], d[o + 2]); _e.set(d[o + 6], d[o + 7], d[o + 8]); lot.setMatrixAt(i, _m.compose(_p, _q.setFromEuler(_e), _s.set(d[o + 12], d[o + 13], d[o + 14]))); lot.instanceMatrix.needsUpdate = true; }
   function ajouter(x, h, y, w, k, p, couleur) {
-    const i = suivant, o = i * N; suivant = (suivant + 1) % MAX_DEBRIS; total = Math.max(total, i + 1); if (bouge[i]) { bouge[i] = 0; mobiles--; }
+    const i = suivant, o = i * N; suivant = (suivant + 1) % MAX; total = Math.max(total, i + 1); if (bouge[i]) { bouge[i] = 0; mobiles--; }
     d.fill(0, o, o + N); d[o] = x; d[o + 1] = h; d[o + 2] = y; d[o + 12] = w; d[o + 13] = k; d[o + 14] = p;
     if (w < k && w <= p) d[o + 16] = Math.PI / 2; else if (p < k) d[o + 15] = Math.PI / 2;   // il finira sur sa plus grande face
     d[o + 17] = Math.min(w, k, p) / 2 + .3 + (i % 7) * .12; lot.setColorAt(i, _c.set(couleur)); lot.instanceColor.needsUpdate = true; lot.count = total; lot.visible = true; return o;

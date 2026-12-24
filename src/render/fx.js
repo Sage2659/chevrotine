@@ -613,8 +613,10 @@ export function createFx(scene, opts = {}) {
   }
   // Quelque chose casse (sim/casse.js) : poussière et miettes de sa matière.
   const ECLAIR = C(0x9fd4ff), PLUME = C(0xdfe3e4), MIETTES = { bois: C(0x7a5c3c), verre: C(0xa9c0c6), feuille: C(0x56622e), metal: C(0x7d8287), sable: C(0xb3a274), pierre: C(0x9a9384), carton: C(0x8f7048) }, POUDRE = { pierre: 16, sable: 9, bois: 3, carton: 2, feuille: 2, verre: 0, metal: 1 };
+  const POUSSIERE = C(0xb3aa98);
   function brisure(e) {
     const c = MIETTES[e.matiere] || GRIS; gerbe('debris', e.x, 26, e.y, e.matiere === 'verre' ? 12 : 7, 30, 130, 120, .9, e.matiere === 'verre' ? 1.8 : 2.6, c);
+    if (e.matiere === 'pierre') { gerbe('debris', e.x, 40, e.y, 26, 30, 170, 160, 1.1, 1.3, c); gerbe('fumee', e.x, 48, e.y, 14, 20, 90, 20, 1.9, 19, POUSSIERE); secouer(5); }
     const n = POUDRE[e.matiere] || 0; if (n) gerbe('fumee', e.x, 22, e.y, n, 10, 60, 34, 1.5, n > 8 ? 15 : 8, e.matiere === 'pierre' ? GRIS : c);
   }
 
@@ -724,6 +726,7 @@ export function createFx(scene, opts = {}) {
         else if (e.type === 'pigeons') gerbe('debris', e.x, 44, e.y, 16, 20, 80, 90, 2.2, 2.2, PLUME);
         else if (e.type === 'fuite') gerbe('fumee', e.x, 22, e.y, 10, 30, 110, 50, .9, 7, PLUME);
         else if (e.type === 'cogne') gerbe('fumee', e.x, 30, e.y, 2, 10, 30, 10, .5, 4, GRIS);
+        else if (e.type === 'porteCoup' && e.matiere === 'pierre') { gerbe('debris', e.x, 44, e.y, 8, 30, 120, 90, .8, 1.3, MIETTES.pierre); gerbe('fumee', e.x, 42, e.y, 6, 10, 50, 24, 1.1, 10, POUSSIERE); }
         else if (e.type === 'porteCoup') gerbe('debris', e.x, 40, e.y, 4, 30, 90, 60, .7, 2, MIETTES[e.matiere] || GRIS);
         else if (e.type === 'carExplode') { gerbe('debris', e.x, 24, e.y, 26, 80, 320, 400, 3, 6.5, TOLES.get(e.color) || TOLE); gerbe('fumee', e.x, 20, e.y, 10, 20, 90, 90, 1.8, 15, SUIE); }
         else if (e.type === 'playerHurt') { gerbe('sang', e.x, HAUT_SANG + (e.z0 || 0), e.y, 4, 30, 110, 100, 3, 2.4, SANG); secouer(6);
