@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { poseFromPoints, reprendrePose } from './ragdollPose.js';
 import { RD_PAS } from '../sim/ragdoll.js';
+import { chezQui } from '../sim/interieurs.js';
 
 export const MAX_CORPS_VUS = 100;
 const BAKES_PAR_IMAGE = 1;       // lisse le coût quand une explosion tue beaucoup d'ennemis
@@ -207,10 +208,11 @@ export function createCorpses(scene) {
       let bakes = 0;
       for (let i = 0; i < entries.length; i++) {
         const en = entries[i];
+        const chez = state.map && chezQui(state.map, en.state.x, en.state.y), vu = !(chez && chez.masse); (en.mesh || en.character.object3D).visible = vu;   // dans une maison réduite à une dalle
         if (en.version !== en.state.version) { en.version = en.state.version; en.pret = false; if (en.mesh) degeler(en); }
         if (en.mesh) continue;
         poser(en, state, dt);
-        if (en.pret && bakes < BAKES_PAR_IMAGE) { bake(en); bakes++; }
+        if (en.pret && vu && bakes < BAKES_PAR_IMAGE) { bake(en); bakes++; }
       }
     },
     count() { return entries.length; },

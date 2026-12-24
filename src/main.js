@@ -264,7 +264,7 @@ try {
     garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load'));
     garde('Sons', () => { audio.handle(state.events, state.echelleTemps, state); if (partie.etat === 'play' && !state.over) audio.ambiance(state); else audio.taire(); });
     garde('Vibrations', () => vibrations.handle(state.events));
-    garde('Calque (événements)', () => overlay.handle(state.events, state));
+    garde('Calque (événements)', () => { overlay.handle(state.events, state); hud.handle(state.events, state); });
     garde('Effets (événements)', () => fx.handle(state.events, bouche));
     garde('Caméra du dernier kill', () => killcam.handle(state.events, bouche));
     if (state.rogue && state.events.some(e => e.type === 'tombePrise')) tombeau.oublier();
@@ -348,7 +348,7 @@ try {
         entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
       }
       if (cmd.sac && state.rogue && !panneauOuvert()) inventaire.basculer(state);
-      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
+      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
       enJoue = !!cmd.vise && !state.over && J.length < 2;
       if (cmd.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);

@@ -9,7 +9,7 @@
 //   niveaux (map.niveaux) : les étages et les caves, même format, avec etage (1, 2, -1), parent (le bâtiment), zone (rang dans map.zones) ; sans portes. Leur
 //     rect est ailleurs dans la grille, à la même orientation : on y va par l'escalier (conteneur 'escalier', zones.js).
 //   Murs : une case de CLOISON ; fenêtres : GRILLAGE (on tire et on regarde au travers, on n'y passe pas) ; meubles : MOBILIER.
-import { COTES, DIR, CARRELAGE, CLOISON, GRILLAGE, MOBILIER, VIDE, graine } from './chantier.js';
+import { COTES, DIR, CARRELAGE, CLOISON, GRILLAGE, MOBILIER, PORTE, VIDE, VITRE, graine } from './chantier.js';
 import { tirer } from './inventaire.js';
 import { CEDENT, JETONS, PLANS } from './plans.js';
 
@@ -177,6 +177,13 @@ export function habiter(rng, liste, zombies, espece, [x, y], T = 48) {
 export function chezQui(map, x, y) {
   if (!map.interieurs) return null; const c = x / map.tile, r = y / map.tile, la = ({ rect: [a, b, d, e] }) => c > a && c < d && r > b && r < e;
   return map.interieurs.find(la) || (map.niveaux && map.niveaux.find(la)) || null;
+}
+// b est-il enfermé dans un bâtiment d'où a ne le voit pas ? (un mur, une porte ou une vitre entre les deux ; une brèche laisse voir)
+export function cloitre(map, a, b) {
+  const chez = chezQui(map, b.x, b.y); if (!chez || chez === chezQui(map, a.x, a.y)) return false; if (chez.masse) return true;
+  const T = map.tile, n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 12);
+  for (let i = 1; i < n; i++) { const t = map.grid[Math.floor((a.y + (b.y - a.y) * i / n) / T) * map.cols + Math.floor((a.x + (b.x - a.x) * i / n) / T)]; if (t === CLOISON || t === PORTE || t === VITRE) return true; }
+  return false;
 }
 // Tous les niveaux d'une carte, étages et caves compris.
 export const tousNiveaux = map => [...(map.interieurs || []), ...(map.niveaux || [])];

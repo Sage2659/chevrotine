@@ -3,7 +3,7 @@
 import { WEAPONS, WEAPON_LIST, ETYPES, KB_MASS } from './config.js';
 import { isSolid, isWall } from './arena.js';
 import { createField, computeField, fieldStep } from './field.js';
-import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons } from './weapons.js';
+import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons, assassiner } from './weapons.js';
 import { addScore, checkUnlocks, registerKill, updateCombo } from './score.js';
 import { rollLimbs, dismemberDead, blastGibs, updateGibs, loseLeg, loseHead } from './gibs.js';
 import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt, chuter, relever, mourirAuSol, seRelever, mourirEnMarionnette } from './ragdoll.js';
@@ -22,7 +22,7 @@ import { avancerExecution } from './executions.js';
 import { arrete, memeNiveau } from './couvert.js';
 import { agirPillard, mordre, mortPillard, proieDe } from './pillards.js';
 import { dormir } from './dormeurs.js';
-import { EMPLACEMENTS, portee } from './inventaire.js';
+import { EMPLACEMENTS, mainsNues, portee } from './inventaire.js';
 import { avancerPied, corpsACorps, coupDePied, porter } from './porter.js';
 import { lancerArme, updateJets } from './jets.js';
 import { encaisse } from './progres.js';
@@ -149,7 +149,7 @@ export function solidCell(map, c, r) {
 export function collideWalls(map, o) {
   if (o.saut) return;                                // en l'air (trampoline, elements.js)
   const T = map.tile;
-  const plein = o.toit ? (_, c, r) => c < 0 || r < 0 || c >= map.cols || r >= map.rows || map.toitDe[r * map.cols + c] !== o.toit : casePleine;
+  const plein = o.toit ? (_, c, r) => c < 0 || r < 0 || c >= map.cols || r >= map.rows || map.toitDe[r * map.cols + c] !== o.toit : o.embrasures && o.embrasures.size ? (m, c, r) => casePleine(m, c, r) || o.embrasures.has(r * m.cols + c) : casePleine;   // embrasures : fenêtres cassées, que le héros enjambe (casse.js)
   for (let pass = 0; pass < 2; pass++) {
     const c0 = Math.floor((o.x - o.r) / T), c1 = Math.floor((o.x + o.r) / T);
     const r0 = Math.floor((o.y - o.r) / T), r1 = Math.floor((o.y + o.r) / T);
@@ -549,7 +549,8 @@ function updatePlayer(state, input, dt) {
   if (p.exec) { tickWeapons(state, dt); return; }
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
-  if (input.cac) input = { ...input, [p.porte || WEAPONS[p.weapon].type === 'melee' ? 'pied' : 'crosse']: true };   // RB : le coup que sa gâchette ne donne pas
+  if (input.achever && state.rogue && !state.rogue.abri && !state.rogue.passage && assassiner(state)) { tickWeapons(state, dt); return; }   // LT + RB : l'assassinat (executions.js) ; personne à saisir : un coup ordinaire
+  if (input.cac || input.achever) input = { ...input, [p.porte ? 'pied' : WEAPONS[p.weapon].type === 'melee' ? 'fire' : 'crosse']: true };   // RB : l'arme de mêlée en main, sinon la crosse
   if (p.porte) { tickWeapons(state, dt); porter(state, state.rogue.passage || state.rogue.boutique ? {} : input, dt); actionsRogue(state, input, dt); return; }   // downtown : les deux mains prises
   if (input.weaponIndex >= 100 && input.weaponIndex < 104) { const id = portee(state, Object.keys(EMPLACEMENTS)[input.weaponIndex - 100]); if (id) selectWeapon(state, id); }   // roguelite : par emplacement
   else if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
@@ -558,6 +559,7 @@ function updatePlayer(state, input, dt) {
   reglerLaser(state, input.laser);
   tickWeapons(state, dt);
   const range = state.rogue && (state.rogue.abri || state.rogue.passage);   // à l'abri, on ne tire pas
+  if (mainsNues(state)) input = { ...input, pied: input.pied || input.fire || input.crosse, fire: false, crosse: false };   // couteau lancé : il ne reste que les pieds
   if (input.pied && !range && !(p.execT > 0)) coupDePied(state);
   if (input.crosse && !range && !(p.execT > 0) && !(p.piedT >= 0)) corpsACorps(state);
   if (input.lancer && !range && state.rogue) lancerArme(state);
@@ -715,6 +717,23 @@ function zombieEnVille(state, e, p, d, dt) {
   return false;
 }
 
+// Roguelite : au contact, le zombie arme d'abord son coup, bras levés, sur place (e.frappeT : s restantes ; e.armeS : en tout), puis frappe.
+// Le héros n'est blessé que s'il est encore à portée, devant lui : reculer ou s'écarter suffit. Un coup qui l'arrête l'interrompt.
+export const ARMER_S = { zombie: .52, runner: .4, brute: .8, spitter: .55, rampe: .55 }, FRAPPE = { debut: 7, allonge: 15, demi: 1.25, repos: .75 };   // unités ajoutées aux deux rayons, rad, s
+function armerCoup(state, e) { e.frappeT = e.armeS = e.crawl ? ARMER_S.rampe : ARMER_S[e.type] || .5; }
+function frapperHeros(state, e, p, d, dt) {
+  const a = Math.atan2(p.y - e.y, p.x - e.x), k = Math.atan2(Math.sin(a - e.ang), Math.cos(a - e.ang));
+  if (e.frappeT > e.armeS * .4) e.ang += k * Math.min(1, 9 * dt);   // il suit le héros des yeux, puis son coup est parti
+  moveEnemy(state, e, dt, 0, 0); e.marche = false; e.marcheT = 0; e.anim = e.crawl ? 'crawl' : 'idle';
+  if ((e.frappeT -= dt) > 0) return;
+  e.frappeT = 0; e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : FRAPPE.repos; e.atkAnim = .35; e.anim = 'attack';
+  if (d < e.r + p.r + FRAPPE.allonge && Math.abs(k) < FRAPPE.demi && memeNiveau(e, p)) mordreHeros(state, e);
+}
+function mordreHeros(state, e) {
+  const manchot = ETYPES[e.type].arms && e.armL === false && e.armR === false;
+  hurtPlayer(state, ETYPES[e.type].dmg * (manchot ? .7 : 1) * (e.crawl ? .6 : 1));
+}
+
 export const MARCHE_S = .12;
 function updateEnemies(state, dt) {
   const { map } = state;
@@ -723,6 +742,7 @@ function updateEnemies(state, dt) {
     if (e.atkCd > 0) e.atkCd -= dt;
     if (e.atkAnim > 0) e.atkAnim -= dt;
     if (e.stagger > 0 && (e.stagger -= dt) <= 0) e.lent = 1;
+    if (e.frappeT > 0 && (e.stagger > 0 || e.auSol > 0 || e.tenu || e.enExec)) { e.frappeT = 0; e.atkCd = Math.max(e.atkCd, .3); }
     if (e.burn > 0) {   // brûlure : 14 PV/s pendant BRULURE_S (ancien:1647)
       e.burn -= dt; e.hp -= 14 * dt;
       if (e.hp <= 0) { killEnemy(state, e, 'fire'); continue; }
@@ -742,6 +762,7 @@ function updateEnemies(state, dt) {
     }
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
     if (e.type === 'pillard') { agirPillard(state, e, p, dt, moveEnemy); continue; }   // humain armé (pillards.js)
+    if (e.frappeT > 0) { frapperHeros(state, e, p, d, dt); continue; }
     if (e.type === 'brute' && geantLance(state, e, dt, d)) continue;   // il ramasse un corps et le lance (rare)
     const ailleurs = map.zones && !memeZone(map, e, p);   // downtown : il est resté en bas, ou en haut
     if (ailleurs && e.etat === 'alerte' && suivre(state, e, dt, moveEnemy, spawnPoint)) continue;
@@ -776,10 +797,9 @@ function updateEnemies(state, dt) {
     if (cracheur) { e.shootCd = (e.shootCd || 0) - dt; if (vu && e.shootCd <= 0) spit(state, e); }
     const px = e.x, py = e.y, contact = d < e.r + p.r && !recule;
     moveEnemy(state, e, dt, contact ? 0 : ux, contact ? 0 : uy);
-    if (d < e.r + p.r + 4 && memeNiveau(e, p) && e.atkCd <= 0 && !(e.stagger > 0)) {
-      const manchot = ETYPES[e.type].arms && e.armL === false && e.armR === false;
-      hurtPlayer(state, ETYPES[e.type].dmg * (manchot ? .7 : 1) * (e.crawl ? .6 : 1));
-      e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35;
+    if (d < e.r + p.r + (state.rogue ? FRAPPE.debut : 4) && memeNiveau(e, p) && e.atkCd <= 0 && !(e.stagger > 0)) {
+      if (state.rogue) { if (vu) { armerCoup(state, e); e.ang = Math.atan2(dy, dx); e.anim = e.crawl ? 'crawl' : 'idle'; continue; } }
+      else { mordreHeros(state, e); e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : ATTACK_DELAY; e.atkAnim = .35; }
     }
     // marche ou arrêt : il faut MARCHE_S d'affilée pour changer (une poussée d'un voisin ne fait pas un pas)
     const bouge = Math.hypot(e.x - px, e.y - py) / dt >= 5;

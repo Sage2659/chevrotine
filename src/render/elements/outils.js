@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TILE_VILLE as T } from '../../sim/city.js';
 import { isSolid } from '../../sim/arena.js';
 import { percer } from '../occlusion.js';
+import { chezQui } from '../../sim/interieurs.js';
 import { ecrire } from '../decor.js';
 
 export const NOIR = '#25282c', NOIR_2 = '#3a3e44', ACIER = '#8f979e', ACIER_2 = '#6d757c', BOIS = '#a5814f', BOIS_2 = '#7a5834', CREME = '#e2dac8', ROUGE = '#b0342a', JAUNE = '#d2a62b', SANG = '#5a1512', VERT = '#3f7a55', KAKI = '#59683f';
@@ -22,7 +23,7 @@ export const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 export const cap = ang => -ang, face = ([dx, dy]) => Math.atan2(dx, dy);   // l'avant +X suit cet angle ; l'avant +Z regarde par là
 
 export function creerKit(racine, scene) {
-  const propres = [];                                // matières à libérer
+  const propres = [], voiles = [];                   // matières à libérer ; ce qui est posé dans une maison, à cacher quand elle n'est plus qu'une dalle
   function lot(boites, dans, matiere, ombre) {
     const m = new THREE.InstancedMesh(cube, matiere, boites.length);
     boites.forEach(([x, y, z, w, h, d, couleur], i) => { m.setMatrixAt(i, _m.makeScale(w, h, d).setPosition(x, y, z)); m.setColorAt(i, _c.set(couleur)); });
@@ -36,7 +37,7 @@ export function creerKit(racine, scene) {
         lot: (boites, dans = g) => lot(boites, dans, mat, true),
         // ce qui brille : sa couleur se change par material.color
         lueur(boites, dans = g) { const m = vif.clone(); percer(m); propres.push(m); return lot(boites, dans, m, false); },
-        pivot(x, y, z, dans = g) { const o = new THREE.Group(); o.position.set(x, y, z); dans.add(o); return o; },
+        pivot(x, y, z, dans = g) { const o = new THREE.Group(), chez = dans === racine && chezQui(map, x, z); o.position.set(x, y, z); if (chez) { const v = new THREE.Group(); racine.add(v); voiles.push({ v, chez }); dans = v; } dans.add(o); return o; },
         texte: (lignes, fond, encre, x, y, z, l, h, dans = g) => ecrire(dans, lignes, fond, encre, x, y, z, l, h),
         // rond au sol : lumière (additive) ou tache (opaque)
         halo(r, couleur, opacite, dans = g, tache = false) {
@@ -59,7 +60,8 @@ export function creerKit(racine, scene) {
       };
       return K;
     },
-    retirer() { racine.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && o.geometry !== rond && o.geometry !== plat && o.geometry !== cube && o.material.map && o.material.map !== texHalo) { o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); } }); for (const m of propres) m.dispose(); propres.length = 0; racine.clear(); },
+    voiler() { for (const q of voiles) q.v.visible = !q.chez.masse; },
+    retirer() { voiles.length = 0; racine.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && o.geometry !== rond && o.geometry !== plat && o.geometry !== cube && o.material.map && o.material.map !== texHalo) { o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); } }); for (const m of propres) m.dispose(); propres.length = 0; racine.clear(); },
   };
 }
 

@@ -4,7 +4,8 @@
 //   3. murs et cloisons des bâtiments où l'on entre, friables : une ou deux décharges de fusil à pompe de près ouvrent un mur, une seule une cloison ; une
 //      explosion proche en ouvre jusqu'à BRECHE cases ; hache, masse, pied et corps projetés les entament aussi. Les coins tiennent toujours.
 //   state.casse = { par (Map case → { sorte, pv, k, cases, b, ref, c (conteneur) }), decor (Uint8Array : 1, brisé), grille (Map case → rangs du petit décor),
-//     journal [{ quoi, k, i, x, y, ux, uy, force, ref, b }] (tout ce qui a cassé, dans l'ordre : render/casse.js), seuils (cases qu'on enjambe : on y va moins vite) }
+//     journal [{ quoi, k, i, x, y, ux, uy, force, ref, b }] (tout ce qui a cassé, dans l'ordre : render/casse.js), seuils (cases qu'on enjambe : on y va moins vite),
+//     embrasures (fenêtres brisées : le mur tient, on voit et on tire au travers, on l'enjambe d'un bouton) }
 // Portes : on les ouvre et on les referme (conteneur 'porte' : ouverte, pv). Fermée, seul son battant arrête la marche, pas toute sa case (battantEn) ; celles qu'on a
 // défoncées avant nous (battue) sont par terre.
 // Au début d'une partie, une partie des portes sont fermées (PORTE) et les fenêtres deviennent des VITRES. map.neuf garde la carte telle qu'elle
@@ -12,7 +13,7 @@
 // brisé laisse le sien dans ses débris), les casiers et caisses d'armes ne cèdent pas.
 // Zombies : une porte ou une vitre se traverse au prix d'un détour (field.js) ; alertés, ils la défoncent (forcer).
 // Événements : bris { x, y, quoi, matiere, metres (bruit) }, porteCoup { x, y }.
-import { graine, HERBE, PAVE, ROUTE, SOL, TROTTOIR, CARRELAGE, CLOISON, GRILLAGE, HAIE, PALISSADE, SAC, PORTE, VITRE, BARRICADE, BATI, MUR } from './chantier.js';
+import { DIR, graine, HERBE, PAVE, ROUTE, SOL, TROTTOIR, CARRELAGE, CLOISON, GRILLAGE, HAIE, PALISSADE, SAC, PORTE, VITRE, BARRICADE, BATI, MUR } from './chantier.js';
 import { isSolid } from './arena.js';
 import { ETYPES, WEAPONS } from './config.js';
 import { defoncer } from './siege.js';
@@ -25,7 +26,7 @@ const BORD = 4;                                      // cases du bord de la cart
 // Points de vie, et ce que retire chaque cause : par coup, par balle, par plomb, souffle au plus près.
 export const PV = { porte: 60, vitre: 10, haie: 60, palissade: 70, grillage: 60, sac: 100, mur: 75, cloison: 45, leger: 22, moyen: 50, lourd: 95 };
 const DEGATS = {
-  porte: { lame: 8, coup: 22, hache: 40, pied: 60, balle: 8, plomb: 9, souffle: 220 }, vitre: { lame: 10, coup: 10, hache: 10, pied: 10, balle: 10, plomb: 10, souffle: 200 },
+  porte: { lame: 8, coup: 22, hache: 40, pied: 60, balle: 8, plomb: 9, souffle: 220 }, vitre: { lame: 12, coup: 23, hache: 45, pied: 23, balle: 10, plomb: 10, souffle: 200 },
   haie: { lame: 4, coup: 0, hache: 22, pied: 0, balle: 0, plomb: 1, souffle: 130 }, palissade: { lame: 0, coup: 18, hache: 40, pied: 20, balle: 0, plomb: 10, souffle: 190 },
   grillage: { hache: 9, souffle: 150 }, sac: { souffle: 170 }, // corps : un zombie projeté dedans (chocs.js) ; ailleurs, il compte comme un coup de pied
   mur: { coup: 6, hache: 16, pied: 6, corps: 26, balle: 1.5, plomb: 8, souffle: 210 }, cloison: { coup: 12, hache: 21, pied: 16, corps: 46, balle: 4, plomb: 7, souffle: 210 },
@@ -52,7 +53,7 @@ const VOLETS = [[1, 0], [-1, 0], [0, 1], [0, -1]], LIBRES = [HERBE, PAVE, ROUTE,
 export function initCasse(state) {
   const { map } = state, { cols, rows, grid, tile: T } = map;
   if (map.neuf) { grid.set(map.neuf.grid); if (map.carAt) map.carAt.set(map.neuf.carAt); } else map.neuf = { grid: grid.slice(), carAt: map.carAt ? map.carAt.slice() : null };
-  const C = state.casse = { par: new Map(), decor: new Uint8Array((map.decors || []).length), grille: new Map(), journal: [], seuils: new Set() };
+  const C = state.casse = { par: new Map(), decor: new Uint8Array((map.decors || []).length), grille: new Map(), journal: [], seuils: new Set(), embrasures: new Set() }; state.player.embrasures = C.embrasures;
   map.portes = new Map(); map.chezHeros = null; if (map.abri) return;
   const rng = graine(((map.seed || 0) ^ 0x2f6e2b1) >>> 0), mettre = (sorte, c, r, plus) => { const k = r * cols + c; C.par.set(k, { sorte, pv: PV[sorte], k, cases: [k], ...plus }); return k; };
   for (const b of tousNiveaux(map)) {
@@ -88,10 +89,27 @@ export function ceder(state, o, ux = 0, uy = 0, force = 1) {
   const { map, casse: C } = state, { cols, grid, tile: T } = map; if (C.par.get(o.k) !== o) return;
   let sx = 0, sy = 0; for (const k of o.cases) { C.par.delete(k); sx += k % cols + .5; sy += Math.floor(k / cols) + .5; }
   const interieur = ['porte', 'vitre', 'mur', 'cloison', 'meuble'].includes(o.sorte), autour = VOLETS.map(([a, b]) => grid[o.k + a + b * cols]).find(t => LIBRES.includes(t));
-  for (const k of o.cases) { grid[k] = interieur ? CARRELAGE : autour ?? HERBE; if (o.sorte === 'vitre' || o.sorte === 'mur' || o.sorte === 'sac') C.seuils.add(k); }
+  for (const k of o.cases) { grid[k] = interieur ? CARRELAGE : autour ?? HERBE; if (o.sorte === 'mur' || o.sorte === 'sac') C.seuils.add(k); }
+  if (o.sorte === 'vitre') percerFenetre(state, o); else if (o.embrasure) { C.embrasures.delete(o.k); for (const c of state.conteneurs) if (c.sorte === 'fenetre' && c.k === o.k) c.fouille = true; }
   if (o.sorte === 'porte') for (const c of state.conteneurs) if (c.sorte === 'porte' && c.k === o.k) c.fouille = true;
   if (o.c && !o.c.fouille) { o.c.debris = true; o.c.nom = 'les débris'; o.c.arme = o.c.arme || null; } else if (o.c) o.c.debris = true;
   refaireChamp(state); noter(state, { quoi: o.sorte, k: o.k, x: sx / o.cases.length * T, y: sy / o.cases.length * T, ux, uy, force, ref: o.ref, b: o.b, cote: o.cote }, o.matiere || MATIERE[o.sorte]);
+}
+// Vitre brisée : l'appui reste. Les zombies passent par là, le héros l'enjambe d'un geste (conteneur 'fenetre', enjamber) ; le mur autour peut encore tomber.
+function percerFenetre(state, o) {
+  const { map, casse: C } = state, T = map.tile, c = o.k % map.cols, r = Math.floor(o.k / map.cols), f = o.b.fenetres.find(q => q[0] === c && q[1] === r);
+  C.par.set(o.k, { sorte: 'mur', pv: PV.mur, k: o.k, cases: [o.k], b: o.b, embrasure: true }); C.embrasures.add(o.k);
+  state.conteneurs.push({ id: state.conteneurs.length, x: (c + .5) * T, y: (r + .5) * T, sorte: 'fenetre', nom: 'la fenêtre', verbe: 'Enjamber', bref: 'ENJAMBER', duree: 0, bruit: 1, alarme: 0, butin: [], k: o.k, cote: f ? f[2] : 'S', portee: T * 1.7, discret: true, fouille: false, hors: !!map.dehors && map.dehors[o.k] !== 0 });
+}
+// Il passe par la fenêtre cassée, de l'autre côté ; par-dessus le meuble qui serait derrière. Faux s'il n'y a pas où poser les pieds.
+export const ENJAMBE_S = .42;
+export function enjamber(state, c) {
+  const { map, player: p } = state, T = map.tile, [dx, dy] = DIR[c.cote], s = (p.x - c.x) * dx + (p.y - c.y) * dy > 0 ? -1 : 1;
+  for (const [d, a] of [[1, 0], [1.6, 0], [1, 1], [1, -1], [2, 0], [2, 1], [2, -1], [3, 0]]) {
+    const x = c.x + dx * s * d * T + dy * a * T, y = c.y + dy * s * d * T + dx * a * T, k = Math.floor(y / T) * map.cols + Math.floor(x / T); if (isSolid(map, k) || state.casse.embrasures.has(k)) continue;
+    p.accroupi = false; p.saut = { x0: p.x, y0: p.y, x1: x, y1: y, t: 0, duree: ENJAMBE_S + (d - 1) * .12, haut: 34 }; state.events.push({ type: 'enjambe', x: c.x, y: c.y }); return true;
+  }
+  return false;
 }
 // On l'ouvre à la main (rogue.js) : la porte reste sur ses gonds.
 const verbePorte = c => { c.verbe = c.ouverte ? 'Fermer' : 'Ouvrir'; c.bref = c.verbe.toUpperCase(); };
@@ -129,7 +147,7 @@ export function frapper(state, o, cause, k = 1, ux = 0, uy = 0, force = 1) {
 function entamer(state, o, ux, uy) {
   if (o.eclat && o.eclat.t === state.time) { o.eclat.n++; if (o.ou) o.eclat.points.push(o.ou); o.ou = null; return false; }
   const T = state.map.tile, x = (o.k % state.map.cols + .5) * T, y = (Math.floor(o.k / state.map.cols) + .5) * T, enX = Math.abs(ux) > Math.abs(uy), p = o.ou || [x - (enX ? Math.sign(ux) * T / 2 : 0), y - (enX ? 0 : Math.sign(uy) * T / 2)];
-  o.eclat = { quoi: 'eclat', k: o.k, x, y, ux, uy, b: o.b, sorte: o.sorte, t: state.time, n: 1, points: [p] }; o.ou = null; state.casse.journal.push(o.eclat); return true;
+  o.eclat = { quoi: 'eclat', k: o.k, x, y, ux, uy, b: o.b, sorte: o.sorte, bas: !!o.embrasure, t: state.time, n: 1, points: [p] }; o.ou = null; state.casse.journal.push(o.eclat); return true;
 }
 function briser(state, i, ux, uy, force) {
   const C = state.casse, d = state.map.decors[i]; if (C.decor[i]) return; C.decor[i] = 1;
@@ -163,10 +181,10 @@ function souffle(state, x, y, rayon) {
   for (let r = r0 - n; r <= r0 + n; r++) for (let c = c0 - n; c <= c0 + n; c++) {
     const k = r * map.cols + c, o = C.par.get(k); if (!o || o.cases[0] !== k && l.some(q => q[0] === o)) continue;
     const dx = Math.max(c * T - x, 0, x - (c + 1) * T), dy = Math.max(r * T - y, 0, y - (r + 1) * T), d = Math.hypot(dx, dy); if (d > rayon * (o.sorte === 'vitre' ? 1.4 : .85) || !degage(map, x, y, k)) continue;
-    (o.sorte === 'mur' || o.sorte === 'cloison' ? murs : l).push([o, d, (c + .5) * T - x, (r + .5) * T - y]);
+    const q = [o, d, (c + .5) * T - x, (r + .5) * T - y]; (o.sorte === 'mur' || o.sorte === 'cloison' ? murs : l).push(q); if (o.sorte === 'vitre' && d < rayon * .85) murs.push(q);   // la vitre, puis le mur autour
   }
   murs.sort((a, b) => a[1] - b[1]).splice(BRECHE);
-  for (const [o, d, dx, dy] of [...l, ...murs]) { const m = Math.hypot(dx, dy) || 1, f = o.sorte === 'vitre' ? 1 : 1 - d / rayon; if (!frapper(state, o, 'souffle', f, dx / m, dy / m, 1 + 2 * f) && o.sorte === 'haie') allumer(state, (o.k % map.cols + .5) * T, (Math.floor(o.k / map.cols) + .5) * T, 26, 4); }
+  for (let [o, d, dx, dy] of [...l, ...murs]) { if (C.par.get(o.k) !== o) o = C.par.get(o.k); if (!o) continue; const m = Math.hypot(dx, dy) || 1, f = o.sorte === 'vitre' ? 1 : 1 - d / rayon; if (!frapper(state, o, 'souffle', f, dx / m, dy / m, 1 + 2 * f) && o.sorte === 'haie') allumer(state, (o.k % map.cols + .5) * T, (Math.floor(o.k / map.cols) + .5) * T, 26, 4); }
 }
 
 // Ce que cassent les événements du pas (appelé par entendre, rogue.js, qui compte leur bruit).
@@ -183,6 +201,7 @@ export function balleTraverse(state, b) {
   const { map, casse: C } = state, T = map.tile, k = Math.floor(b.y / T) * map.cols + Math.floor(b.x / T); if (b.casseK === k || b.toit) return;
   b.casseK = k; const o = C.par.get(k), v = Math.hypot(b.vx, b.vy) || 1;
   if (o && (o.sorte === 'vitre' || o.sorte === 'meuble')) frapper(state, o, b.heavy ? 'plomb' : 'balle', 1, b.vx / v, b.vy / v);
+  if (o && o.embrasure && b.heavy) { o.ou = [b.x, b.y]; frapper(state, o, 'plomb', .8, b.vx / v, b.vy / v); }   // autour de la fenêtre cassée, le mur s'effrite
   for (const i of C.grille.get(k) || []) if (!C.decor[i] && FRAGILES[map.decors[i].sorte][1] && Math.abs((map.decors[i].x - b.x) * b.vy - (map.decors[i].y - b.y) * b.vx) / v < 14) { briser(state, i, b.vx / v, b.vy / v, .8); break; }
 }
 // Elle s'arrête dans une case pleine : porte, palissade, haie.

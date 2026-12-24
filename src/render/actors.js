@@ -38,8 +38,10 @@ import { GENRES } from '../sim/executions.js';
 import { CROSSE, PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
 import { renforcer } from '../sim/progres.js';
+import { mainsNues } from '../sim/inventaire.js';
 import { poseExecution } from './execPose.js';
 import { zoneEn } from '../sim/zones.js';
+import { chezQui } from '../sim/interieurs.js';
 
 export const SEUIL_COURSE = 90;            // px/s
 const SEUIL_COURSE_ROGUE = 142;            // roguelite : la même chose, à son allure plus lente (rogue.js : RYTHME)
@@ -64,6 +66,8 @@ const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 
 const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
+const SAISI = new Set(['egorge', 'etrangle', 'pommeau']);   // exécutions où la victime se débat, tenue par-derrière
+const FENTE_S = .3;                        // s : l'élan du zombie qui abat son coup
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
 // Clip à jouer selon l'anim de la simulation et la vitesse mesurée (px/s).
@@ -200,13 +204,18 @@ export function createActors(scene, packId, opts = {}) {
     }
     if (e) {
       if (e.enExec && !e.crawl && !e.chute) {         // il se fait exécuter
-        a.execT = (a.execT || 0) + dt; const g = e.enExec, t = a.execT - (g === 'egorge' ? .08 : GENRES[g].coups[0]);
-        if (t > 0 && (g === 'egorge' || g === 'fend')) a.character.setReaction(g === 'egorge' ? 'saisi' : 'crane', Math.min(.06, t * .7) * (.9 + .1 * Math.sin(a.execT * 45)));
+        a.execT = (a.execT || 0) + dt; const g = e.enExec, tenu = SAISI.has(g), t = a.execT - (tenu ? .08 : GENRES[g].coups[0]);
+        if (t > 0 && (tenu || g === 'fend' || g === 'crochete')) a.character.setReaction(tenu ? 'saisi' : 'crane', Math.min(.06, t * .7) * (.9 + .1 * Math.sin(a.execT * 45)));
+      } else if (e.frappeT > 0 && !e.crawl && !e.chute) {   // il lève les bras : le héros a le temps de s'écarter
+        a.arme = Math.min(1, (1 - e.frappeT / e.armeS) / .55); a.arme *= 2 - a.arme; a.character.setReaction('arme', .06 * a.arme * (1 + .04 * Math.sin(e.frappeT * 60)));
+      } else if (a.arme > 0 && !e.chute) {           // et les abat
+        if (a.arme >= 1 && e.atkAnim > 0) a.fente = FENTE_S; a.arme = Math.max(0, Math.min(.99, a.arme) - dt / .11); a.character.setReaction(a.arme > 0 ? 'arme' : null, .06 * a.arme);
       } else if (e.reacN !== a.reacN) { a.reacN = e.reacN; if (e.reac && !e.crawl) { a.reacT = 0; a.character.setReaction(e.reac, 0); } }
       else if (a.reacT !== undefined && a.character.reaction()) { a.reacT += dt; a.character.setReaction(e.reac, a.reacT); }
       if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
       const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
-      a.character.setElan(e.crawl ? 0 : salut, Math.sin(a.coup / COUP_S * Math.PI) * BOND + (e.crawl ? salut * 20 : 0));
+      a.fente = Math.max(0, (a.fente || 0) - dt); const fente = Math.sin(a.fente / FENTE_S * Math.PI), ramasse = e.crawl && e.frappeT > 0 ? 7 * (1 - e.frappeT / e.armeS) : 0;   // il se jette en avant ; un rampant recule avant de bondir
+      a.character.setElan(e.crawl ? 0 : salut + fente * .3, Math.sin(a.coup / COUP_S * Math.PI) * BOND * (ramasse ? 0 : 1) + fente * 9 - ramasse + (e.crawl ? salut * 20 : 0));
       applyMissing(a.character, lossesOf(e));
     }
     a.anim = anim;
@@ -231,14 +240,14 @@ export function createActors(scene, packId, opts = {}) {
       const e = state.events[i];
       if ((e.j || 0) === j && (e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;
     }
-    return p.weapon;
+    return mainsNues(state, p) ? null : p.weapon;
   }
 
   // Réaction du héros à un événement de la simulation.
   function animerTir(c, e, p) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
-    if (e.type === 'jet') { c.swing(1, 2.2, .3); return; }
+    if (e.type === 'jet') { c.swing(1, e.weapon === 'couteau' ? 1.4 : 2.2, e.weapon === 'couteau' ? .2 : .3); return; }
     if (e.type === 'elan') c.armer(VERTICAL.arc * Math.PI / 180, ELAN_S);
     if (e.type === 'swing') c.swing(e.side, (e.incline === 2 ? VERTICAL.arc : w.arc) * Math.PI / 180, w.rate * (e.incline === 2 ? VERTICAL.cd : 1) + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
@@ -354,7 +363,8 @@ export function createActors(scene, packId, opts = {}) {
         if (!a) { a = newActor(e.type, e.type, e.x, e.y, e.id, undefined, !!e.ancien); vivants.set(e.id, a); }
         a.stamp = stamp;
         const o = a.character.object3D;
-        if (horsVue(state, a, e, mx, my, zones)) { if (o.parent) o.removeFromParent(); o.position.set(e.x, e.z0 || 0, e.y); a.x = e.x; a.y = e.y; a.v = 0; a.cap = undefined; continue; }
+        const chez = state.map && chezQui(state.map, e.x, e.y);     // dans une maison réduite à une dalle : on ne le voit pas
+        if ((chez && chez.masse && !e.enExec) || horsVue(state, a, e, mx, my, zones)) { if (o.parent) o.removeFromParent(); o.position.set(e.x, e.z0 || 0, e.y); a.x = e.x; a.y = e.y; a.v = 0; a.cap = undefined; continue; }
         if (!o.parent) scene.add(o);
         // il tourne pour de vrai, pas d'un coup : l'angle affiché rattrape le sien (à terre : celui de son corps)
         if (a.cap === undefined || e.chute || e.crawl) a.cap = e.ang;

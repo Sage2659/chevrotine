@@ -36,10 +36,12 @@ export const RUES_V = ['Oak Avenue', 'Birch Avenue', 'Willow Avenue', 'Cedar Ave
 const IMPASSES = ['Juniper Court', 'Laurel Court', 'Aspen Court', 'Holly Court', 'Spruce Court', 'Sumac Court'];
 export const LIEUX = { commerces: 'MAIN STREET', gunshop: 'GUN SHOP', sherif: 'SHERIFF' };
 export const DISTRICTS = {
-  pavillons: { nom: 'les pavillons', ouvertes: .42, haies: .25 },
-  bourgeois: { nom: 'le beau quartier', ouvertes: .5, haies: .7 },
-  mobilhomes: { nom: 'le parc de mobil-homes', ouvertes: .55, haies: 0 },
+  pavillons: { nom: 'les pavillons', haies: .25 },
+  bourgeois: { nom: 'le beau quartier', haies: .7 },
+  mobilhomes: { nom: 'le parc de mobil-homes', haies: 0 },
 };
+// Une maison, murs compris [le long de la rue, en profondeur] : la plus grande qui tient dans sa parcelle ; on entre dans toutes.
+const TAILLES = { mobilhome: [[7, 5], [6, 5], [4, 5]], bourgeois: [[7, 7], [5, 7], [5, 6]], colonial: [[7, 7], [5, 7], [5, 6]], cape: [[7, 7], [5, 7], [5, 6], [4, 6]], ranch: [[7, 6], [5, 6], [4, 6]] };
 // Les boutiques de la rue commerçante : [pièces, enseigne, couleur de l'enseigne].
 const BOUTIQUES = [['epicerie', 'BAYVIEW DELI', '#2f5a45'], ['pharmacie', 'COLE DRUGS', '#8a2f2a'], ['laverie', 'WASH-N-DRY', '#2f5877'], ['diner', 'ROSIE’S DINER', '#a8522a'], ['epicerie', 'LIQUORS', '#6d2430']];
 
@@ -288,14 +290,14 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     allee(b, rect(0, 7, F, 2), SOL);
     for (let i = 0; i < n; i++) {
       const [c, r, l, p] = rect(1 + i * pas, 1, w, 5);
-      if (rng() < DISTRICTS.mobilhomes.ouvertes + (i ? 0 : .3)) { const m = B.batir({ type: 'mobilhome', c0: b.ox + c, r0: b.oy + r, w: l, h: p, face, genres: n === 3 ? ['refuge'] : ['salon', 'refuge'], arriere: false }); m.bloc = b.k; maisons.push(foyer(b, m)); }
-      else fermee(b, c, r, l, p, 3.2, face);
+      const m = B.batir({ type: 'mobilhome', c0: b.ox + c, r0: b.oy + r, w: l, h: p, face, genres: n === 3 ? ['refuge'] : ['salon', 'refuge'], arriere: false }); m.bloc = b.k; maisons.push(foyer(b, m));
     }
   }
   // Une maison où l'on entre, au format des autres (parcelle, porte).
   function foyer(b, m) { const [c, r, k] = m.portes[0], [dx, dy] = DIR[k]; return { b, m, face: k, porte: { x: (c + .5 + dx * .95) * T, y: (r + .5 + dy * .95) * T } }; }
+  // Trop petite pour y entrer : on fouille son entrée.
   function fermee(b, c, r, w, h, haut, face) {
-    const id = batiment(b.ox + c, b.oy + r, w, h, haut, 0), [dx, dy] = DIR[face]; buildings[id - 1].face = face;
+    const id = batiment(b.ox + c, b.oy + r, w, h, haut, 0), [dx, dy] = DIR[face]; buildings[id - 1].face = face; conteneur('appart', b.ox + c + w / 2 + dx * (w / 2 + .45), b.oy + r + h / 2 + dy * (h / 2 + .45), { nom: 'la maison' });
     return { b, id, face, porte: { x: (b.ox + c + w / 2 + dx * (w / 2 + .45)) * T, y: (b.oy + r + h / 2 + dy * (h / 2 + .45)) * T } };
   }
 
@@ -314,15 +316,18 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
 
   // Maison d'une parcelle : au fond, face à la rue ; allée sur un côté (parfois une voiture), arbre devant ou derrière.
   function maison(b, q) {
-    const D = DISTRICTS[b.district], vertical = q.face === 'N' || q.face === 'S', ouverte = rng() < D.ouvertes || (b.role === 'depart' && !maisons.some(m => m.b === b && m.m));
+    const vertical = q.face === 'N' || q.face === 'S';
     const ix = q.x + (q.i === 0 ? 1 : 0), iy = q.y + (q.j === 0 ? 1 : 0), iw = q.w - 1, ih = q.h - 1;   // une case d'herbe contre la haie
     const type = b.district === 'mobilhomes' ? 'mobilhome' : unDe(b.district === 'bourgeois' ? ['bourgeois', 'colonial'] : ['colonial', 'cape', 'ranch', 'cape']);
-    const [long, prof] = ouverte ? (type === 'mobilhome' ? [7, 5] : [7, type === 'ranch' ? 6 : 7]) : { mobilhome: [6, 3], bourgeois: [7, 6], colonial: [6, 5], cape: [5, 4], ranch: [7, 4] }[type];
+    for (const [long, prof] of TAILLES[type]) { const m = batirMaison(b, q, type, long, prof, true, vertical, ix, iy, iw, ih); if (m) return m; }
+    return batirMaison(b, q, type, ...{ mobilhome: [6, 3], bourgeois: [6, 5], colonial: [6, 5], cape: [5, 4], ranch: [6, 4] }[type], false, vertical, ix, iy, iw, ih);
+  }
+  function batirMaison(b, q, type, long, prof, ouverte, vertical, ix, iy, iw, ih) {
     const haut = { mobilhome: 3.2, bourgeois: 10.5, colonial: 8.5, cape: 6.5, ranch: 4.5 }[type], alleeAvant = rng() < .5, W = vertical ? Math.min(long, iw - 1) : prof, H = vertical ? prof : Math.min(long, ih - 1);
     let hx, hy, ax, ay, aw, ah;
     if (vertical) { hx = alleeAvant ? ix + iw - W : ix; hy = q.face === 'N' ? iy + ih - H : iy; ax = alleeAvant ? ix : ix + iw - 1; aw = 1; ay = q.face === 'N' ? q.y : hy; ah = q.face === 'N' ? hy + H - q.y : q.y + q.h - hy; }
     else { hy = alleeAvant ? iy + ih - H : iy; hx = q.face === 'W' ? ix + iw - W : ix; ay = alleeAvant ? iy : iy + ih - 1; ah = 1; ax = q.face === 'W' ? q.x : hx; aw = q.face === 'W' ? hx + W - q.x : q.x + q.w - hx; }
-    if (!libre(b, hx, hy, W, H)) return null;
+    if (ouverte && (vertical ? W : H) < long || !libre(b, hx, hy, W, H)) return null;
     let m;
     if (ouverte) {
       const genres = type === 'mobilhome' ? ['salon', 'refuge'] : b.role === 'depart' ? ['salon', 'garage', 'cuisine'] : unDe([['salon', 'cuisine', 'chambre'], ['salon', 'chambre', 'bains'], ['cuisine', 'salon', 'enfant'], ['refuge', 'cuisine', 'garage']]);

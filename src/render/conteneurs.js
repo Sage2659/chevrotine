@@ -128,12 +128,12 @@ export function createConteneurs(scene) {
     o.c = c; o.fouille = false; o.t = 0; o.groupe.visible = !o.soloOuvert; objets.push(o);
     const b = o.p || ((c.z || 0) > 20 && !c.toit) || c.sorte === 'glaciere' ? null : chez(state.map, c); if (b && !maisons.has(b)) { const q = new THREE.Group(); maisons.set(b, q); g.add(q); } (b ? maisons.get(b) : g).add(o.groupe);
   }
-  // Les armes lancées (sim/jets.js) tournoient à plat.
+  // Les armes lancées (sim/jets.js) tournoient à plat ; le couteau tourne sur lui-même, lame en avant, dans l'axe du lancer.
   const vols = new Map();
   function voler(state) {
     for (const j of state.jets || []) {
       let o = vols.get(j.id); if (!o) { o = new THREE.Group(); const m = buildWeaponModel(j.arme.id); new THREE.Box3().setFromObject(m).getCenter(m.position).negate(); m.traverse(q => { q.castShadow = true; }); o.add(m); g.add(o); vols.set(j.id, o); }
-      o.position.set(j.x, j.z, j.y); o.rotation.y = -j.tour;
+      o.position.set(j.x, j.z, j.y); if (j.arme.id === 'couteau') { o.rotation.order = 'YXZ'; o.rotation.y = Math.PI / 2 - j.ang; o.rotation.x = j.tour * 1.3; } else o.rotation.y = -j.tour;
     }
     if (vols.size) for (const [id, o] of vols) if (!state.jets.some(j => j.id === id)) { o.removeFromParent(); vols.delete(id); }
   }

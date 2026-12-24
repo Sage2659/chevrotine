@@ -13,10 +13,11 @@ import { voile } from './elements.js';
 
 export const PAR_METRE = 24;                         // unités par mètre (1 case = 2 m = 48 unités)
 // Vision : cône (degrés) et portée (m), bulle tout autour (m) ; accroupi : portée × ACCROUPI ; nuit : portée NUIT, lampe
-// allumée la nuit ou dans un intérieur noir : × LAMPE ; sans lampe dans un intérieur noir : × NOIR ; VU_S : s à voir le joueur avant de l'alerter (deux fois moins la nuit ou intrigué).
-// Bulle : il sent le héros tout autour de lui, même dans son dos ; accroupi, pas de bulle (on peut l'exécuter) ; en courant,
-// la bulle l'alerte d'un coup, sinon elle compte comme le voir (VU_S avant l'alerte : le temps d'un coup de couteau).
-export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, propre: .7, vuS: .45 };
+// allumée la nuit ou dans un intérieur noir : × LAMPE ; sans lampe dans un intérieur noir : × NOIR ; vuS : s à voir le joueur avant de l'alerter ; plus vite la nuit, intrigué ou s'il court tout près
+// (VITE chacun), jamais en moins de vuS / VITE_MAX : même devant lui, il reste un court instant pour l'assassiner (executions.js).
+// Bulle : il sent le héros tout autour de lui, même dans son dos ; accroupi, pas de bulle ; elle compte comme le voir.
+export const VUE = { cone: 100, portee: 10, nuit: 13, bulle: 2, accroupi: .6, lampe: 1.8, noir: .65, ombre: .82, propre: .7, vuS: 1.1 };
+const VITE = 1.5, VITE_MAX = 2;
 const court = p => p.moving && !p.marche && !p.accroupi;
 export const CRI_M = 5;                              // un zombie qui s'alerte alerte ceux qui sont à moins de CRI_M
 export const PERDU_S2 = 5, INTRIGUE_S = 9;           // s : alerté qui ne voit plus le joueur ; intrigué qui ne trouve rien
@@ -50,7 +51,7 @@ export function alerter(state, e, crier = true) {
   if (e.dead || e.etat === 'alerte') return;
   if (e.type === 'pillard') { alerterPillard(state, e, crier); return; }
   if (e.etat === 'dort') ouvrirLesYeux(state, e);
-  e.etat = 'alerte'; e.perduT2 = 0;
+  e.etat = 'alerte'; e.perduT2 = 0; e.alerteT = state.time;
   const p = state.player; e.dernier = { x: p.x, y: p.y };
   state.events.push({ type: 'alerte', x: e.x, y: e.y, z0: e.z0 || 0, id: e.id });
   if (!crier) return;
@@ -72,8 +73,8 @@ export function percevoir(state, e, p, dt) {
   const nuit = state.rogue && state.rogue.nuit;
   if (voit(state, e, p)) {
     const d = Math.hypot(p.x - e.x, p.y - e.y), bulle = VUE.bulle * PAR_METRE + e.r + p.r;
-    e.vuT = (e.vuT || 0) + dt * (nuit ? 2 : 1) * (e.etat === 'intrigue' ? 2 : 1);
-    if (e.etat !== 'alerte' && (e.vuT >= VUE.vuS || (d < bulle && court(p)))) alerter(state, e);
+    e.vuT = (e.vuT || 0) + dt * Math.min(VITE_MAX, (nuit ? VITE : 1) * (e.etat === 'intrigue' ? VITE : 1) * (d < bulle && court(p) ? VITE : 1));
+    if (e.etat !== 'alerte' && e.vuT >= VUE.vuS) alerter(state, e);
     if (e.etat !== 'alerte') { e.ang = Math.atan2(p.y - e.y, p.x - e.x); return { ux: 0, uy: 0, k: 0 }; }   // il le fixe
     e.dernier = { x: p.x, y: p.y }; e.perduT2 = 0;
     return null;

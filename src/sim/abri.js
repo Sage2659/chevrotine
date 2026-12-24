@@ -12,6 +12,7 @@ import { usureMax } from './ameliorations.js';
 import { garnir } from './boutiques.js';
 import { suivre } from './base.js';
 import { emporterProgres, reprendreProgres } from './progres.js';
+import { rendreCouteau } from './inventaire.js';
 
 export const QUARTIERS = 5;                          // cartes d'une partie ; un abri entre deux
 export const HEURE_ABRI = 20.2;                      // on y arrive au crépuscule, on en repart à l'aube
@@ -122,7 +123,7 @@ export function emporter(state) {
 }
 export function reprendre(state, s) {
   const p = state.player, r = state.rogue;
-  for (const id in s.arsenal) Object.assign(state.arsenal[id], s.arsenal[id]);
+  for (const id in s.arsenal) Object.assign(state.arsenal[id], s.arsenal[id]); if (!state.arsenal.couteau.unlocked) rendreCouteau(state);   // lancé et laissé derrière lui : il en a un autre
   Object.assign(p, { weapon: s.arme, hp: s.hp, soins: { ...s.soins }, dollars: s.dollars, grenades: s.grenades, lampe: s.lampe });
   Object.assign(r, { quartier: s.quartier, montre: s.montre, executions: s.executions, duree: s.duree });
   if (s.t) r.t = s.t; if (s.pris && s.pris.length) r.pris = [...s.pris, ...r.pris];

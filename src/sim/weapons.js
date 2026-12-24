@@ -19,6 +19,7 @@ import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
 import { frapperCadavre } from './ragdoll.js';
 import { commencerExecution, executable } from './executions.js';
+import { mainsNues } from './inventaire.js';
 import { reglee } from './ameliorations.js';
 import { talent } from './base.js';
 import { cadenceProgres, coupDouble, renforcer, souffleProgres, usureProgres } from './progres.js';
@@ -214,15 +215,21 @@ export function user(state, arme) {
   state.events.push({ type: 'casse', x: p.x, y: p.y, weapon: arme });
   p.weapon = armeDeSecours(state); state.events.push({ type: 'changeArme', weapon: p.weapon });
 }
-// Roguelite : le zombie le plus proche à portée peut-il être exécuté (executions.js) ? Sinon null : le coup part normalement.
-function victime(state, w) {
-  let v = null, dmin = Infinity;
+// Roguelite : le zombie le plus proche, devant lui, qui peut être assassiné (executions.js), ou null ; lu aussi par l'affichage (overlay.js, tactile.js).
+export const SAISIE = { portee: 52, demi: 1.2 };      // unités, rad
+export function victime(state) {
+  const p = state.player; if (!state.rogue || p.exec || p.porte || p.saut || p.elan > 0 || mainsNues(state)) return null; let v = null, dmin = Infinity;
   for (const e of state.enemies) {
-    if (e.dead || !aPortee(state, e, w.reach, w.arc * Math.PI / 360)) continue;
-    const d = Math.hypot(e.x - state.player.x, e.y - state.player.y);
-    if (d < dmin) { v = e; dmin = d; }
+    const d = Math.hypot(e.x - p.x, e.y - p.y); if (d >= dmin || d > SAISIE.portee + e.r || !executable(state, e) || !aPortee(state, e, SAISIE.portee, SAISIE.demi)) continue;
+    v = e; dmin = d;
   }
-  return v && executable(state, v, state.player) ? v : null;
+  return v;
+}
+// Assassinat, avec l'arme en main, à feu comprise (sans tirer). Vrai s'il a saisi quelqu'un.
+export function assassiner(state) {
+  const p = state.player, v = victime(state); if (!v || p.execT > 0) return false;
+  const st = state.arsenal[p.weapon]; st.cd = Math.max(st.cd, .35); st.repos = 0; p.piedT = p.crosseT = -1;
+  commencerExecution(state, v, p.weapon); return true;
 }
 function fireMelee(state, w, st, vertical = false) {
   if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
@@ -260,7 +267,7 @@ function fireMelee(state, w, st, vertical = false) {
   if (hits && state.rogue) user(state, w.id);
 }
 // Arme prise quand celle en main est vide ou cassée : le couteau en roguelite, le pistolet ailleurs.
-const armeDeSecours = state => (state.rogue ? 'couteau' : 'pistol');
+const armeDeSecours = state => (!state.rogue ? 'pistol' : state.arsenal.couteau.unlocked ? 'couteau' : WEAPON_LIST.find(w => w.type === 'melee' && utilisable(state, w.id))?.id || 'couteau');   // couteau lancé (jets.js) : une autre arme de mêlée, sinon mains nues
 
 export function fire(state, vertical = false) {
   const p = state.player, st = state.arsenal[p.weapon], w = renforcer(state, reglee(WEAPONS[p.weapon], st));
@@ -281,8 +288,6 @@ export function fire(state, vertical = false) {
   if (w.parCartouche && st.reloadT > 0 && st.mag > 0) { st.reloadT = 0; etape(state, w, 'ferme'); }   // il tire : la recharge s'arrête là
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
-  const v = state.rogue && w.type === 'melee' ? victime(state, w) : null;
-  if (v) { commencerExecution(state, v, w.id); return; }
   if (w.type === 'melee' && vertical) {             // élan d'abord, coup à l'atterrissage (tickWeapons)
     st.cd = w.rate * VERTICAL.cd + ELAN_S; p.cdVertical = VERTICAL.attente; p.elan = ELAN_S;
     state.events.push({ type: 'elan', x: p.x, y: p.y, ang: p.angle, weapon: w.id }); return;

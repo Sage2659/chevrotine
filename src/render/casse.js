@@ -9,6 +9,7 @@ import { alea, effacerCase, semer, detruire } from './decor.js';
 const GRAVATS = ['#8a8373', '#6f6a60', '#9a9384', '#5b4a3a'], VERRE = ['#7f959b', '#a9bcc0', '#5f747a'], BATTANTS = ['#7a2f2a', '#3f5566', '#5b422b', '#4c5a4a'];
 const CREUX = ['#2a2521', '#3b332b', '#6d543a'], LATTE = ['#8a6a45', '#6d5236', '#a07d52'], PLATRE = ['#b9b09c', '#a39a86', '#8d8574'];   // trou dans un mur : le vide, l'isolant, une latte ; ce qui en tombe
 const MIETTES = { mur: 150, cloison: 70 }, TAS = { mur: 80, cloison: 36 }, MAX_MIETTES = 3200, MAX_CREUX = 90;   // murs : éclats qui volent, éclats du tas ; trous de plombs visibles en même temps
+const EP = 9;                                         // épaisseur d'une façade (interieurs.js)
 const COMBIEN = { decor: 16, meuble: 34, porte: 12, vitre: 16, haie: 26, palissade: 12, grillage: 8, sac: 14 };
 export function createCasse(scene, { interieurs, chaos, groupes = [], decor = () => null }) {
   const debris = createDebris(scene), eclats = createDebris(scene, { nom: 'eclats', max: MAX_MIETTES, forme: eclat(), ombre: false }); let g = null, journal = null, lus = 0, portes = new Map(), faces = new Map(), creux = [];
@@ -41,7 +42,7 @@ export function createCasse(scene, { interieurs, chaos, groupes = [], decor = ()
   function entailler(e, map, vif) {
     const c = e.k % map.cols, r = Math.floor(e.k / map.cols), couleur = interieurs.couleur(e) || PLATRE[0]; let trou = 0;
     for (const [px, py] of e.points) {
-      const dx = px - e.x, dy = py - e.y, enX = Math.abs(dx) > Math.abs(dy), s = Math.sign(enX ? dx : dy), u = Math.max(4, Math.min(T - 4, (enX ? py - r * T : px - c * T))), y = entre(24, 66);
+      const dx = px - e.x, dy = py - e.y, enX = Math.abs(dx) > Math.abs(dy), s = Math.sign(enX ? dx : dy), u = Math.max(4, Math.min(T - 4, (enX ? py - r * T : px - c * T))), y = e.bas ? entre(8, 28) : entre(24, 66);
       if (vif) eclats.jeter(miettes([enX ? [px - 1, y - 5, py - 4, 2, 10, 8, couleur] : [px - 4, y - 5, py - 1, 8, 10, 2, couleur]], 5), { x: e.x, y: e.y, ux: -e.ux, uy: -e.uy, force: .8, max: 5 });
       if (e.sorte === 'mur' && s > 0 && trou++ < 6) {   // seules les faces sud et est se voient
         const [c0, r0, c1, r1] = e.b.rect, cc = c + (enX ? s : 0), rr = r + (enX ? 0 : s), dedans = cc >= c0 && cc < c1 && rr >= r0 && rr < r1, B = [];
@@ -54,9 +55,9 @@ export function createCasse(scene, { interieurs, chaos, groupes = [], decor = ()
   // Les bords d'une brèche ne sont pas droits : des dents de mur sur les cases voisines encore debout, et en haut.
   function dechirer(e, map, couleur) {
     const c = e.k % map.cols, r = Math.floor(e.k / map.cols), [c0, r0, c1, r1] = e.b.rect, sud = r === r1 - 1, est = c === c1 - 1; if (!sud && !est) return;
-    const P = (a, y, l, k, col) => (sud ? [c * T + a, y, r * T, l, k, T, col] : [c * T, y, r * T + a, T, k, l, col]), mur = k => map.grid[k] === 19;
-    for (const cote of [-1, 1]) { const k = e.k + (sud ? cote : cote * map.cols); if (!mur(k)) continue; const B = []; for (let y = 0; y < 98; y += 7) { const l = 1 + alea(y, e.k, cote + 2) ** 2 * 12; B.push(P(cote < 0 ? 0 : T - l, y, l, 7, alea(y, e.k, 9) < .3 ? PLATRE[1] : couleur)); } tenir(e.b, false, k, B); }
-    const B = []; for (let a = 0; a < T; a += 6) { const l = 2 + alea(a, e.k, 31) ** 2 * 16; B.push(P(a, 100 - l, 6, l, alea(a, e.k, 32) < .3 ? PLATRE[1] : couleur)); } tenir(e.b, false, -1, B);
+    const P = (a, y, l, k, col) => (sud ? [c * T + a, y, (r + 1) * T - EP, l, k, EP, col] : [(c + 1) * T - EP, y, r * T + a, EP, k, l, col]), mur = k => map.grid[k] === 19, HH = e.b.type === 'mobilhome' ? 88 : 100;
+    for (const cote of [-1, 1]) { const k = e.k + (sud ? cote : cote * map.cols); if (!mur(k)) continue; const B = []; for (let y = 0; y < HH - 2; y += 7) { const l = 1 + alea(y, e.k, cote + 2) ** 2 * 12; B.push(P(cote < 0 ? 0 : T - l, y, l, 7, alea(y, e.k, 9) < .3 ? PLATRE[1] : couleur)); } tenir(e.b, false, k, B); }
+    const B = []; for (let a = 0; a < T; a += 6) { const l = 2 + alea(a, e.k, 31) ** 2 * 16; B.push(P(a, HH - l, 6, l, alea(a, e.k, 32) < .3 ? PLATRE[1] : couleur)); } tenir(e.b, false, -1, B);
   }
 
   // Porte fermée : un battant sur ses gonds ; celui de devant suit son mur quand la maison s'ouvre (interieurs.js), et disparaît avec une maison réduite à une dalle.
@@ -81,6 +82,7 @@ export function createCasse(scene, { interieurs, chaos, groupes = [], decor = ()
     }
     else if (['palissade', 'grillage', 'sac'].includes(e.quoi)) { for (const n of groupes) { const q = scene.getObjectByName(n); if (q) B.push(...effacerCase(q, c, r)); } }
     else B = interieurs.oter(e);
+    if ((e.quoi === 'vitre' || e.quoi === 'mur') && e.b) e.b.percee = true;   // on voit chez eux : interieurs.js éclaire la pièce
     if (e.quoi === 'vitre') B = Array.from({ length: 14 }, (_, i) => [c * T + 6 + alea(i, c, r) * 34, 36 + alea(i, r, c) * 36, r * T + 6 + alea(c, i, r) * 34, 4 + alea(i, 1) * 8, .8, 3 + alea(i, 2) * 7, VERRE[i % 3]]);
     if (e.quoi === 'garage') { debris.poser([c * T, .2, r * T, T, .9, T, '#4a453d']); return; }   // la porte qui remonte est dessinée par elements/suburbs.js
     if (e.quoi === 'mur' || e.quoi === 'cloison') {   // le sol de la brèche, ses bords, ses gravats

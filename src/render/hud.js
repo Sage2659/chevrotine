@@ -5,7 +5,7 @@
 // rouge, compteur d'images (F3), mention des sources de la carte en ville. Le DOM n'est touché que lorsqu'une valeur change.
 // Viseur, bannières et repères : overlay.js. Le bas de l'écran (18 px) est réservé à la mention de la carte.
 import { WEAPONS, WEAPON_LIST } from '../sim/config.js';
-import { EMPLACEMENTS, RARETES, portee, rareteDe } from '../sim/inventaire.js';
+import { EMPLACEMENTS, RARETES, mainsNues, portee, rareteDe } from '../sim/inventaire.js';
 import { COMBO_WINDOW, comboMult } from '../sim/score.js';
 import { findStreet } from '../sim/city.js';
 import { LENT } from '../sim/ralenti.js';
@@ -61,7 +61,10 @@ const STYLE = `
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
   .hud-vague .hud-titre { font-size: 21px; line-height: 22px; color: var(--hud-accent); }
-  .hud-vague.essaim span { color: #ff5a4a; font-weight: 800; letter-spacing: .5px; animation: hud-horde .6s steps(2) infinite; } @keyframes hud-horde { 50% { color: #ffb0a0; } }
+  .hud-chrono { display: none; margin-top: 5px; font-family: ${POLICE_TITRE}; font-size: 34px; line-height: 36px; letter-spacing: 1px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,.75); } .hud-chrono.vu { display: block; }
+  .hud-chrono.presse { color: #ffb347; } .hud-chrono.urgent, .hud-vague.essaim .hud-chrono { color: #ff5a4a; animation: hud-horde .6s steps(2) infinite; } .hud-vague.essaim .hud-chrono { font-size: 24px; line-height: 28px; } @keyframes hud-horde { 50% { color: #ffb0a0; } }
+  .hud-fil { position: fixed; left: 22px; bottom: 22px; z-index: 1; font-family: ${POLICE_TEXTE}; font-size: 13px; line-height: 19px; font-weight: 600; color: rgba(235,238,243,.88); text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.8); pointer-events: none; } .hud-fil div { transition: opacity .5s; } .hud-fil .plein { color: #ffb347; }
+  body.tactile .hud-fil { bottom: 306px; left: 14px; font-size: 11px; line-height: 15px; } @media (max-height: 480px) { body.tactile .hud-fil { bottom: 246px; } }
   .hud-vague span { display: block; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); margin-top: 2px; }
   .hud-score { right: 22px; top: 12px; text-align: right; }
   .hud-score .hud-titre { font-size: 21px; line-height: 22px; }
@@ -104,18 +107,19 @@ const STYLE = `
   @keyframes hud-pouls { from { opacity: .22; } to { opacity: .5; } }
 `;
 
+const FIL = { lignes: 5, duree: 5000 }, MUETS = new Set(['Rien', 'Vide']);   // fil des ramassages : lignes, ms
 const PORTE_TITRE = { glaciere: 'GLACIÈRE', propane: 'PROPANE', barriere: 'BARRICADE' };
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 // Touche de sélection directe de la i-ème arme (ancien:437).
 export const toucheArme = i => String(i + 1);
 
-// Bloc « vague » : [titre, détail].
+// Bloc « vague » : [titre, détail, chrono (roguelite)].
 export function texteVague(state) {
   if (state.rogue) {                                // roguelite : la carte et son objectif, ou la horde
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
     const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    if (r.rang) return [state.map.nom || 'SUBURBS', r.essaim ? `HORDE · NIVEAU ${r.essaim.niveau}` : `${state.map.morceau.nom} · ${r.rang}/${RANGS} · ${r.special === 'maudit' ? 'le temps file · ' : ''}horde dans ${minutes(Math.ceil(resteS(state)))}`];   // le titre ne change jamais : la horde s'annonce dessous
+    if (r.rang) return [state.map.nom || 'SUBURBS', `${state.map.morceau.nom} · ${r.rang}/${RANGS}${r.essaim ? '' : r.special === 'maudit' ? ' · le temps file' : ' · avant la horde'}`, r.essaim ? `HORDE · NIVEAU ${r.essaim.niveau}` : minutes(Math.ceil(resteS(state)))];   // troisième : le chrono, en grand sous le titre
     if (r.siege && r.siege.etat !== 'calme') return ['LE SIÈGE', etape(state).texte];   // port
     return [state.map.nom || 'SUBURBS', etape(state).texte];
   }
@@ -173,7 +177,7 @@ export function createHud(root, opts = {}) {
   const ligneEnd2 = el('hud-ligne hud-endurance', j2), jaugeEnd2 = el('', el('hud-jauge', ligneEnd2, 'span'), 'i');
   const arme2 = el('hud-arme2', j2), nom2 = texte('', arme2, 'em'), mun2 = texte('', arme2, 'span'), gren2 = texte('', arme2, 'small');
   texte('À TERRE · restez près de lui pour le relever', j2, 'div', 'hud-terre');
-  const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), vagueDetail = texte('', vague, 'span');
+  const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), chrono = texte('', vague, 'div', 'hud-chrono'), vagueDetail = texte('', vague, 'span'), fil = el('hud-fil');
   const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore), tempsEl = el('hud-temps', blocScore);
   const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i');
   const son = el('hud-son', blocScore); son.textContent = 'SON COUPÉ (M)'; son.style.display = 'none';
@@ -267,15 +271,16 @@ export function createHud(root, opts = {}) {
     }
     const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
     const porte = state.player.porte ? state.player.porte.sorte : '';   // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
-    if (change('arme', id + porte + rareteDe(a))) {
+    const nues = !porte && mainsNues(state);           // couteau lancé, rien d'autre (sim/jets.js)
+    if (change('arme', id + porte + nues + rareteDe(a))) {
       nomArme.style.color = !porte && rareteDe(a) ? RARETES[rareteDe(a)].couleur : '';
       for (const c of cases.values()) c.classList.remove('courante');
-      if (!porte) cases.get(id).classList.add('courante');
-      nomArme.textContent = porte ? 'LES MAINS PRISES' : w.name.toUpperCase();
+      if (!porte && !nues) cases.get(id).classList.add('courante');
+      nomArme.textContent = porte ? 'LES MAINS PRISES' : nues ? 'MAINS NUES' : w.name.toUpperCase();
     }
-    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : texteMunitions(w, a);
+    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : nues ? ['PIEDS', ''] : texteMunitions(w, a);
     if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
-    poser('munVide', courante, porte || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
+    poser('munVide', courante, porte || nues || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
   }
 
   function majJ2(state) {
@@ -311,12 +316,26 @@ export function createHud(root, opts = {}) {
     laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'CLIC STICK DROIT' : 'L'})`; laser.classList.toggle('eteint', !actif);
   }
 
+  // Roguelite : ce qu'il vient de ramasser, en bas à gauche ; la même chose reprise aussitôt s'additionne.
+  const lignes = [];                                 // { n, texte, nb, t }
+  function noter(t) {
+    const m = /^\+(\d+) (.+)$/.exec(t), nom = m ? m[2] : t, d = lignes[lignes.length - 1], cle = nom.replace(/s$/, '');
+    if (d && d.cle === cle) { d.t = performance.now(); if (m) { d.nb += +m[1]; if (nom.length > d.nom.length) d.nom = nom; d.n.textContent = `+${d.nb} ${d.nom}`; } return; }
+    const n = texte(t, fil, 'div'); if (t === 'Sac à dos plein') n.className = 'plein'; lignes.push({ n, cle, nom, nb: m ? +m[1] : 0, t: performance.now() }); if (lignes.length > FIL.lignes) lignes.shift().n.remove();
+  }
+  function majFil() {
+    const t = performance.now(); while (lignes.length && t - lignes[0].t > FIL.duree) lignes.shift().n.remove();
+    for (const [i, l] of lignes.entries()) { const o = t - l.t > FIL.duree - 600 ? 0 : 1 - (lignes.length - 1 - i) * .15; if (l.o !== o) l.n.style.opacity = l.o = o; }
+  }
+
   return {
+    // Événements de l'image : les ramassages (roguelite).
+    handle(events, state) { if (state.rogue) for (const e of events) if (e.type === 'pickup') for (const t of e.textes) if (t && !MUETS.has(t)) noter(t); },
     setStyle(t) { styleTexte = t; },
     montrer(oui) { root.style.display = voile.style.display = bords.style.display = vignette.style.display = oui ? '' : 'none'; },
     rue: () => (rue.style.display === 'none' ? '' : rue.textContent),
     setMuted(oui) { son.style.display = oui ? 'block' : 'none'; },
-    reset() { dernierPv = null; voileT = -1e9; rueT = -1; cache.rue = undefined; },
+    reset() { lignes.length = 0; fil.textContent = ''; dernierPv = null; voileT = -1e9; rueT = -1; cache.rue = undefined; },
     // fps : images/s mesurées ; ms : coût moyen synchronisation + rendu (facultatif)
     update(state, fps = 0, ms = null) {
       const p = state.player, r = Math.max(0, Math.min(1, p.hp / 100));
@@ -326,7 +345,8 @@ export function createHud(root, opts = {}) {
       poser('endurance', jaugeEnd.style, `${Math.round(en * 100)}%`, 'width');
       poser('enduranceVide', ligneEnd, en < ENDURANCE.coup / ENDURANCE.max ? 'hud-ligne hud-endurance vide' : 'hud-ligne hud-endurance', 'className');
       poser('faibleSante', sante, r < .3 ? 'hud-bloc hud-sante faible' : 'hud-bloc hud-sante', 'className');
-      const [titre, detail] = texteVague(state);
+      const [titre, detail, reste] = texteVague(state), rs = state.rogue && !state.rogue.essaim && reste ? resteS(state) : Infinity;
+      poser('chrono', chrono, reste || ''); poser('chronoCl', chrono, `hud-chrono${reste ? ' vu' : ''}${rs < 30 ? ' urgent' : rs < 90 ? ' presse' : ''}`, 'className'); if (lignes.length) majFil();
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail); if (change('essaim', !!(state.rogue && state.rogue.essaim))) vague.classList.toggle('essaim', !!(state.rogue && state.rogue.essaim));
       const sc = state.rogue ? `${state.player.dollars || 0} $` : nombre(state.score);   // roguelite : les dollars
       if (change('score', sc)) score.textContent = sc;

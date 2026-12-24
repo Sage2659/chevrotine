@@ -50,7 +50,7 @@ const nomDe = a => WEAPONS[a.id].name + (a.rarete ? ` · ${RARETES[a.rarete].nom
 
 export function prendre(state, a, x = state.player.x, y = state.player.y, { jeter = true, main = true } = {}) {
   const e = emplacement(a.id), w = WEAPONS[a.id], st = state.arsenal[a.id], avant = portee(state, e), melee = w.type === 'melee', r = a.rarete || 0;
-  if (e === 'couteau') return '';
+  if (e === 'couteau') { if (!st.unlocked) rendreCouteau(state, a.plus); return w.name; }
   // la même, pas meilleure : ses munitions, ou de quoi remettre la nôtre à neuf
   if (avant === a.id && r <= rareteDe(st)) {
     if (melee) { st.usure = usureMax(a.id, st); return `${w.name} : comme neuve`; }
@@ -73,12 +73,17 @@ export function trouver(state, a) {
   const p = state.player; tomber(state, a, p.x + Math.cos(p.angle) * 26, p.y + Math.sin(p.angle) * 26); return `${nomDe(a)} · par terre`;
 }
 // Depuis l'inventaire : il pose l'arme de cet emplacement.
-export function lacher(state, e) {
-  const id = portee(state, e), p = state.player; if (!id || e === 'couteau') return false;
+export function lacher(state, e, lance = false) {     // le couteau ne se pose pas ; il se lance (jets.js)
+  const id = portee(state, e), p = state.player; if (!id || (e === 'couteau' && !lance)) return false;
   tomber(state, sortir(state, id), p.x, p.y);
   if (p.weapon === id) { p.weapon = 'couteau'; state.events.push({ type: 'changeArme', weapon: 'couteau' }); }
   return true;
 }
+
+// Le couteau revient : ramassé, ou un autre au quartier suivant.
+export function rendreCouteau(state, plus) { Object.assign(state.arsenal.couteau, { unlocked: true, horsJeu: false, ammo: Infinity }, plus ? { plus: { ...plus } } : {}); }
+// Couteau lancé, rien d'autre en main : player.weapon reste 'couteau', mais il n'y a que les pieds pour frapper (game.js).
+export const mainsNues = (state, p = state.player) => !!state.rogue && p.weapon === 'couteau' && !(p.arsenal || state.arsenal).couteau.unlocked;
 
 // ---------- casiers et caisses cadenassés ----------
 export const CADENAS = { casierArmes: 'casier', caisseArmes: 'caisse' };

@@ -211,8 +211,10 @@ export function createAimPose(object3D, clip) {
           prise.lerp(placer(...CEINTURE, main), lisse(r, .14, .34)).lerp(placer(...CULASSE, main), lisse(r, .42, .62));
           g2.updateWorldMatrix(true, false); prise.lerp(lieu(g2, main), lisse(r, .72, .86));
         }
+        if (xw && ex.gauche) { prise.lerp(depuisLesPieds(ex.gauche, taille, _rg), xw); qArme.copy(qPerso); }   // elle lâche l'arme pour tenir la victime
         saisir('l', taille);
       } else if (pose.gauche) { const rp = pose.garde ? 0 : geste.repos || 0, [gx, gy, gz] = pose.gauche; placer(gx * (1 - REPOS_AXE * rp), gy - rp * REPOS_BAS, gz - rp * REPOS_RECUL); ranger([-ETUI[0], ETUI[1], ETUI[2]], rg); if (xw && ex.gauche) { prise.lerp(depuisLesPieds(ex.gauche, taille, _rg), xw); qArme.copy(qPerso); } saisir('l', taille); }
+      else if (xw > .5 && ex.gauche) { prise.copy(depuisLesPieds(ex.gauche, taille, _rg)); saisir('l', taille); }   // arme tenue par ses deux bouts
       else if (incline === 2 && pose.garde && coup > .05) {   // coup vertical : la main gauche saisit le manche au-dessus de la droite
         prise.addScaledVector(main.set(0, 0, 1).applyQuaternion(qArme), DEUX_MAINS * taille); saisir('l', taille);
       }

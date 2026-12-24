@@ -205,7 +205,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
       }
       const reste = fin - c, commerce = n === place && commerces.length && reste >= 9 ? commerces.pop() : null;
       const l = commerce ? 9 : reste < 9 ? 5 : unDe([5, 5, 8, 9]), brown = l === 5, m = unDe(brown ? BROWNSTONES : BRIQUES);
-      if (commerce || (brown && rng() < .35)) {      // on y entre, et l'on ressort par la ruelle
+      if (commerce || (brown && rng() < .75)) {      // on y entre, et l'on ressort par la ruelle
         const e = commerce && ENSEIGNES_VILLE[commerce];
         B.batir({ type: commerce ? 'boutique' : 'bourgeois', c0: c, r0: r, w: l, h: PROF, face: 'S', genres: commerce ? COMMERCE_PIECES[commerce] : [unDe(['salon', 'refuge', 'chambre', 'cuisine'])], enseigne: e ? [e.nom, e.bandeau] : null, couleur: m, vitres: 'NS' }).lieu = commerce || null;
         c += l; n++; if (fin - c >= 7 && rng() < .55) { remplir(c, r, 2, PROF, PAVE); c += 2; } continue;
@@ -213,8 +213,8 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
       const b = buildings[batiment(c, r, l, PROF, brown ? 9 : 10 + alea(0, 2), 6) - 1];
       Object.assign(b, { mur: m, toit: '#57534e', face: 'S', vitrine: !!commerce }); plan.immeubles.push({ c, r, l, p: PROF, h: b.h, sorte: commerce, mur: m });
       if (commerce) conteneur(commerce, c + l / 2, r + PROF + .45, { lieu: commerce, ...(commerce === 'banque' ? { alarme: .6 } : {}) });
-      else if (brown) { poser(c + 1, r + PROF, MOBILIER); poser(c + 2, r + PROF, MOBILIER); plan.perrons.push({ c: c + 1, r: r + PROF, mur: m }); if (rng() < .45) conteneur('appart', c + 2, r + PROF + 1.35); }
-      else if (rng() < .5) conteneur(unDe(['bureau', 'appart']), c + l / 2, r + PROF + .45);
+      else if (brown) { poser(c + 1, r + PROF, MOBILIER); poser(c + 2, r + PROF, MOBILIER); plan.perrons.push({ c: c + 1, r: r + PROF, mur: m }); conteneur('appart', c + 2, r + PROF + 1.35); }
+      else conteneur(unDe(['bureau', 'appart']), c + l / 2, r + PROF + .45);
       c += l; n++; if (fin - c >= 7 && rng() < .55) { remplir(c, r, 2, PROF, PAVE); c += 2; }
     }
     if (fin > c) remplir(c, r, fin - c, PROF, PAVE);

@@ -56,14 +56,14 @@ export function sonsBrefs(events, state) {
     case 'passage': ajouter('portiere', .8); break;
     case 'reveil': ajouter(e.gisant ? 'alerte' : 'intrigue', attenuation(distance(p, e), PORTEE.intrigue)); break;
     case 'coupPied': ajouter('bat', .7); break;        // le même souffle qu'un coup dans le vide
-    case 'jet': ajouter('bat', 1); break;
+    case 'jet': ajouter(e.weapon === 'couteau' ? 'couteau' : 'bat', 1); break;
     // chocs.js, progres.js, tombe.js
     case 'percute': ajouter(e.quoi === 'mur' ? 'choc' : 'tombe', attenuation(distance(p, e), PORTEE.arme) * (.45 + .55 * e.force)); if (e.quoi === 'mur') ajouter('tombe', .6); break;
     case 'niveau': ajouter('unlock', .9); break;
     case 'prime': ajouter('refermer', .8); break;
     case 'elanPlein': ajouter('option', 1); break;
     case 'tombePrise': ajouter('pickup'); break;
-    case 'jetMur': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * .8); break;
+    case 'jetMur': ajouter('choc', attenuation(distance(p, e), PORTEE.arme) * (e.weapon === 'couteau' ? .35 : .8)); break;
     case 'jetSol': ajouter('douille', attenuation(distance(p, e), PORTEE.arme)); break;
     case 'porteFerme': ajouter('portiere', attenuation(distance(p, e), PORTEE.arme) * .6); break;
     case 'sortie': ajouter('depart', .5); break;

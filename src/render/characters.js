@@ -44,6 +44,8 @@ export const REACTIONS = {
   jambes: [['spine_01', AX, .3], ['thigh_l', AX, .55], ['calf_l', AX, -1], ['thigh_r', AX, .2], ['calf_r', AX, -.35]],          // genou qui plie
   // exécutions (sim/executions.js) : cambré, la tête tirée en arrière, les mains qui cherchent la gorge ; tête enfoncée, bras qui pendent
   saisi: [['spine_01', AX, -.12], ['spine_03', AX, -.2], ['Head', AX, -.75], ['upperarm_l', AX, -.9], ['lowerarm_l', AX, -1.3], ['upperarm_r', AX, -.7], ['lowerarm_r', AX, -1.4]],
+  // il arme son coup (sim/game.js : ARMER_S) : cambré, les deux bras levés au-dessus de la tête
+  arme: [['spine_01', AX, -.14], ['spine_03', AX, -.22], ['Head', AX, .12]],
   crane: [['spine_01', AX, .16], ['spine_03', AX, .2], ['neck_01', AX, .3], ['Head', AX, .45], ['thigh_l', AX, -.35], ['calf_l', AX, .7], ['thigh_r', AX, -.35], ['calf_r', AX, .7]],
 };
 const REAC_BAISSE = { jambes: 5, crane: 2 };                 // unités de jeu : le corps descend
@@ -182,6 +184,19 @@ export function createCharacter(loadedPack, role, outfit) {
       os.parent.getWorldQuaternion(_qp);
       os.quaternion.copy(_qp.invert().multiply(_q.premultiply(_qd)));
       os.updateMatrixWorld(true);
+    }
+    if (reac.zone === 'arme') leverBras(reacF);
+  }
+  // Les deux mains au-dessus de la tête, un peu en avant, la droite plus haut ; où que le clip les ait mises.
+  function leverBras(w) {
+    _f.set(0, 0, 1).applyQuaternion(_qPerso);
+    for (const [c, haute] of [['l', .72], ['r', .88]]) {
+      const haut = osDe('upperarm_' + c), bas = osDe('lowerarm_' + c), main = osDe('hand_' + c);
+      if (!haut || !bas || !main || haut.scale.x === 0) continue;
+      haut.getWorldPosition(_ep); bas.getWorldPosition(_co); main.getWorldPosition(_ma);
+      const L = _ep.distanceTo(_co) + _co.distanceTo(_ma);
+      _cible.copy(_ep).addScaledVector(_f, .38 * L); _cible.y += haute * L; _cible.lerp(_ma, 1 - w);
+      solveTwoBone(haut, bas, main, _cible); haut.updateMatrixWorld(true);
     }
   }
 

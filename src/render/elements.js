@@ -54,7 +54,7 @@ export function createElements(scene) {
         const { e, K } = o; if (!o.fixe) { K.g.position.x = e.x + o.dx; K.g.position.z = e.y + o.dz; }
         const b = K.b; K.g.visible = Math.hypot(e.x - p.x, e.y - p.y) < PRES && !(b && b.ferme < .5) && !(o.chez && o.chez.masse); if (o.maj) o.maj(state, dt, t);
       }
-      zones(state);
+      kit.voiler(); zones(state);
     },
   };
 }

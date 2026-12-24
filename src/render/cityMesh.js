@@ -29,7 +29,8 @@ export function createCityMesh(scene, map, view) {
   const T = map.tile, nx = Math.ceil(map.cols / CASES), ny = Math.ceil(map.rows / CASES), { renderer } = view;
   const g = new THREE.Group(); g.name = 'ville'; scene.add(g);
   const lumieres = createLights(scene, view.quality), noms = createStreetNames(map), R = relief(map), tampon = tampons();
-  const ecriture = createEcriture(), cache = (x, y, z) => masque(map, x, y, z);
+  const ecriture = createEcriture(), cache = (x, y, z) => { const chez = chezQui(map, x, y); return (!chez || chez === chezHeros) && masque(map, x, y, z); };   // jamais de trou sur ce qui est enfermé dans une maison où il n'est pas
+  let chezHeros = null;
   g.add(noms);
 
   // le mur qui ferme la carte passe-t-il par là ? (downtown.js : il n'est pas au bord de la grille)
@@ -147,7 +148,7 @@ export function createCityMesh(scene, map, view) {
       const [w, h] = view.visibleSize(), pt = Math.ceil(Math.hypot(w / 2, h) / 100) * 100;   // ombres jusqu'aux coins de l'écran
       if (pt !== portee) lumieres.setPortee(portee = pt);
       lumieres.follow(x, y); trou += ((devantHeros(map, x, y, z0) ? 1 : 0) - trou) * (pos ? Math.min(1, dt * 9) : 1); large += ((chezQui(map, x, y) ? 1.9 : 1) - large) * Math.min(1, dt * 6); placerTrou(x, y, z0, trou < .03 ? Infinity : view.camera.zoom / (trou * large));   // dans une maison, il voit toute sa pièce par-dessus celle d'en face
-      suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
+      chezHeros = chezQui(map, x, y); suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
       const debut = !pos, saut = debut || Math.hypot(x - pos[0], y - pos[1]) > SAUT;
       pos = [x, y];
       if (saut) avancer(x, y, Infinity, Infinity, debut ? MARGE : 0); else etat.msMax = Math.max(etat.msMax, avancer(x, y, BUDGET_MS, MAX_PAR_IMAGE));

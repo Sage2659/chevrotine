@@ -82,9 +82,18 @@ export function createRase(scene) {
     dalles.count = n; dalles.visible = n > 0; dalles.instanceMatrix.needsUpdate = dalles.instanceColor.needsUpdate = true;
   }
 
+  // Les maisons où l'on entre qui sont entre le héros et la caméra.
+  function masquantes(P, x, y, z0, f) {
+    const T = map.tile, ici = P.maison[Math.floor(y / T) * map.cols + Math.floor(x / T)];
+    for (const e of [0, -12, 12]) for (let d = 8; d < 250; d += 12) {
+      const c = Math.floor((x + e + d) / T), r = Math.floor((y - e + d) / T), m = c < map.cols && r < map.rows && P.maison[r * map.cols + c], q = m && P.liste[m - 1];
+      if (m && m !== ici && q.cle !== GRAND && q.h > z0 + 24 + d * MONTEE) f(q.cle);
+    }
+  }
   function regarder(state) {
     const p = state.player, c = p.x / map.tile, r = p.y / map.tile, P = plan(map), nb = p.toit ? new Map() : cachent(map, p.x, p.y);
     const boite = cle => (cle === GRAND ? map.magasin : cle.rect || P.boites.get(cle));
+    if (!p.toit && !(map.zones && zoneEn(map, p.x, p.y))) masquantes(P, p.x, p.y, p.z0 || 0, cle => nb.set(cle, ENTRE));   // une maison devant lui s'efface toujours : un trou dans son toit montrerait ce qu'elle contient
     for (const e of etats.values()) e.voulu = false;
     for (const [cle, n] of nb) {
       const e = etats.get(cle), t = P.toits.get(cle);

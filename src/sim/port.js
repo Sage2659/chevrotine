@@ -82,15 +82,9 @@ export function buildPort(seed = 1, measureText = (t, px) => t.length * px * .62
 
   // ---------- les entrepôts ----------
   const B = createBatisseur(L, rng, quartier);
-  { const noms = melanger(ENTREPOTS.slice()), larg = melanger([22, 20, 19, 17]), P = FACADE, ouverts = melanger([0, 1, 2, 3]).slice(0, 2); let c = G;   // 78 cases, et trois passages de 4
-    larg.forEach((l, i) => {
-      if (ouverts.includes(i)) {                     // deux entrepôts sur quatre se visitent
-        remplir(c, P + 9, l, 1, TROTTOIR); B.batir({ type: 'boutique', c0: c, r0: P, w: l, h: 9, face: 'S', genres: COMMERCE_PIECES.entrepot, enseigne: [noms[i], '#33291f'], couleur: BRIQUES[i] }).lieu = noms[i]; plan.entrepots.push({ c, r: P, l, p: 9, nom: noms[i], portes: [], ouvert: true }); c += l + 4; return;
-      }
-      Object.assign(buildings[batiment(c, P, l, 9, 7, 6) - 1], { mur: BRIQUES[i], toit: '#6b655b', face: 'S' });
-      const portes = [c + 3 + alea(0, 2), c + l - 7 - alea(0, 2)]; plan.entrepots.push({ c, r: P, l, p: 9, nom: noms[i], portes });
-      remplir(c, P + 9, l, 1, TROTTOIR); conteneur('entrepot', portes[0] + 2, P + 9.4, { lieu: noms[i] });
-      c += l + 4;
+  { const noms = melanger(ENTREPOTS.slice()), larg = melanger([22, 20, 19, 17]), P = FACADE; let c = G;   // 78 cases, et trois passages de 4
+    larg.forEach((l, i) => {                         // ils se visitent tous
+      remplir(c, P + 9, l, 1, TROTTOIR); B.batir({ type: 'boutique', c0: c, r0: P, w: l, h: 9, face: 'S', genres: COMMERCE_PIECES.entrepot, enseigne: [noms[i], '#33291f'], couleur: BRIQUES[i] }).lieu = noms[i]; plan.entrepots.push({ c, r: P, l, p: 9, nom: noms[i], portes: [], ouvert: true }); c += l + 4;
     }); }
 
   // ---------- le ferry et le quai ----------

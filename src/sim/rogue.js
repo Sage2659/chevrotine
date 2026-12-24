@@ -26,7 +26,8 @@ import { CARRELAGE, RIDEAU } from './chantier.js';
 import { carteDe, missionDe } from './missions.js';
 import { RANGS, aChoisir } from './morceaux.js';
 import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
-import { auSeuil, casserAvec, fermerPorte, initCasse, ouvrirPorte, SEUIL } from './casse.js';
+import { auSeuil, casserAvec, enjamber, fermerPorte, initCasse, ouvrirPorte, SEUIL } from './casse.js';
+import { cloitre } from './interieurs.js';
 import { updateFlammes } from './flammes.js';
 import { DEFS, allureElement, donnerElement, entendreElements, initElements, masque, refusElement, updateElements, utiliserElement } from './elements.js';
 import { reglee, usureMax } from './ameliorations.js';
@@ -42,7 +43,7 @@ import { TEMPS_MAUDIT, abondance, installer, proposer } from './speciaux.js';
 import { reprendreTombe } from './tombe.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
-export const AVANT_NUIT_S = 270;                     // 4 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
+export const AVANT_NUIT_S = 390;                     // 6 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
 // L'essaim : il arrive des zombies sans arrêt, de plus en plus vite et de plus en plus durs, jusqu'au départ. Un niveau de plus toutes les NIVEAU_S.
 export const NIVEAU_S = 25, ESSAIM = { pas: 1.9, k: .8, min: .32, groupe: 4, vitesse: .06, sante: .12 };
 // Le rythme : l'allure de tous, à laquelle l'élan du héros s'ajoute (progres.js : à fond, + 25 %) ; les simples zombies tombent plus vite que dans les autres modes.
@@ -136,7 +137,7 @@ export function entendre(state) {
     else if (e.type === 'bris') bruit(state, e.x, e.y, e.metres);
     else if (e.type === 'porteCoup') bruit(state, e.x, e.y, 7);
     else if (e.type === 'coupPied') bruit(state, e.x, e.y, e.hits ? 5 : 2);
-    else if (e.type === 'jetMur' || e.type === 'jetTouche') bruit(state, e.x, e.y, 5);
+    else if (e.type === 'jetMur' || e.type === 'jetTouche') bruit(state, e.x, e.y, e.weapon !== 'couteau' ? 5 : e.type === 'jetMur' ? 3 : 1);
     else if (e.type === 'tirPillard') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon]);   // leurs tirs attirent aussi
     else if (e.type === 'explosion') {
       bruit(state, e.x, e.y, BRUIT_EXPLOSION); if (r.barricades.length) souffler(state, e.x, e.y, e.radius);
@@ -262,7 +263,7 @@ export function actionsRogue(state, input, dt) {
     if (c.fouille || c.hors || !memeNiveau(c, p) || (p.porte && c.sorte !== 'escalier' && c.sorte !== 'pickup' && !c.mains) || p.belier || p.saut) continue;
     const d = Math.hypot(c.x - p.x, c.y - p.y), max = c.portee ? c.portee : r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' || c.k >= 0 ? PORTEE_VOITURE : PORTEE_FOUILLE;
     if (c.ouverte && (Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) < 26 || d > 58)) continue;   // refermer une porte : tout près, mais pas dans l'embrasure
-    const n = c.ouverte ? d + 40 : d; if (d < max && n < dmin) { dmin = n; proche = c; }
+    const n = c.ouverte ? d + 40 : d; if (d < max && n < dmin && (c.k >= 0 || c.toit || !state.map.interieurs || !cloitre(state.map, p, c))) { dmin = n; proche = c; }   // pas à travers un mur
   }
   r.proche = proche;
   if (r.fouille) {
@@ -302,6 +303,7 @@ function finirFouille(state, c) {
   if (CADENAS[c.sorte]) { ouvrir(state, c); return; }   // l'écran du cadenas (butinEcran.js) finit le geste
   if (c.sorte === 'porte' && c.ouverte) { if (!fermerPorte(state, c)) state.events.push({ type: 'message', texte: 'Quelque chose bloque la porte' }); return; }
   if (c.sorte === 'porte') { ouvrirPorte(state, c); state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); return; }
+  if (c.sorte === 'fenetre') { if (!enjamber(state, c)) state.events.push({ type: 'message', texte: 'Rien où poser le pied derrière' }); return; }
   if (c.sorte === 'arme') { c.fouille = true; state.events.push({ type: 'pickup', x: c.x, y: c.y, textes: [prendreArme(state, c.arme, c.x, c.y)] }); return; }
   if (PORTES[c.sorte]) { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); prendre(state, c); return; }
   c.fouille = true; if (c.sorte === 'voiture' && state.cars[c.voiture]) state.cars[c.voiture].ouvert = true;   // le coffre reste béant

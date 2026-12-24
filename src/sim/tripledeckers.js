@@ -107,7 +107,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     const im = { c, r, l: w, sorte: sorte || null, echelle: -1, mur }; plan.immeubles.push(im);
     remplir(c, r + PROF, w, 2, TROTTOIR);
     if (sorte) conteneur(sorte, c + w / 2 - 1, r + PROF + .45, { lieu: sorte });
-    else if (rng() < .6) conteneur('appart', c + w / 2 - 1, r + PROF + .45);
+    else conteneur('appart', c + w / 2 - 1, r + PROF + .45);
     if (!monte) return null;
     const t = { id: toits.length + 1, z: Z_TOIT, rect: [c, r, c + w, r + PROF], blocs: [], echelles: [] };
     toits.push(t);
@@ -120,11 +120,11 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     return t;
   }
   // Maison de bois : pignon et porches empilés au sud, arrière-cour fermée par une palissade percée.
-  function maison(c, r, w, portes) {
+  function maison(c, r, w) {                         // on n'y entre pas, à cause des porches : on fouille son entrée
     const id = batiment(c, r, w, PROF, H_BOIS, 5), mur = unDe(BARDAGES);
     Object.assign(buildings[id - 1], { mur, toit: unDe(TOITS_BOIS), face: 'S' });
     remplir(c, r + PROF, w, 1, MOBILIER); plan.porches.push({ c, r: r + PROF, l: w, mur, v: alea(0, 2) });
-    if (portes) conteneur('appart', c + w / 2, r + PROF + 1.3);
+    conteneur('appart', c + w / 2, r + PROF + 1.3);
     const trou = alea(0, w - 2);
     if (rng() < .75) for (let i = 0; i < w; i++) if (i !== trou && i !== trou + 1) palissade(c + i, r - 2);
     if (rng() < .35) arbre(c + alea(0, w - 1), r - 1);
@@ -132,12 +132,12 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     plan.pelouses.push([c, r + PROF + 1, w]);
   }
   function blocHabite(ci, k, sorte) {
-    const bx = COLONNES[ci], r = Y(k) + BATI, fin = bx + BLOC_L; let c = bx, portes = 2, place = sorte ? alea(0, 1) : -1, n = 0;
+    const bx = COLONNES[ci], r = Y(k) + BATI, fin = bx + BLOC_L; let c = bx, place = sorte ? alea(0, 1) : -1, n = 0;
     const brique = sorte ? 1 : rng() < .45 ? alea(1, 2) : -1;
     while (fin - c >= 5) {
       if (n === place || n === brique && fin - c >= 8) { const w = sorte ? 10 : 8; if (fin - c < w) break; if (n === place && sorte) boutique(c, r, w, sorte); else immeuble(c, r, w, n === place ? sorte : null, n === place ? rng() < .5 : true); c += w + 1; if (n === place) place = -1; n++; continue; }
       if (sorte && place >= 0 && fin - c < 5 + 11) { place = n; continue; }
-      if (rng() < .32) logis(c, r, 5); else maison(c, r, 5, portes-- > 0 || rng() < .3); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
+      if (rng() < .6) logis(c, r, 5); else maison(c, r, 5); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
     }
     if (fin - c >= 3 && rng() < .8) arbre(fin - 1 - alea(0, 1), r + alea(1, 6));
     for (let i = 0; i < 2; i++) { const a = bx + 1 + i * 12 + alea(0, 9), b = Y(k) + (i ? 1 : 0); if (rng() < .5 && lire(a, b) === PAVE && lire(a + 1, b) === PAVE) { poser(a, b, MOBILIER); poser(a + 1, b, MOBILIER); plan.poubelles.push([a, b, true]); conteneur('benne', a + 1, b + (i ? -.3 : 1.3)); } }
