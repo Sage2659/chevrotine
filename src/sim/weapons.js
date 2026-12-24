@@ -17,7 +17,6 @@ import { isWall } from './arena.js';
 import { memeNiveau, murPour } from './couvert.js';
 import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
-import { frapperCadavre } from './ragdoll.js';
 import { commencerExecution, executable } from './executions.js';
 import { mainsNues } from './inventaire.js';
 import { reglee } from './ameliorations.js';
@@ -92,11 +91,6 @@ export function tickWeapons(state, dt) {
   const p = state.player, cadence = cadenceProgres(state);   // roguelite : l'élan et les bonus du héros (progres.js)
   p.endurance ??= ENDURANCE.max; p.reposEndurance = (p.reposEndurance || 0) + dt;
   if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * souffleProgres(state) * dt);
-  if (p.cdVertical > 0) p.cdVertical = Math.max(0, p.cdVertical - dt);
-  if (p.elan > 0 && (p.elan -= dt) <= 0) {         // il retombe : le coup s'abat
-    p.elan = 0; const w = WEAPONS[p.weapon];
-    if (w && w.type === 'melee' && !state.over) fireMelee(state, renforcer(state, reglee(w, state.arsenal[p.weapon])), state.arsenal[p.weapon], true);
-  }
   for (const base of WEAPON_LIST) {
     const st = state.arsenal[base.id], w = renforcer(state, reglee(base, st));
     if (st.cd > 0) st.cd -= dt * cadence;
@@ -173,7 +167,7 @@ function cheminLibre(map, p, x1, y1) {
   for (let i = 1; i < n; i++) if (murPour(map, p, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
   return true;
 }
-const frappees = [], touches = [];                  // voitures, ennemis touchés par le coup en cours                               // voitures déjà touchées par le coup en cours
+const frappees = [];                                 // voitures touchées par le coup en cours
 const ecartAngle = (a, b) => { const d = (a - b) % (Math.PI * 2); return Math.abs(d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d); };
 
 // Un coup porte d'un seul tenant, à l'instant où il part : l'image du mouvement suit. Il touche chaque cercle (ennemi, baril) qui
@@ -190,16 +184,11 @@ function choisirCoup(st) {
   if (k === st.dernierCoup) k = (k + 1 + (h >>> 4) % (COUPS.length - 1)) % COUPS.length;
   st.dernierCoup = k; [st.side, st.incline] = COUPS[k];
 }
-// Coup vertical (les deux gâchettes, clic droit) : de haut en bas, étroit ; achève un zombie au sol (rampant ou renversé) et
-// frappe le cadavre le plus proche devant soi, qui éclate au COUPS_CADAVRE-ième coup (ragdoll.js).
-// Coup vertical : arc (°), portée en plus, cadence × cd ; attente : s avant d'en refaire un (state.player.cdVertical).
-// Il saute d'abord (élan : ELAN_S s, événement 'elan'), les bras montent avec lui ; le coup part quand il retombe (player.elan).
-export const VERTICAL = { arc: 50, portee: 10, cd: 1.3, attente: 3 }, ELAN_S = .42;
-// Coup qui porte : le monde se fige un instant (state.arret, s réelles ; game.js), plus longtemps au coup vertical.
+// Coup qui porte : le monde se fige un instant (state.arret, s réelles ; game.js).
 // Endurance (player.endurance, 0 à max) : chaque coup de mêlée en coûte ; elle revient (regen /s) après `attente` s sans frapper.
 // Trop basse pour le coup : il ne part pas (événement 'essouffle').
-export const ENDURANCE = { max: 100, coup: 12, vertical: 28, regen: 32, attente: .6 };
-export const ARRET_COUP = .06, ARRET_VERTICAL = .16;
+export const ENDURANCE = { max: 100, coup: 12, regen: 32, attente: .6 };
+export const ARRET_COUP = .06;
 // Le coup, donné du héros vers p.angle (demi-ouverture en rad), atteint-il o ?
 function aPortee(state, o, reach, demi) {
   const p = state.player, dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
@@ -218,7 +207,7 @@ export function user(state, arme) {
 // Roguelite : le zombie le plus proche, devant lui, qui peut être assassiné (executions.js), ou null ; lu aussi par l'affichage (overlay.js, tactile.js).
 export const SAISIE = { portee: 52, demi: 1.2 };      // unités, rad
 export function victime(state) {
-  const p = state.player; if (!state.rogue || p.exec || p.porte || p.saut || p.elan > 0 || mainsNues(state)) return null; let v = null, dmin = Infinity;
+  const p = state.player; if (!state.rogue || p.exec || p.porte || p.saut || mainsNues(state)) return null; let v = null, dmin = Infinity;
   for (const e of state.enemies) {
     const d = Math.hypot(e.x - p.x, e.y - p.y); if (d >= dmin || d > SAISIE.portee + e.r || !executable(state, e) || !aPortee(state, e, SAISIE.portee, SAISIE.demi)) continue;
     v = e; dmin = d;
@@ -231,27 +220,16 @@ export function assassiner(state) {
   const st = state.arsenal[p.weapon]; st.cd = Math.max(st.cd, .35); st.repos = 0; p.piedT = p.crosseT = -1;
   commencerExecution(state, v, p.weapon); return true;
 }
-function fireMelee(state, w, st, vertical = false) {
-  if (vertical) { st.side = 1; st.incline = 2; } else choisirCoup(st);
-  const p = state.player, { map } = state, demi = (vertical ? VERTICAL.arc : w.arc) * Math.PI / 360, cause = w.cut ? 'blade' : 'melee', reach = w.reach + (vertical ? VERTICAL.portee : 0);
-  const atteint = o => aPortee(state, o, reach, demi);
-  let hits = 0; touches.length = 0;
+function fireMelee(state, w, st) {
+  choisirCoup(st);
+  const p = state.player, { map } = state, demi = w.arc * Math.PI / 360, cause = w.cut ? 'blade' : 'melee';
+  const atteint = o => aPortee(state, o, w.reach, demi);
+  let hits = 0;
   for (const e of state.enemies.slice()) {          // copie : les morts quittent la liste
     if (e.dead || !atteint(e)) continue;
     hits++;
     const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
-    touches.push(e.id);
-    const acheve = vertical && (e.crawl || e.auSol > 0) && e.type !== 'brute';   // au sol : achevé d'un coup
-    hurtEnemy(state, e, acheve ? e.hp + w.dmg : w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
-  }
-  if (vertical) {                                   // le cadavre le plus proche devant soi
-    let cible = null, dmin = Infinity;
-    for (const c of state.corpses) {
-      if (touches.includes(c.id)) continue;          // tué par ce coup-ci : le coup suivant l'écrasera
-      const m = c.pts[1], dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
-      if (d < reach + 12 && d < dmin && (d < 8 || ecartAngle(Math.atan2(dy, dx), p.angle) < demi + .2) && cheminLibre(map, p, m.x, m.y)) { cible = c; dmin = d; }
-    }
-    if (cible) { hits++; frapperCadavre(state, cible, p.angle, cause); }
+    hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
   }
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
@@ -263,22 +241,19 @@ function fireMelee(state, w, st, vertical = false) {
     frappees.push(n); state.events.push({ type: 'carHit', x: x - c * 3, y: y - s * 3, n, melee: true });
   }
   state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
-  if (hits) state.arret = Math.max(state.arret || 0, vertical ? ARRET_VERTICAL : ARRET_COUP);
+  if (hits) state.arret = Math.max(state.arret || 0, ARRET_COUP);
   if (hits && state.rogue) user(state, w.id);
 }
 // Arme prise quand celle en main est vide ou cassée : le couteau en roguelite, le pistolet ailleurs.
 const armeDeSecours = state => (!state.rogue ? 'pistol' : state.arsenal.couteau.unlocked ? 'couteau' : WEAPON_LIST.find(w => w.type === 'melee' && utilisable(state, w.id))?.id || 'couteau');   // couteau lancé (jets.js) : une autre arme de mêlée, sinon mains nues
 
-export function fire(state, vertical = false) {
+export function fire(state) {
   const p = state.player, st = state.arsenal[p.weapon], w = renforcer(state, reglee(WEAPONS[p.weapon], st));
   if (st.cd > 0) return;
-  if (vertical && w.type === 'melee' && p.cdVertical > 0) return;   // coup vertical pas encore prêt
-  if (p.elan > 0) return;                           // en l'air : il ne fait que retomber et frapper
   if (w.type === 'melee') {
-    const cout = vertical ? ENDURANCE.vertical : ENDURANCE.coup;
     p.endurance ??= ENDURANCE.max;
-    if (p.endurance < cout) { if (!p.essouffle) state.events.push({ type: 'essouffle' }); p.essouffle = true; return; }
-    p.essouffle = false; p.endurance -= cout; p.reposEndurance = 0;
+    if (p.endurance < ENDURANCE.coup) { if (!p.essouffle) state.events.push({ type: 'essouffle' }); p.essouffle = true; return; }
+    p.essouffle = false; p.endurance -= ENDURANCE.coup; p.reposEndurance = 0;
   }
   if (st.ammo <= 0) {
     state.events.push({ type: 'empty' });
@@ -288,10 +263,6 @@ export function fire(state, vertical = false) {
   if (w.parCartouche && st.reloadT > 0 && st.mag > 0) { st.reloadT = 0; etape(state, w, 'ferme'); }   // il tire : la recharge s'arrête là
   if (w.mag && (st.reloadT > 0 || st.mag <= 0)) return;   // en recharge, ou elle commence à l'image suivante
   st.cd = w.rate; st.repos = 0;
-  if (w.type === 'melee' && vertical) {             // élan d'abord, coup à l'atterrissage (tickWeapons)
-    st.cd = w.rate * VERTICAL.cd + ELAN_S; p.cdVertical = VERTICAL.attente; p.elan = ELAN_S;
-    state.events.push({ type: 'elan', x: p.x, y: p.y, ang: p.angle, weapon: w.id }); return;
-  }
   if (w.type === 'melee') { fireMelee(state, w, st); return; }
   fireBullets(state, coupDouble(state, w, st) ? { ...w, dmg: w.dmg * 2 } : w, st);
   if (w.mag) st.mag--;

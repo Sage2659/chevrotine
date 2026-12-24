@@ -90,7 +90,7 @@ const STYLE = `
   .hud-soins.vu { display: block; } .hud-soins.aucun { opacity: .45; }
   /* Écran étroit (téléphone tenu droit, petite fenêtre) : la vague passe sous la santé, à gauche ; au centre, elle couvrait la santé et le score. */
   @media (max-width: 720px) {
-    .hud-vague { left: 22px; top: 58px; transform: none; text-align: left; } .hud-ville .hud-vague { top: 82px; }
+    .hud-vague { left: 22px; top: 58px; transform: none; text-align: left; } .hud-ville .hud-vague { top: 82px; } :has(> .hud-sante .hud-xp.vu) > .hud-vague { top: 90px; }
     .hud-vague .hud-titre, .hud-score .hud-titre { font-size: 18px; line-height: 19px; } .hud-sante { width: min(220px, 48vw); }
   }
   .hud-g { width: 14px; height: 17px; border-radius: 6px 6px 7px 7px; background: radial-gradient(circle at 35% 35%, #8fa36a, #4b5a33); box-shadow: 0 -3px 0 -1px #c8c8c8; }
@@ -188,7 +188,7 @@ export function createHud(root, opts = {}) {
   const cases = new Map(WEAPON_LIST.map(w => [w.id, el('hud-case', barre, 's')]));
   const grenades = el('hud-grenades', arme); el('hud-g', grenades, 'span'); const nbGrenades = texte('', grenades, 'b');
   const etats = el('hud-etats', arme); etats.style.display = 'none';   // roguelite : déguisé, sans odeur… (elements.js)
-  const soins = el('hud-soins', arme);              // roguelite : soins portés (H, croix bas)
+  const soins = el('hud-soins', arme);              // roguelite : soins portés (H, Y)
 
   const ips = document.createElement('div'); ips.id = 'hud-ips'; document.body.appendChild(ips);
   const vignette = document.createElement('div'); vignette.id = 'hud-vignette'; document.body.appendChild(vignette);   // bords sombres, toujours là
@@ -313,7 +313,7 @@ export function createHud(root, opts = {}) {
     const { niveau, actif } = state.laser, pad = !!opts.manette && opts.manette(), vu = niveau > 0 && WEAPONS[state.player.weapon].type !== 'melee' && !state.player.porte;
     poser('laserVu', laser.style, vu ? 'block' : 'none', 'display');
     if (!change('laser', niveau * 4 + actif * 2 + pad)) return;
-    laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'CLIC STICK DROIT' : 'L'})`; laser.classList.toggle('eteint', !actif);
+    laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'BOUTON B' : 'L'})`; laser.classList.toggle('eteint', !actif);
   }
 
   // Roguelite : ce qu'il vient de ramasser, en bas à gauche ; la même chose reprise aussitôt s'additionne.

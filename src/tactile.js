@@ -86,7 +86,7 @@ const CSS = `
   body.tactile .hud-case.courante { box-shadow: inset 0 0 0 2px var(--hud-accent); background: rgba(0,0,0,.6); } body.tactile .hud-case.prochaine { opacity: .35; }
   body.tactile .hud-case.vide:not(.courante) { box-shadow: inset 0 0 0 2px rgba(232,71,59,.7); }
   body.tactile .hud-mention { right: 6px; font-size: 10px; bottom: 2px; }
-  @media (max-width: 720px) { body.tactile .hud-vague { left: max(44px, env(safe-area-inset-left)); top: 52px; } body.tactile .hud-ville .hud-vague { top: 68px; } }
+  @media (max-width: 720px) { body.tactile .hud-vague { left: max(44px, env(safe-area-inset-left)); top: 52px; } body.tactile .hud-ville .hud-vague { top: 68px; } body.tactile :has(> .hud-sante .hud-xp.vu) > .hud-vague { top: 76px; } }
   @media (max-width: 560px) { body.tactile .hud-score { top: 58px; right: 8px; } body.tactile .hud-sante { width: 120px; }
     body.tactile .hud-arme { right: auto; left: 50%; transform: translateX(-50%); } body.tactile .hud-courante { text-align: center; } body.tactile .hud-armes { justify-content: center; } }
 `;

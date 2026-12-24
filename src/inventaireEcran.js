@@ -1,6 +1,6 @@
 // Le sac du héros (mode roguelite) : ses quatre emplacements d'armes, ses soins, ses munitions, ce qu'il rapporte. La partie attend.
 //   createInventaireEcran(parent, { manette, tactile, enJeu(), surOuvrir(), surFermer(), son(nom) }) → { ouverte, basculer(state), sync(state, dt), pause(), fermer() }
-// I, croix gauche ou SAC l'ouvre et le ferme ; flèches et E : prendre en main, se soigner ; X, R ou le bouton POSER : poser l'arme par terre.
+// I, croix bas ou SAC l'ouvre et le ferme ; flèches et E : prendre en main, se soigner ; X, R ou le bouton POSER : poser l'arme par terre.
 import { WEAPONS } from './sim/config.js';
 import { EMPLACEMENTS, RARETES, lacher, portee, rareteDe, reserve } from './sim/inventaire.js';
 import { reglee, usureMax } from './sim/ameliorations.js';

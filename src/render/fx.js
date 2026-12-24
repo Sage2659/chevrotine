@@ -254,15 +254,6 @@ export function createFx(scene, opts = {}) {
     }
     trGeo.setDrawRange(0, (n - 1) * 6); trGeo.attributes.position.needsUpdate = trGeo.attributes.color.needsUpdate = true;
   }
-  // Coup vertical qui s'abat : poussière et éclats du sol en couronne, à l'endroit où l'arme frappe.
-  function fracas(e) {
-    const x = e.x + Math.cos(e.ang) * 22, y = e.y + Math.sin(e.ang) * 22, h = 2 + (e.z0 || 0);
-    for (let i = 0; i < 16; i++) {
-      const a = i / 16 * 6.28 + entre(-.2, .2), v = entre(60, 120);
-      parts.emettre('fumee', x, h, y, Math.cos(a) * v, entre(8, 30), Math.sin(a) * v, entre(.4, .7), entre(5, 9), GRIS);
-    }
-    for (let i = 0; i < 10; i++) { const a = entre(0, 6.28), v = entre(40, 110); parts.emettre('debris', x, h + 2, y, Math.cos(a) * v, entre(60, 130), Math.sin(a) * v, entre(.5, .8), entre(1.6, 2.8), SUIE); }
-  }
 
   function lancerArc(e) {
     if (armeVue.connue) {                             // l'arme réelle trace le coup
@@ -271,7 +262,7 @@ export function createFx(scene, opts = {}) {
     }
     const A = arcs[e.weapon]; if (!A) return;
     A.t = 0; A.m.position.set(e.x, HAUT_ARC + (e.z0 || 0), e.y); A.m.scale.z = e.side < 0 ? -1 : 1;
-    A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline === 2 ? INCLINE_ARC * 2.2 : e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // 2 : vertical   // diagonale : l'anneau penche
+    A.m.rotation.order = 'YXZ'; A.m.rotation.set((e.incline > 0 ? INCLINE_ARC : e.incline < 0 ? -INCLINE_ARC * 2.2 : 0) * (e.side < 0 ? -1 : 1), -e.ang, 0);   // diagonale : l'anneau penche
   }
   function animerArcs(dt) {
     for (const id in arcs) {
@@ -662,7 +653,7 @@ export function createFx(scene, opts = {}) {
           tir(e, bouche, ec[0], ec[1], ECLAIR); secouer(secousseTir(e.weapon));
         } else if (e.type === 'tirPillard') {           // même éclair, sans secousse : ce n'est pas le héros qui tire
           const c = Math.cos(e.ang), s = Math.sin(e.ang), h = 44 + (e.z0 || 0); lumTir.l.color.copy(ECLAIR); allumer(lumTir, e.x + c * 8, h + 6, e.y + s * 8, eclatTir(e.weapon)[0] * .7, 150, FLASH_S); flash(e.x + c * 5, h, e.y + s * 5, eclatTir(e.weapon)[1]);
-        } else if (e.type === 'swing') { lancerArc(e); if (e.incline === 2) { secouer(e.hits > 0 ? 18 : 12); fracas(e); } else if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);   // vertical : frappe le sol à deux mains
+        } else if (e.type === 'swing') { lancerArc(e); if (e.hits > 0) secouer(WEAPONS[e.weapon].cut ? 4.5 : 7);
         } else if (e.type === 'jetTouche') secouer(e.weapon === 'couteau' ? 3 : 7);
         else if (e.type === 'percute') {                // un corps projeté heurte un mur ou un autre zombie (sim/chocs.js)
           const f = e.force; secouer(e.quoi === 'mur' ? 5 + 6 * f : 4); eclabousser(e.x, 42, e.y, Math.round(4 + 8 * f), 20, 130, 130, 2.8, sangDe('zombie'), e.ang + Math.PI, 1.2); if (e.quoi === 'mur') { gerbe('fumee', e.x, 26, e.y, 6, 20, 80, 30, .7, 7, GRIS); decal(decSang, e.x, e.y, 30 + 26 * f, alea() * 6.28, solDe('zombie')); }

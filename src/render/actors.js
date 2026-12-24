@@ -33,7 +33,6 @@ import { applyMissing, lossesOf, createGibs } from './limbs.js';
 import { prechargerSilhouette, poseFromPoints, figerPose, fondrePose } from './ragdollPose.js';
 import { prechargerArmes } from './weaponModels.js';
 import { ETYPES, WEAPONS } from '../sim/config.js';
-import { VERTICAL, ELAN_S } from '../sim/weapons.js';
 import { GENRES } from '../sim/executions.js';
 import { CROSSE, PIED } from '../sim/porter.js';
 import { reglee } from '../sim/ameliorations.js';
@@ -63,7 +62,6 @@ const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du b
 // CHASSE_SORTIE) garde les jambes face à la visée et fait des pas de côté ; le poids passe de 0 à 1 en ~1/CHASSE_FONDU s.
 export const CHASSE_ENTREE = .55, CHASSE_SORTIE = .75, CHASSE_FONDU = 10;
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
-const SAUT_H = 22;                         // coup vertical : hauteur du saut, qui dure l'élan (ELAN_S)           // coup vertical : durée (s) et hauteur du petit saut du héros
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
 const SAISI = new Set(['egorge', 'etrangle', 'pommeau']);   // exécutions où la victime se débat, tenue par-derrière
@@ -248,8 +246,7 @@ export function createActors(scene, packId, opts = {}) {
     const w = WEAPONS[e.weapon];
     if (!w) return;
     if (e.type === 'jet') { c.swing(1, e.weapon === 'couteau' ? 1.4 : 2.2, e.weapon === 'couteau' ? .2 : .3); return; }
-    if (e.type === 'elan') c.armer(VERTICAL.arc * Math.PI / 180, ELAN_S);
-    if (e.type === 'swing') c.swing(e.side, (e.incline === 2 ? VERTICAL.arc : w.arc) * Math.PI / 180, w.rate * (e.incline === 2 ? VERTICAL.cd : 1) + TENUE_S, e.incline || 0);
+    if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
     // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
     const gauche = !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;
@@ -288,7 +285,6 @@ export function createActors(scene, packId, opts = {}) {
     c.setFrontale(state.rogue ? !!p.lampe : null);
     c.setChasse(hero.cote || 1, hero.poidsChasse, dist);
     if (hero.chasse && anim === 'run') anim = 'idle';   // les jambes : celles du pas chassé, sur un clip immobile
-    for (let i = 0; i < state.events.length; i++) if (state.events[i].type === 'elan' && mien(state.events[i])) hero.saut = 0;
     // il se tourne : l'angle affiché (ses jambes) rattrape la visée (TOURNE /s), d'un coup au premier appel
     if (hero.cap === undefined || mort) hero.cap = p.angle;
     else { const d = Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)); hero.cap += d * (1 - Math.exp(-TOURNE * dt)); }
@@ -297,9 +293,6 @@ export function createActors(scene, packId, opts = {}) {
     const ex = p.exec && !mort ? poseExecution(p.exec.genre, p.exec.t, p.exec.arme) : null;
     c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.accroupi && !(p.leveT > 0) ? ACCROUPI : 0);
     animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
-    if (hero.saut !== undefined && hero.saut < ELAN_S) {   // coup vertical : il saute, et retombe quand le coup part
-      hero.saut += dt; const u = Math.min(1, hero.saut / ELAN_S); c.object3D.position.y += 4 * u * (1 - u) * SAUT_H;
-    }
   }
 
   function findCorpse(state, id) {

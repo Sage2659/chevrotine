@@ -1,5 +1,4 @@
 // Entrées : clavier, souris, manette. Tout accès DOM passe par les paramètres (testable).
-import { WEAPONS } from './config.js';
 
 const DEAD = 0.2;
 export const EMPLACEMENT = 100;                     // roguelite : les touches 1 à 4 désignent un emplacement (inventaire.js), rendu en 100, 101…
@@ -48,14 +47,14 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
   on(keyTarget, 'keyup', e => keys.delete(e.code));
   on(keyTarget, 'blur', () => { keys.clear(); m.down = m.droit = false; });
   on(canvas, 'mousemove', e => { [m.px, m.py] = rel(e); m.seen = true; usePad = false; });
-  // clic gauche : tir, coups de mêlée au hasard ; clic droit : coup vertical ; arme à feu en main, il vise (out.vise)
+  // clic gauche : tir, coups de mêlée ; clic droit : il vise (out.vise)
   on(canvas, 'mousedown', e => { if (e.button === 0 || e.button === 2) { m[e.button ? 'droit' : 'down'] = true; [m.px, m.py] = rel(e); m.seen = true; usePad = false; } });
   on(keyTarget, 'mouseup', e => { if (e.button === 0) m.down = false; else if (e.button === 2) m.droit = false; });
   on(canvas, 'contextmenu', e => { if (e.preventDefault) e.preventDefault(); });
   on(canvas, 'wheel', e => { stepReq += e.deltaY < 0 ? -1 : 1; if (e.preventDefault) e.preventDefault(); });
 
   const toWorld = (sx, sy) => [basis.right[0] * sx + basis.down[0] * sy, basis.right[1] * sx + basis.down[1] * sy];
-  // Stick : la direction à l'écran est exactement la sienne, sol écrasé 2:1 compris (ancien:1613). Le clavier et la croix gardent
+  // Stick : la direction à l'écran est exactement la sienne, sol écrasé 2:1 compris (ancien:1613). Le clavier garde
   // la base ci-dessus : leurs diagonales suivent les axes de la carte (les murs de l'arène ; à Bressuire, les rues vont en tous sens).
   const stickToWorld = (sx, sy) => { const [x, y] = toWorld(sx, sy * 2), k = Math.hypot(sx, sy) / (Math.hypot(x, y) || 1); return [x * k, y * k]; };
   const anyKey = list => list.some(k => keys.has(k));
@@ -83,26 +82,25 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
     // Entrée ou sortie d'un menu : rien de ce qui a été pressé avant ne compte. Un bouton encore tenu doit être relâché
     // pour changer d'arme, recharger ou basculer le laser.
     relacher() { keys.clear(); m.down = m.droit = false; stepReq = 0; indexReq = null; reloadReq = laserReq = grenadeReq = piedReq = crosseReq = cacReq = lancerReq = acheverReq = accroupiReq = lampeReq = soinReq = carteReq = interReq = sacReq = false; padSuivant = padPrecedent = padRecharge = padLaser = padGrenade = padLampe = padSoin = padCarte = padAccroupi = padInter = padSac = padPied = padCrosse = padCac = padLancer = padAchever = true; },
-    // reload : R ou bouton X. laser : L ou clic du stick droit. grenade : G ou bouton B. pied : Espace, B du clavier ou bouton A. crosse : V, coup au corps à corps.
+    // reload : R ou bouton X. laser : L ou bouton B. grenade : G ou clic du stick droit. pied : Espace, B du clavier ou bouton A. crosse : V, coup au corps à corps.
     // cac : RB, le corps à corps (game.js : l'arme de mêlée en main, sinon la crosse). achever : LT + RB ou touche X (roguelite), l'assassinat (executions.js).
-    // lancer : T, ou LT + clic du stick droit : l'arme en main (roguelite). Une fois par appui. LB et Y : arme suivante, précédente. vise : LT ou clic droit tenu, la caméra s'avance vers la visée (main.js).
+    // lancer : T ou LB : l'arme en main (roguelite). Une fois par appui. Croix gauche et droite : arme précédente, suivante. vise : LT ou clic droit tenu, la caméra s'avance vers la visée (main.js).
     read(screenToGround, player) {
-      const out = { moveX: 0, moveY: 0, aimX: player.x + lastAim[0] * portee, aimY: player.y + lastAim[1] * portee, fire: false, vertical: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, lancer: false, achever: false, vise: false, weaponStep: 0, weaponIndex: null };
-      const frappe = !!m.droit && (WEAPONS[player.weapon] || { type: 'melee' }).type === 'melee';   // clic droit, arme de mêlée en main
+      const out = { moveX: 0, moveY: 0, aimX: player.x + lastAim[0] * portee, aimY: player.y + lastAim[1] * portee, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, lancer: false, achever: false, vise: false, weaponStep: 0, weaponIndex: null };
       // clavier : direction écran
-      let sx = (anyKey(KEYS.right) ? 1 : 0) - (anyKey(KEYS.left) ? 1 : 0);
-      let sy = (anyKey(KEYS.down) ? 1 : 0) - (anyKey(KEYS.up) ? 1 : 0);
+      const sx = (anyKey(KEYS.right) ? 1 : 0) - (anyKey(KEYS.left) ? 1 : 0);
+      const sy = (anyKey(KEYS.down) ? 1 : 0) - (anyKey(KEYS.up) ? 1 : 0);
       const g = findPad();
       api.gamepadConnected = !!g;
       if (!g) usePad = false;
-      let padFire = false, padVertical = false, padVise = false, padStep = 0, aimStick = null, stick = null;
+      let padFire = false, padVise = false, padStep = 0, aimStick = null, stick = null;
       if (g) {
         const ax = g.axes || [];
         const lx = dead(ax[0] || 0), ly = dead(ax[1] || 0), rx = dead(ax[2] || 0), ry = dead(ax[3] || 0);
-        const doigt = !!g.tactile, suivant = !doigt && btn(g, 4), precedent = btn(g, 3), recharge = btn(g, 2), stickD = btn(g, 11), grenade = btn(g, doigt ? 4 : 1), pied = btn(g, 0), rb = btn(g, 5), crosse = doigt && btn(g, 1);   // LB, Y, X, clic du stick droit, B, A, RB ; au doigt, la crosse, le lancer et l'assassinat ont leur bouton (tactile.js)
+        const doigt = !!g.tactile, precedent = !doigt && btn(g, 14), suivant = !doigt && btn(g, 15), recharge = btn(g, 2), laser = btn(g, doigt ? 11 : 1), grenade = btn(g, doigt ? 4 : 11), pied = btn(g, 0), lancer = btn(g, doigt ? 17 : 4), rb = !doigt && btn(g, 5), crosse = doigt && btn(g, 1);   // croix gauche et droite, X, B, clic du stick droit, A, LB, RB ; au doigt, la crosse, le lancer et l'assassinat ont leur bouton (tactile.js)
         padVise = btn(g, 6);
-        const arme = padVise && !doigt && api.roguelite, laser = stickD && !arme, lancer = doigt ? btn(g, 17) : stickD && arme, cac = rb && !arme, achever = doigt ? btn(g, 18) : rb && arme;   // LT tenu : le clic lance l'arme en main, RB assassine
-        padFire = btn(g, 7); padVertical = padVise && padFire;   // RT : tir, coups au hasard ; LT : viser ; les deux : coup vertical
+        const arme = padVise && api.roguelite, cac = rb && !arme, achever = doigt ? btn(g, 18) : rb && arme;   // LT tenu : RB assassine
+        padFire = btn(g, 7);                         // RT : tir, coups de mêlée ; LT : viser
         padStep = (suivant && !padSuivant ? 1 : 0) - (precedent && !padPrecedent ? 1 : 0);
         if (recharge && !padRecharge) { reloadReq = true; usePad = true; }
         if (laser && !padLaser) { laserReq = true; usePad = true; }
@@ -112,19 +110,18 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         if (cac && !padCac) { cacReq = true; usePad = true; }
         if (lancer && !padLancer) { lancerReq = true; usePad = true; }
         if (achever && !padAchever) { acheverReq = true; usePad = true; }
-        padPied = pied; padCrosse = crosse; padCac = doigt ? cac : rb; padLancer = doigt ? lancer : stickD; padAchever = doigt ? achever : rb; padSuivant = suivant; padPrecedent = precedent; padRecharge = recharge; padLaser = stickD; padGrenade = grenade;   // LT relâché, bouton encore tenu : rien de plus
-        const cx = (btn(g, 15) ? 1 : 0) - (btn(g, 14) ? 1 : 0), cy = (btn(g, 13) ? 1 : 0) - (btn(g, 12) ? 1 : 0);   // croix
-        if (cx || cy || lx || ly || rx || ry || padFire || padVise || padStep) usePad = true;
-        if (api.roguelite) {                         // croix : lampe (haut), soin (bas), sac (gauche) ; Select : carte ; clic du stick gauche : accroupi ; X : fouiller
-          const haut = btn(g, 12), bas = btn(g, 13), sel = btn(g, 8), l3 = btn(g, 10), sac = btn(g, 14);
-          if (haut && !padLampe) lampeReq = true; if (bas && !padSoin) soinReq = true; if (sel && !padCarte) carteReq = true;
+        padPied = pied; padCrosse = crosse; padCac = rb; padLancer = lancer; padAchever = doigt ? achever : rb; padSuivant = suivant; padPrecedent = precedent; padRecharge = recharge; padLaser = laser; padGrenade = grenade;   // LT relâché, bouton encore tenu : rien de plus
+        if (lx || ly || rx || ry || padFire || padVise || padStep) usePad = true;
+        if (api.roguelite) {                         // croix : lampe (haut), sac (bas) ; Y : soin ; Select : carte ; clic du stick gauche : accroupi ; X : fouiller
+          const haut = btn(g, 12), soin = btn(g, doigt ? 13 : 3), sel = btn(g, 8), l3 = btn(g, 10), sac = btn(g, doigt ? 14 : 13);   // au doigt, les numéros de tactile.js
+          if (haut && !padLampe) lampeReq = true; if (soin && !padSoin) soinReq = true; if (sel && !padCarte) carteReq = true;
           if (l3 && !padAccroupi) accroupiReq = true; if (sac && !padSac) sacReq = true;
           // au doigt, recharger et fouiller ont chacun leur bouton (tactile.js)
           const inter = g.tactile ? btn(g, 16) : recharge; if (inter && !padInter) interReq = true;
-          if (haut || bas || sel || l3 || inter || sac) usePad = true;
-          padLampe = haut; padSoin = bas; padCarte = sel; padAccroupi = l3; padInter = inter; padSac = sac;
+          if (haut || soin || sel || l3 || inter || sac) usePad = true;
+          padLampe = haut; padSoin = soin; padCarte = sel; padAccroupi = l3; padInter = inter; padSac = sac;
           if (lx || ly) out.marche = Math.hypot(lx, ly) < .65;   // stick à moitié poussé : il marche
-        } else { sx += cx; sy += cy; }
+        }
         if (lx || ly) stick = stickToWorld(lx, ly);
         if (rx || ry) aimStick = [rx, ry];
       } else padPied = padCrosse = padCac = padLancer = padAchever = padSuivant = padPrecedent = padRecharge = padLaser = padGrenade = padLampe = padSoin = padCarte = padAccroupi = padInter = padSac = false;
@@ -136,7 +133,7 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         if (aimStick) { const [x, y] = stickToWorld(aimStick[0], aimStick[1]), l = Math.hypot(x, y) || 1; lastAim = [x / l, y / l]; }
         else if (ml > .3) { const l = Math.hypot(out.moveX, out.moveY) || 1; lastAim = [out.moveX / l, out.moveY / l]; }
         out.aimX = player.x + lastAim[0] * portee; out.aimY = player.y + lastAim[1] * portee;
-        out.fire = padFire || m.down || frappe; out.vertical = padVertical || frappe && !m.down; out.vise = padVise;
+        out.fire = padFire || m.down; out.vise = padVise;
         // il ne met en joue que le stick vraiment poussé (VISE_ACTIF, en tout sens) : un stick qui dérive au repos ne compte pas
         const vise = aimStick && Math.hypot(aimStick[0], aimStick[1]) > VISE_ACTIF;
         viseN = vise || out.fire || padVise ? VISE_TENUE : Math.max(0, viseN - 1);
@@ -149,9 +146,9 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
           if (l > 1) lastAim = [(gx - player.x) / l, (gy - player.y) / l];
           out.aimX = player.x + lastAim[0] * VISEE_MAX; out.aimY = player.y + lastAim[1] * VISEE_MAX; out.borne = true;   // toujours à la même distance
         }
-        out.fire = m.down || frappe;
-      } else out.fire = m.down || frappe;
-      if (!usePad || !g) { out.vertical = frappe && !m.down; out.vise = !!m.droit && !frappe; }
+        out.fire = m.down;
+      } else out.fire = m.down;
+      if (!usePad || !g) out.vise = !!m.droit;
       out.weaponStep = Math.max(-1, Math.min(1, stepReq + padStep));
       stepReq = 0;
       out.reload = reloadReq; out.laser = laserReq; out.grenade = grenadeReq; out.pied = piedReq; out.crosse = crosseReq; out.cac = cacReq; out.lancer = lancerReq; out.achever = acheverReq; reloadReq = laserReq = grenadeReq = piedReq = crosseReq = cacReq = lancerReq = acheverReq = false;

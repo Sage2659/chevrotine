@@ -78,7 +78,7 @@ export function createGame(map, rng = Math.random) {
   const ville = map.spawnMode === 'roam';
   const state = {
     map, rng, time: 0,
-    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0, cdVertical: 0, rvx: 0, rvy: 0 },   // dispersion : weapons.js ; grenades : grenades.js
+    player: { x: map.start[0], y: map.start[1], r: PLAYER_R, angle: 0, hp: PLAYER_HP, walk: 0, moving: false, weapon: 'pistol', dispersion: 1, lastHit: -99, z0: 0, grenades: GRENADES_DEPART, grenadeCd: 0, rvx: 0, rvy: 0 },   // dispersion : weapons.js ; grenades : grenades.js
     grenades: [],
     enemies: [], chutes: [], projetes: [], bullets: [], eshots: [], gibs: [],   // eshots : crachats acides ; gibs : morceaux (gibs.js)
     // barils : ceux de la carte (le rendu les masque par indice). Un baril explosé reste dans la liste
@@ -563,7 +563,7 @@ function updatePlayer(state, input, dt) {
   if (input.pied && !range && !(p.execT > 0)) coupDePied(state);
   if (input.crosse && !range && !(p.execT > 0) && !(p.piedT >= 0)) corpsACorps(state);
   if (input.lancer && !range && state.rogue) lancerArme(state);
-  if (!avancerPied(state, dt) && input.fire && !range && !(p.execT > 0)) fire(state, !!input.vertical);
+  if (!avancerPied(state, dt) && input.fire && !range && !(p.execT > 0)) fire(state);
   if (input.grenade && !range) lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y);
   if (state.rogue) actionsRogue(state, input, dt);
 }

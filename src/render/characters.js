@@ -85,7 +85,7 @@ export function createCharacter(loadedPack, role, outfit) {
   let pose, vise = false;                          // pose : undefined = pas encore créée, null = impossible
   const geste = { recul: 0, recharge: -1, coup: 0, cap: 0, sens: 1, incline: 0, avance: 0, vrille: 0, repos: 0 };
   let reposVoulu = 0;                              // 1 : arme à feu baissée (il ne vise pas), atteint en ~0,2 s   // voir aimPose.js
-  let coupT = Infinity, coupDemi = 0, coupTenu = 0, armeT = Infinity, armeD = 1, armeFrappe = false;   // armeFrappe : l'élan a déjà porté l'arme au sol   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
+  let coupT = Infinity, coupDemi = 0, coupTenu = 0;   // coup en cours : s depuis le départ, demi-arc (rad), s avant le retour en garde
   // posture du corps entier : bascule vers l'avant (rad), hauteur et avance (unités de jeu) ; élan : la même chose, d'un coup
   const base = body.position.clone(), post = { bascule: 0, haut: 0, avance: 0 }, but = { bascule: 0, haut: 0, avance: 0 }, elan = { bascule: 0, avance: 0 };
   let reac = null, reacF = 0;                      // réaction en cours { zone, t } ; reacF : son intensité à cette image, 0 à 1
@@ -357,7 +357,7 @@ export function createCharacter(loadedPack, role, outfit) {
     setPied(u) { pied = u; },
     setCrosse(u) { crosse = u; },
     setRepos(oui) { reposVoulu = oui ? 1 : 0; },
-    setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = geste.derriere = 0; armeFrappe = false; armeT = Infinity; geste.recharge = -1; coupT = Infinity; } },
+    setAiming(oui) { vise = !!oui; if (!vise) { geste.recul = geste.coup = 0; geste.recharge = -1; coupT = Infinity; } },
     // Tir : l'arme recule et se cabre, puis revient. En tir continu elle reste en arrière, sans repartir de
     // zéro. gauche : le coup part de la main gauche (pistolets akimbo) ; muzzleWorld suit.
     kick(force = 1, gauche = false) {
@@ -366,9 +366,7 @@ export function createCharacter(loadedPack, role, outfit) {
     },
     // Coup de mêlée : sens 1, de la droite du héros vers sa gauche ; −1, l'inverse. arc : ouverture totale (rad). tenue : s avant
     // que l'arme revienne en garde ; un nouveau coup avant ce temps repart d'où elle est restée.
-    // Élan du coup vertical : l'arme part d'en bas et monte au-dessus de la tête en `duree` s ; swing(…, 2) l'abat ensuite.
-    armer(arc, duree) { armeT = 0; armeD = duree; armeFrappe = true; coupDemi = arc / 2 + DEPASSE; coupT = Infinity; geste.sens = 1; geste.incline = 2; },
-    swing(sens, arc, tenue, incline = 0) { armeT = Infinity; geste.derriere = 0; geste.sens = sens; geste.incline = incline; coupT = armeFrappe ? DEPART_S + BALAYAGE_S : 0; armeFrappe = false; /* après l'élan, l'arme est déjà au sol : elle y reste */ coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
+    swing(sens, arc, tenue, incline = 0) { geste.sens = sens; geste.incline = incline; coupT = 0; coupDemi = arc / 2 + DEPASSE; coupTenu = Math.max(tenue, DEPART_S + BALAYAGE_S); },
     // Avancement de la recharge, de 0 à 1 ; −1 : aucune.
     setReload(avancement) { geste.recharge = avancement; },
     // Le corps se tourne moins vite que la visée : vrille (rad, autour de la verticale) à ajouter pour le buste, les bras et l'arme.
@@ -414,15 +412,7 @@ export function createCharacter(loadedPack, role, outfit) {
       changer(dt);
       geste.repos += (reposVoulu - geste.repos) * Math.min(1, dt * REPOS_VITESSE);
       if (vise && modeles.length) {
-        if (armeT < armeD) {
-          // élan du coup vertical, calé sur le saut : la montée (bras et arme du bas jusqu'au-dessus de la tête, dans le dos)
-          // finit à l'apogée ; la descente accélère et touche le sol avec les pieds (fin de l'élan).
-          armeT += dt; const u = Math.min(1, armeT / armeD);
-          if (u < .5) { const s = lisse01(u / .5); geste.cap = coupDemi * (1 - 2 * s); geste.avance = 1 - s; geste.derriere = s; }
-          else { const d = (u - .5) / .5, s = d * d; geste.cap = coupDemi * (2 * s - 1); geste.avance = s; geste.derriere = 1 - lisse01(Math.min(1, d * 1.5)); }
-          geste.coup = Math.min(1, geste.coup + dt / .1);
-          if (armeT >= armeD) { geste.cap = coupDemi; geste.avance = 1; geste.derriere = 0; }
-        } else if (coupT < Infinity) {
+        if (coupT < Infinity) {
           coupT += dt;
           const x = Math.min(1, Math.max(0, (coupT - DEPART_S) / BALAYAGE_S));
           geste.cap = geste.sens * coupDemi * (1 - 2 * (1 - x) * (1 - x));   // part vite, ralentit au bout

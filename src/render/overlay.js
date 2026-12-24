@@ -13,8 +13,6 @@ import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { RARETES } from '../sim/inventaire.js';
 import { talent } from '../sim/base.js';
 import { toucheArme, THEME } from './hud.js';
-import { VERTICAL, victime } from '../sim/weapons.js';
-import { VUE } from '../sim/furtif.js';
 import { REANIME_S } from '../sim/coop.js';
 import { invite, QUARTIERS } from '../sim/abri.js';
 import { etape, missionDe } from '../sim/missions.js';
@@ -214,14 +212,6 @@ export function createOverlay(canvas, opts = {}) {
   const echelle = c => c.verbe ? `${c.verbe} ${c.nom}` : c.versToit ? `Monter ${c.dans || 'sur le toit'}` : `Descendre ${/cabane/.test(c.nom) ? 'de la cabane' : 'du toit'}`;
   const verbeDe = c => c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
-  // Un zombie à portée d'assassinat (weapons.js : victime) : la touche au-dessus de lui ; elle vire au rouge pendant qu'il réagit.
-  function assassinat(state, view) {
-    const e = victime(state); if (!e) return; const [x, y] = view.groundToScreen(e.x, e.y, (e.crawl || e.chute || e.auSol > 0 ? 34 : 84) + (e.z0 || 0));
-    const doigt = opts.auDoigt && opts.auDoigt(), t = doigt ? 'TUER' : opts.manette && opts.manette() ? 'LT + RB' : 'X', debout = !(e.crawl || e.chute || e.auSol > 0), f = !debout ? 0 : e.etat === 'alerte' ? 1 : Math.min(1, (e.vuT || 0) / VUE.vuS);
-    ctx.font = `800 13px ${POLICE}`; const l = ctx.measureText(t).width + 14, h = 20;
-    ctx.fillStyle = 'rgba(8,8,10,.78)'; ctx.fillRect(x - l / 2, y - h / 2, l, h); if (f > 0) { ctx.fillStyle = 'rgba(255,60,40,.6)'; ctx.fillRect(x - l / 2, y - h / 2, l * f, h); }
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffd24a'; ctx.strokeRect(x - l / 2, y - h / 2, l, h); ctx.fillStyle = '#fff'; ctx.fillText(t, x, y + 1);
-  }
   // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
   function rogue(state, view) {
     const r = state.rogue, p = state.player, touche = opts.auDoigt && opts.auDoigt() ? '' : opts.manette && opts.manette() ? 'X · ' : 'E · ';
@@ -289,7 +279,7 @@ export function createOverlay(canvas, opts = {}) {
         else if (e.type === 'waveEnd') banniere('VAGUE TERMINÉE', `Bonus +${e.bonus}`, VERT, 2.6);
         else if (e.type === 'laserNiveau') {
           const sous = e.niveau === 1 ? (state.laser.actif ? 'Obtenue' : 'Obtenue, mais éteinte') : `Niveau ${e.niveau} · porte plus loin, tirs plus serrés`;
-          banniere(e.niveau === 1 ? 'VISÉE LASER' : 'LASER AMÉLIORÉ', sous + (petit ? (state.laser.actif && e.niveau > 1 ? '' : ' · bouton LASER') : e.niveau === 1 ? ' · touche L ou clic du stick droit' : state.laser.actif ? '' : ` · éteint (${opts.manette && opts.manette() ? 'clic du stick droit' : 'touche L'})`), ROUGE, 3.4);
+          banniere(e.niveau === 1 ? 'VISÉE LASER' : 'LASER AMÉLIORÉ', sous + (petit ? (state.laser.actif && e.niveau > 1 ? '' : ' · bouton LASER') : e.niveau === 1 ? ' · touche L ou bouton B' : state.laser.actif ? '' : ` · éteint (${opts.manette && opts.manette() ? 'bouton B' : 'touche L'})`), ROUGE, 3.4);
         } else if (e.type === 'unlock') {
           banniere('NOUVELLE ARME', `${WEAPONS[e.weapon].name}  ·  ${petit ? 'dans la barre du bas' : `touche ${toucheArme(WEAPON_LIST.findIndex(w => w.id === e.weapon))}`}`, VERT, 3);
         }
@@ -301,15 +291,9 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
-      if (state.rogue && !state.over) { rogue(state, view); if (!state.rogue.abri) assassinat(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view); }
+      if (state.rogue && !state.over) { rogue(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view); }
       const J = state.joueurs || [state.player], coop = J.length > 1;
       for (const p of J) {
-        const cdv = p.cdVertical, w = WEAPONS[p.weapon];
-        if (cdv > 0 && w && w.type === 'melee' && !state.over && !p.aTerre) {   // coup vertical pas prêt : un anneau se remplit sous le héros
-          const [sx, sy] = view.groundToScreen(p.x, p.y, 0), f = 1 - cdv / VERTICAL.attente;
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, 0, TAU); ctx.stroke();
-          ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.ellipse(sx, sy, 22, 11, 0, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
-        }
         if (!coop || state.over) continue;
         // à deux : J1 / J2 au-dessus de chacun ; à terre, l'anneau de la réanimation
         const c = p.n ? COULEUR_J2 : COULEUR_J1, [tx, ty] = view.groundToScreen(p.x, p.y, p.aTerre ? 30 : 92 + (p.z0 || 0));
