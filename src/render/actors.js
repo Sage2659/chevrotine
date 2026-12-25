@@ -56,6 +56,7 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 // Zombie au sol : bascule (rad), hauteur, recul du corps (tête au point simulé : elle atteint
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
+const DOS = [-84 * Math.PI / 180, 7, 30];  // sur le dos (duel : baroud d'honneur) : la tête derrière lui
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
 const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de direction tourne en ~0,4 s
 const HORS_VUE = 3.5 * 48;                  // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
@@ -84,7 +85,8 @@ export function createActors(scene, packId, opts = {}) {
   const corpses = opts.corpses || createCorpses(scene), gibs = createGibs(scene);
   const vivants = new Map();               // id → acteur
   let pack = null, idCourant = null, demande = 0, stamp = 0, foule = false, hero = null, hero2 = null;   // hero2 : le héros 2, à deux (coop.js)
-  let look = opts.look || null, lookPret = null, look2Pret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène
+  let look = opts.look || null, look2 = null, lookPret = null, look2Pret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène ; look2 : celui du héros 2, s'il a été choisi (duel)
+  const tenue2 = () => look && (look2 || lookJoueur2(look));
 
   // variante : tenue du rôle (0) ou l'une de ses variantes (packs.js : varianteDe) ; ancien : le héros de la partie précédente, devenu zombie (sim/tombe.js)
   function makeCharacter(role, type, lp = pack, variante = 0, lookHeros = look, ancien = false) {
@@ -107,7 +109,7 @@ export function createActors(scene, packId, opts = {}) {
     lookPret = look && lp.roles.hero.desc.outfit ? preparerLook(lp, look) : null;
     if (avant) avant.liberer();
     const avant2 = look2Pret;
-    look2Pret = look && lp.roles.hero.desc.outfit ? preparerLook(lp, lookJoueur2(look)) : null;   // prêt avant la 1re partie à deux
+    look2Pret = look && lp.roles.hero.desc.outfit ? preparerLook(lp, tenue2()) : null;   // prêt avant la 1re partie à deux
     if (avant2) avant2.liberer();
     if (lookPret && opts.voxel !== false) gibs.heros(lp, [lookPret.geometry, look2Pret.geometry]);   // ses morceaux, à sa tenue
   }
@@ -158,6 +160,12 @@ export function createActors(scene, packId, opts = {}) {
     a.coup = Math.max(0, a.coup - dt);
   }
 
+  // Baroud d'honneur, tombé sur le dos : il se pousse des talons, l'un après l'autre des genoux qui plient.
+  function gisant(a, p, dt) {
+    const c = a.character; if (!a.sol) { a.sol = true; a.pousse = 0; c.setPosture(DOS[0], DOS[1], DOS[2]); }
+    if (a.clip !== 'idle') { c.play('idle', { fade: .2 }); a.clip = 'idle'; }
+    c.setRampe(false); c.setSpeed(1); a.pousse += dt * Math.min(1.4, .35 + a.v / 26); c.setPlie(7 + 6 * Math.sin(a.pousse * 5)); c.setElan(.05 * Math.sin(a.pousse * 5), 0);
+  }
   // À terre (game.js : e.chute) : renversé, en train de se relever ou de tomber sans jambes, le personnage EST son corps physique
   // (ragdoll.js, tiré par des fils pour se relever : marionnette.js). Rendu à l'animation, il part de la dernière pose du ragdoll.
   function animate(a, x, y, z0, ang, anim, dt, e = null) {
@@ -189,7 +197,8 @@ export function createActors(scene, packId, opts = {}) {
     o.position.set(x, z0 || 0, y);                // z0 : monté sur un tas de corps
     if (a.fonduP) { a.fonduDec = a.fonduP.sub(o.position); a.fonduP = null; }   // où était le corps tombé, par rapport à ses pieds
     o.rotation.y = Math.PI / 2 - ang;
-    if (e && e.crawl) ramper(a, e, dt);
+    if (e && e.agonie && e.agonie.dos) gisant(a, e, dt);
+    else if (e && e.crawl) ramper(a, e, dt);
     else {
       if (anim === 'auSol' || anim === 'releve') anim = 'idle';   // sans corps tombé (capsules, tests) : debout
       const clip = recule && !e && anim === 'run' ? 'walk' : clipFor(anim, a.v, a.role === 'hero' ? a.seuil || SEUIL_COURSE_HEROS : SEUIL_COURSE);
@@ -212,7 +221,7 @@ export function createActors(scene, packId, opts = {}) {
       if (a.crachat > 0) a.crachat = Math.max(0, a.crachat - dt);
       const salut = a.crachat > 0 ? Math.sin(a.crachat / CRACHAT_S * Math.PI) * SALUT : 0;   // tout le corps se penche, puis revient
       a.fente = Math.max(0, (a.fente || 0) - dt); const fente = Math.sin(a.fente / FENTE_S * Math.PI), ramasse = e.crawl && e.frappeT > 0 ? 7 * (1 - e.frappeT / e.armeS) : 0;   // il se jette en avant ; un rampant recule avant de bondir
-      a.character.setElan(e.crawl ? 0 : salut + fente * .3, Math.sin(a.coup / COUP_S * Math.PI) * BOND * (ramasse ? 0 : 1) + fente * 9 - ramasse + (e.crawl ? salut * 20 : 0));
+      if (!(e.agonie && e.agonie.dos)) a.character.setElan(e.crawl ? 0 : salut + fente * .3, Math.sin(a.coup / COUP_S * Math.PI) * BOND * (ramasse ? 0 : 1) + fente * 9 - ramasse + (e.crawl ? salut * 20 : 0));
       applyMissing(a.character, lossesOf(e));
     }
     a.anim = anim;
@@ -315,7 +324,7 @@ export function createActors(scene, packId, opts = {}) {
     for (let i = 0, n = 0; i < state.corpses.length && n < ADOPTIONS; i++) {
       const c = state.corpses[i];
       if (corpses.has(c)) continue;
-      const ch = makeCharacter(c.type, c.type, pack, varianteDeId(c.id, c.type), c.heros && look ? lookJoueur2(look) : look);
+      const ch = makeCharacter(c.type, c.type, pack, varianteDeId(c.id, c.type), c.heros && look ? tenue2() : look);
       ch.object3D.position.set(c.x, c.z0 || 0, c.y);
       ch.object3D.rotation.y = Math.PI / 2 - (c.ang || 0);
       applyMissing(ch, lossesOf(c));
@@ -341,7 +350,7 @@ export function createActors(scene, packId, opts = {}) {
     hero(j = 0) { const a = j ? hero2 : hero; return a && a.character; },
     // Acteur du héros j, créé au besoin (le héros 2 : sa propre tenue, lookJoueur2).
     heroActeur(j, p = { x: 0, y: 0 }) {
-      if (j) return hero2 || (hero2 = newActor('hero', null, p.x, p.y, undefined, look && lookJoueur2(look)));
+      if (j) return hero2 || (hero2 = newActor('hero', null, p.x, p.y, undefined, tenue2()));
       return hero || (hero = newActor('hero', null, p.x, p.y));
     },
     personnageDe(id) { const a = vivants.get(id); return a ? a.character : null; },
@@ -433,7 +442,12 @@ export function createActors(scene, packId, opts = {}) {
       if (!pack) return;
       retenirLook(pack);
       if (hero) remake(hero);
-      if (hero2) { hero2.lookHeros = lookJoueur2(look); remake(hero2); }
+      if (hero2) { hero2.lookHeros = tenue2(); remake(hero2); }
+    },
+    // Celle du héros 2 ; null : d'après celle du premier (look.js : lookJoueur2).
+    setLook2(neuf) {
+      if (JSON.stringify(neuf || null) === JSON.stringify(look2)) return; look2 = neuf ? { ...neuf } : null;
+      if (!pack) return; retenirLook(pack); if (hero2) { hero2.lookHeros = tenue2(); remake(hero2); }
     },
 
     // Nouvelle partie : libère vivants, héros et cadavres, vide les morceaux. Le pack courant est gardé.

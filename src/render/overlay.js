@@ -24,6 +24,8 @@ import { RANGS } from '../sim/morceaux.js';
 import { dessinerIcone, etincelle } from './icones.js';
 import { cloitre } from '../sim/interieurs.js';
 import { COULEURS_DUEL } from './duel.js';
+import { viseeSecouee } from '../sim/duelChutes.js';
+import { dessinerReticule, dessinerTouche, RETICULE_DEFAUT } from './reticule.js';
 
 // Titres (bannières) en Pixelta, textes en Rubik (hud.js : polices déclarées et chargées).
 const POLICE = 'Rubik,"Segoe UI",system-ui,sans-serif', TITRE = 'Pixelta,"Segoe UI",monospace', TAU = Math.PI * 2;
@@ -128,25 +130,24 @@ export function createOverlay(canvas, opts = {}) {
   // Viseur (¤) : un cercle et quatre traits en diagonale. Il est serré accroupi, plus large en marchant, et s'ouvre à chaque tir
   // (image seulement : la dispersion des balles ne change pas). En recharge, le cercle se remplit. p : le héros du viseur (coop :
   // chacun le sien) ; couleur : la sienne.
-  const VISEUR = { accroupi: 4.8, repos: 5.6, marche: 6.4, tir: 3.8, trait: 3.6 }, ouvertures = new Map();   // px ; ouvertures : héros → { r, tir, cd }
+  // Duel : la forme et la couleur choisies avant la partie (opts.reticule(n)) ; touché, il tremble avec la visée ; ses coups qui portent y sont marqués.
+  const VISEUR = { accroupi: 4.8, repos: 5.6, marche: 6.4, tir: 3.8 }, touches = [null, null], ouvertures = new Map();   // px ; ouvertures : héros → { r, tir, cd }
   function viseur(state, x, y, dt, p = state.player, couleur = '#f2f6f5') {
     const w = WEAPONS[p.weapon], a = (p.arsenal || state.arsenal)[w.id], o = ouvertures.get(p.n || 0) || { r: VISEUR.repos, tir: 0, cd: 0, arme: w.id };
     if (o.arme === w.id && a.cd > o.cd + 1e-6) o.tir = Math.min(1, o.tir + .32 + Math.min(.6, w.rate || 0));   // un coup vient de partir : une arme lente ouvre d'un coup, une rapide petit à petit
     o.arme = w.id; o.cd = a.cd; o.tir *= Math.exp(-3.2 * dt);
     o.r += ((p.accroupi ? VISEUR.accroupi : p.moving ? VISEUR.marche : VISEUR.repos) + VISEUR.tir * o.tir - o.r) * (1 - Math.exp(-30 * dt)); ouvertures.set(p.n || 0, o);
-    const r = o.r, d = (r - .4) * Math.SQRT1_2, f = d + VISEUR.trait * Math.SQRT1_2, recharge = w.mag && !p.porte && a.reloadT > 0;
-    const trace = () => {
-      ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU);
-      for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(x + i * d, y + j * d); ctx.lineTo(x + i * f, y + j * f); }
-      ctx.stroke();
-    };
-    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(8,12,14,.42)'; trace();
-    if (recharge) {
-      const b = reglee(w, a), n = b.mag, fait = (b.parCartouche ? a.mag + 1 - a.reloadT / b.reload : a.mag + (Math.min(n, a.ammo) - a.mag) * (1 - a.reloadT / b.reload)) / n;
-      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(190,196,200,.45)'; trace(); ctx.lineWidth = 2; ctx.strokeStyle = ORANGE; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, Math.min(1, fait))); ctx.stroke();
-    } else { ctx.lineWidth = 1.5; ctx.strokeStyle = couleur; trace(); }
-    ctx.restore();
+    const reglage = state.duel && opts.reticule && opts.reticule(p.n || 0) || RETICULE_DEFAUT; let recharge = null;
+    if (w.mag && !p.porte && a.reloadT > 0) { const b = reglee(w, a), n = b.mag; recharge = (b.parCartouche ? a.mag + 1 - a.reloadT / b.reload : a.mag + (Math.min(n, a.ammo) - a.mag) * (1 - a.reloadT / b.reload)) / n; }
+    dessinerReticule(ctx, x, y, reglage.ouverture === 'fixe' ? VISEUR.repos : o.r, reglage, { couleur, recharge });
   }
+  // Ce que le coup reçu a décalé, à l'écran : le viseur va où partent vraiment ses balles.
+  const _s = [0, 0];
+  function secousse(state, view, p, v) {
+    _s[0] = _s[1] = 0; if (!v || !p.tremble) return _s; const [x, y] = viseeSecouee(p, state.time, v[0], v[1]); if (x === v[0] && y === v[1]) return _s;
+    const a = view.groundToScreen(v[0], v[1], v[2]), b = view.groundToScreen(x, y, v[2]); _s[0] = b[0] - a[0]; _s[1] = b[1] - a[1]; return _s;
+  }
+  function marquer(n, x, y, dt) { const t = touches[n]; if (!t) return; if (!dessinerTouche(ctx, x, y, 7, t.t, t.mort)) touches[n] = null; else t.t += dt; }
 
   // ---------- mode roguelite (sim/rogue.js) ----------
   const AIDE_S = 9; let aideT = 0;                  // le rappel des commandes de la glacière s'efface après quelques secondes
@@ -290,6 +291,7 @@ export function createOverlay(canvas, opts = {}) {
         else if (e.type === 'joueurReleve') banniere(`JOUEUR ${e.n + 1} RELEVÉ`, '', VERT, 1.8);
         else if (e.type === 'duelCompte') banniere(String(e.n), `Premier à ${state.duel.but} · ${state.map.ouArmes}`, ORANGE, .95);
         else if (e.type === 'duelDepart') banniere('COMBAT !', '', VERT, 1);
+        else if (e.type === 'duelTouche') { const t = touches[e.n]; touches[e.n] = { t: 0, mort: e.mort || !!t && t.mort && t.t < .1 }; }
         else if (e.type === 'duelMort' && (!state.duel.bot || !e.par)) texteFlottant(e.x, e.y, '+1', JAUNE, 22, 1);
         else if (e.type === 'start') banniere('BRESSUIRE', '28 rue Duguesclin · tenez bon', ORANGE, 3.2);
         else if (e.type === 'waveEnd') banniere('VAGUE TERMINÉE', `Bonus +${e.bonus}`, VERT, 2.6);
@@ -336,14 +338,17 @@ export function createOverlay(canvas, opts = {}) {
         if (b.t <= 0) bannieres.shift(); else dessinerBanniere(b, state);
       }
       if (state.over) return;
-      const p1 = J[0], c1 = state.duel ? (state.duel.bot ? undefined : COULEURS_DUEL[0]) : coop ? COULEUR_J1 : undefined;
-      if (!p1.aTerre) {
-        if (souris) viseur(state, souris[0], souris[1], dt, p1, c1);
-        else if (visee) { const [x, y] = view.groundToScreen(visee[0], visee[1], visee[2]); viseur(state, x, y, dt, p1, c1); }
+      const J2 = J[1], p1 = J[0], c1 = state.duel ? (state.duel.bot ? undefined : COULEURS_DUEL[0]) : coop ? COULEUR_J1 : undefined;
+      if (souris || visee) {
+        const [dx, dy] = secousse(state, view, p1, visee), [x, y] = souris || view.groundToScreen(visee[0], visee[1], visee[2]);
+        if (!p1.aTerre) viseur(state, x + dx, y + dy, dt, p1, c1); marquer(0, x + dx, y + dy, dt);
       }
-      if (visee2 && coop && !J[1].aTerre) { const [x, y] = view.groundToScreen(visee2[0], visee2[1], visee2[2]); viseur(state, x, y, dt, J[1], state.duel ? COULEURS_DUEL[1] : COULEUR_J2); }
+      if (visee2 && coop) {
+        const [dx, dy] = secousse(state, view, J2, visee2), [x, y] = view.groundToScreen(visee2[0], visee2[1], visee2[2]);
+        if (!J2.aTerre) viseur(state, x + dx, y + dy, dt, J2, state.duel ? COULEURS_DUEL[1] : COULEUR_J2); marquer(1, x + dx, y + dy, dt);
+      }
     },
-    reset() { bannieres.length = 0; etincelles.clear(); for (const f of textes) f.vie = 0; },
+    reset() { bannieres.length = 0; touches[0] = touches[1] = null; etincelles.clear(); for (const f of textes) f.vie = 0; },
     stats() { return { bannieres: bannieres.map(b => ({ texte: b.texte, sous: b.sous })), textes: textes.reduce((n, f) => n + (f.vie > 0 ? 1 : 0), 0), liste: textes.filter(f => f.vie > 0).map(f => ({ texte: f.texte, x: f.x, h: f.h })) }; },
   };
 }

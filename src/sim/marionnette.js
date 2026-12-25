@@ -8,9 +8,10 @@
 //   releve : renversé sur le dos, il s'assoit, pousse sur ses jambes, manque de retomber, se redresse, la tête pendante d'abord ;
 //   genoux : (mort lente) s'affaisse à genoux, oscille, puis tombe en avant ;
 //   pas    : (mort lente) quelques pas titubants de marionnette, penché de plus en plus, puis s'effondre en avant ;
-//   rampe  : (mort lente) tombe en avant, puis se traîne un peu sur les mains.
-export const DUREES = { releve: 1.5, genoux: 1.8, pas: 1.6, rampe: 3 };
-const LACHE = { releve: Infinity, genoux: .72, pas: 1, rampe: 1 };   // part de la durée où les fils lâchent ; relevé : tenu jusqu'à relever() (ragdoll.js)
+//   rampe  : (mort lente) tombe en avant, puis se traîne un peu sur les mains ;
+//   debout : (duel) mort, il reste debout, ballant ; chaque balle le secoue (secouerDebout) ; à la jeu.max-ième, ou au bout du temps, il s'écroule dans le sens du dernier coup.
+export const DUREES = { releve: 1.5, genoux: 1.8, pas: 1.6, rampe: 3, debout: 2.6 };
+const LACHE = { releve: Infinity, genoux: .72, pas: 1, rampe: 1, debout: .99 };   // part de la durée où les fils lâchent ; relevé : tenu jusqu'à relever() (ragdoll.js)
 // rampe : il se traîne à VITESSE_TRAINE (u/s, régulier, sans élan qui s'accumule), TRAINE_MAX × H au plus ; une main par MAIN_S s.
 const PAS_S = .55, VITESSE_PAS = 30, VITESSE_TRAINE = 6, TRAINE_MAX = .3, MAIN_S = 1.2;
 
@@ -35,6 +36,16 @@ export function lancerJeu(c, mode) {
 
 function pousser(c, i, m) { const j = c.jeu, p = c.pts[i]; p.ox -= j.fx * m / 60; p.oy -= j.fy * m / 60; }   // élan (unités/s) vers l'avant
 
+// Une balle de plus dans un mort encore debout : le haut du corps part, les fils mollissent un instant, il recule d'un pas. Vrai s'il tombe.
+export function secouerDebout(c, ang, force, fin = false) {
+  const j = c.jeu, ux = Math.cos(ang), uy = Math.sin(ang), H = c.H; j.coups = (j.coups || 0) + 1; j.mou = .16; j.fx = ux; j.fy = uy; j.touche = true;
+  [1, 1, .5, 1.2, 1.2, 0, 0].forEach((k, i) => { c.pts[i].ox -= ux * force * k / 60; c.pts[i].oy -= uy * force * k / 60; c.pts[i].oz -= (i === 3 || i === 4 ? 120 : 0) / 60; });
+  const s = j.coups % 2 ? 1 : -1; j.ax += ux * .16 * H - uy * s * .06 * H; j.ay += uy * .16 * H + ux * s * .06 * H;
+  j.t = Math.min(j.t, j.duree * .45);                // encore un moment debout, s'il n'a pas eu son compte
+  if (!fin && j.coups < (j.max || 3)) return false;
+  for (const i of [0, 1, 2]) { c.pts[i].ox -= ux * force * .8 / 60; c.pts[i].oy -= uy * force * .8 / 60; } c.jeu = null; return true;
+}
+
 export function tirerFils(c, dt) {
   const j = c.jeu; if (!j) return false;
   j.t += dt;
@@ -45,7 +56,15 @@ export function tirerFils(c, dt) {
     if (u >= 1) { c.jeu = null; return false; }
     return true;
   }
-  if (j.mode === 'releve') {
+  if (j.mode === 'debout') {                        // pieds écartés, bras ballants, la tête sur la poitrine ; il oscille de plus en plus
+    if (j.gx === undefined) { j.gx = j.fx; j.gy = j.fy; } if (j.mou > 0) j.mou -= dt;
+    const k = j.mou > 0 ? .3 : 1, a = (.02 + .05 * u) * H, gx = j.gx, gy = j.gy, lx = -gy, ly = gx, bx = Math.sin(j.t * 3.1 + c.id) * a, by = Math.sin(j.t * 4.3) * a * .8, plie = lisse(u, .75, 1) * .1 * H;
+    tirer(P[2], j.ax + lx * bx * .5, j.ay + ly * bx * .5, z0 + H * .52 - plie, .24 * k);
+    tirer(P[1], j.ax + gx * (by - .02 * H) + lx * bx, j.ay + gy * (by - .02 * H) + ly * bx, z0 + H * .77 - plie, .3 * k);
+    tirer(P[0], j.ax + gx * (.05 * H + by) + lx * bx * 1.4, j.ay + gy * (.05 * H + by) + ly * bx * 1.4, z0 + H * .94 - plie, .16 * k);   // elle pend un peu
+    for (const [i, s] of [[5, -1], [6, 1]]) tirer(P[i], j.ax + lx * s * .12 * H - gx * s * .04 * H, j.ay + ly * s * .12 * H - gy * s * .04 * H, null, .14);
+    for (const [i, s] of [[3, -1], [4, 1]]) tirer(P[i], j.ax + lx * (s * .19 * H + bx) + gx * .05 * H, j.ay + ly * (s * .19 * H + bx) + gy * .05 * H, z0 + H * .42, .04 * k);
+  } else if (j.mode === 'releve') {
     const zb = z0 + H * (.52 * lisse(u, .25, .9) - .08 * bosse(u, .5, .12));             // pousse, manque de retomber
     const zc = z0 + H * (.35 * lisse(u, 0, .3) + .39 * lisse(u, .3, .95));                // s'assoit, puis se redresse
     const avant = .2 * H * (1 - lisse(u, .6, 1));                                          // penché sur ses pieds, puis droit

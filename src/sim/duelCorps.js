@@ -2,7 +2,7 @@
 //   Seule la chevrotine (chevrotine(arme)) arrache quelque chose, à un vivant comme à un mort ; les autres armes laissent le corps entier.
 //   Une blessure, selon l'endroit touché (membre) : un bras perdu → plus d'arme à deux mains, il ressort le petit pistolet ; une jambe n'est jamais arrachée :
 //   criblée (p.jambe : 'L' ou 'R'), il boite, ralenti, et ne glisse plus.
-//   Un coup mortel sur BAROUD.part : le baroud d'honneur (p.agonie { t, par, arme, ang }). Il rampe à peine, sans rien pouvoir faire ; l'autre vient l'achever
+//   Un coup mortel sur BAROUD.part : le baroud d'honneur (p.agonie { t, par, arme, ang, dos }). Tombé sur le ventre ou sur le dos (dos), il se traîne à peine, sans rien pouvoir faire ; l'autre vient l'achever
 //   (executions.js), ou un tir de plus, ou il se vide de son sang. Tout est rendu à son retour (entier).
 //   allure(p) → part de sa vitesse ; deuxMains(id) ; cause(arme) → ce que ça fait à un corps (gibs.js)
 import { entierDeNouveau, perdreBras } from './mortHeros.js';
@@ -32,7 +32,7 @@ export function membre(state, p, arme, x, y, volee = 0) {
   return null;
 }
 export function tomberEnBaroud(state, p, par, arme, ang) {
-  p.agonie = { t: BAROUD.duree, par: par ? par.n : 1 - p.n, arme, ang }; p.crawl = true; p.hp = 1; p.piedT = -1; p.glisse = null; p.accroupi = false; p.stand = null;
+  p.agonie = { t: BAROUD.duree, par: par ? par.n : 1 - p.n, arme, ang, dos: state.rng() < .5 }; p.crawl = true; p.hp = 1; p.piedT = -1; p.glisse = null; p.accroupi = false; p.stand = null;
   if (cause(arme) === 'heavy' && !p.jambe) p.jambe = state.rng() < .5 ? 'L' : 'R';
   p.angle = (ang ?? p.angle) + Math.PI;                // tombé face à celui qui l'a eu
   state.events.push({ type: 'baroud', x: p.x, y: p.y, n: p.n, ang });

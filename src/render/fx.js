@@ -756,6 +756,7 @@ export function createFx(scene, opts = {}) {
         else if (e.type === 'porteCoup' && e.matiere === 'pierre') { gerbe('debris', e.x, 44, e.y, 8, 30, 120, 90, .8, 1.3, MIETTES.pierre); gerbe('fumee', e.x, 42, e.y, 6, 10, 50, 24, 1.1, 10, POUSSIERE); }
         else if (e.type === 'porteCoup') gerbe('debris', e.x, 40, e.y, 4, 30, 90, 60, .7, 2, MIETTES[e.matiere] || GRIS);
         else if (e.type === 'carExplode') { gerbe('debris', e.x, 24, e.y, 26, 80, 320, 400, 3, 6.5, TOLES.get(e.color) || TOLE); gerbe('fumee', e.x, 20, e.y, 10, 20, 90, 90, 1.8, 15, SUIE); }
+        else if (e.type === 'corpsTouche') { eclabousser(e.x, 44, e.y, 16, 70, 280, 130, 2.8, SANG, e.ang, .45); decal(decSang, e.x + Math.cos(e.ang) * 24, e.y + Math.sin(e.ang) * 24, 46, alea() * 6.28); secouer(3); }   // duel : un mort encore debout
         else if (e.type === 'playerHurt') { gerbe('sang', e.x, HAUT_SANG + (e.z0 || 0), e.y, 4, 30, 110, 100, 3, 2.4, SANG); secouer(6);
           if (e.mort) { gerbe('sang', e.x, HAUT_SANG + (e.z0 || 0), e.y, 40, 40, 260, 260, 3, 3, SANG); decal(decSang, e.x, e.y, 90, alea() * 6.28); } }
       }

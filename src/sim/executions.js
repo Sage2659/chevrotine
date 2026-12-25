@@ -107,7 +107,7 @@ export const executable = (state, e) => !!state.rogue && !e.dead && !e.tenu && !
 
 // Où frapper : la tête du corps tombé, celle du rampant (son point simulé ; un joueur à terre, lui, a la tête devant), ou la victime debout.
 const TETE_JOUEUR = 25;                              // unités
-const tete = e => (e.chute ? e.chute.pts[0] : e.agonie ? { x: e.x + Math.cos(e.angle) * TETE_JOUEUR, y: e.y + Math.sin(e.angle) * TETE_JOUEUR } : e);
+const tete = e => (e.chute ? e.chute.pts[0] : e.agonie ? { x: e.x + Math.cos(e.angle) * TETE_JOUEUR * (e.agonie.dos ? -1 : 1), y: e.y + Math.sin(e.angle) * TETE_JOUEUR * (e.agonie.dos ? -1 : 1) } : e);   // sur le dos : les pieds devant
 
 export function commencerExecution(state, e, arme) {
   const p = state.player, M = state.rogue || state.duel, vus = M.execVus || (M.execVus = {}), cle = arme + (aTerre(e) ? ' sol' : ''), genre = genreExecution(arme, e, vus[cle] || 0, !!state.duel), G = GENRES[genre];

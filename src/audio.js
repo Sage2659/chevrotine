@@ -213,7 +213,7 @@ export function createAudio(opts = {}) {
         else if (state && state.duel && SONS_DUEL[e.type]) api.play(SONS_DUEL[e.type], echelle);
         else if (e.type === 'coupPied') { if (!state || !state.rogue) { api.play('bat', echelle); if (e.hits) api.play(e.crosse ? 'crosse' : 'coupPied', echelle); } }   // roguelite : déjà dans sonsBrefs
         else if (e.type === 'execCoup') { if (e.genre === 'decapite') api.play('katana', echelle); if (!e.tir) api.play(e.cut ? 'tranche' : 'choc', echelle); }   // roguelite : exécution
-        else if (e.type === 'hit' || e.type === 'hitCadavre') { api.play(IMPACTS[e.cause] && IMPACT_DE[e.weapon] || IMPACTS[e.cause] || 'hit', echelle); if (e.type === 'hitCadavre' && IMPACTS[e.cause]) api.play('coupSaute', echelle); }
+        else if (e.type === 'hit' || e.type === 'hitCadavre' || e.type === 'corpsTouche') { api.play(IMPACTS[e.cause] && IMPACT_DE[e.weapon] || IMPACTS[e.cause] || 'hit', echelle); if (e.type === 'hitCadavre' && IMPACTS[e.cause]) api.play('coupSaute', echelle); }
         else if (e.type === 'playerHurt') api.play(e.mort ? 'herosMort' : 'hurt', echelle);
         else if (e.type === 'dismember') differes.push({ dans: MORCEAUX_S, nom: 'morceauxSol', v: .6 });
         else if (e.type === 'eclatCadavre') api.play('splat', echelle);

@@ -51,6 +51,8 @@ import { aAchever } from './sim/duelCorps.js';
 import { createDuelHud } from './render/duelHud.js';
 import { createChoixLaser, createLaser } from './render/laser.js';
 import { createVisee } from './render/visee.js';
+import { createLunette } from './render/lunette.js';
+import { createReglagesDuel } from './reglagesDuel.js';
 import { createOverlay } from './render/overlay.js';
 import { createAudio } from './audio.js';
 import { createVibrations } from './vibrations.js';
@@ -165,7 +167,7 @@ try {
   view.resize();
   const resolution = DIRECT || prForce > 0 ? null : createResolution(e => { if (image && e <= .8) image.leger = true; view.setResolution(e); });   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer), portraits = createPortraits(view.renderer);
-  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
+  const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire(), reticule: n => reglagesDuel.viseur(n) }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee, temps: () => devManche.temps });
   const douilles = createDouilles(view.scene, { surSol: genre => audio.play(genre === 'rouge' ? 'douilleRouge' : 'douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
   hud.setStyle(`qualité ${QUALITE}`);
@@ -203,6 +205,7 @@ try {
   const roues = ['milieu', 'gauche', 'droite'].map(place => createRoue(document.body, { place, son: nom => audio.play(nom) }));   // Y tenu : une seule, ou une par joueur
   const killcam = createKillcam(view.scene), duelRendu = createDuelRendu(view.scene);
   const duelHud = createDuelHud(document.body, { invite: p => (TACTILE ? 'PIED' : p.n || input.manetteUtilisee() ? 'X' : 'E') });
+  const reglagesDuel = createReglagesDuel(), optique = createLunette(view), joues = [false, false];   // ce qui a été choisi avant le duel ; la lunette du sniper, ouverte à qui vise
   const contreOrdi = () => !!state.duel && state.duel.bot;   // duel : l'autre héros est joué par l'ordinateur, la vue reste au premier
   const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam };
 
@@ -215,7 +218,7 @@ try {
       if (monde.id !== id || !actors.isReady()) await peindre();
       await chargerCarte(id, GENEREES.includes(id) && !meme, quartier); await pret;   // roguelite : un nouveau quartier à chaque partie, le même d'un morceau à l'autre
       if (GENEREES.includes(id)) activer(monde.map, meme ? morceau : MORCEAU >= 0 ? MORCEAU : premier(monde.map).id, { rang: suite ? suite.sac.rang : RANG, quartier, special: suite ? suite.vers.special || (typeof suite.vers === 'string' && suite.vers !== 'abri' ? tirerSpecial(Math.random, suite.sac.speciaux) : null) : SPECIAL });
-      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: suite ? !!suite.sac.j2 : coopVoulue, suite: suite && suite.sac, depart: !suite && monde.map.mode === 'roguelite' ? refuge.preparer() : null, compagnon: chienSauve() }); if (!suite) seulePad = manettes() < 2;   // manche sur mesure : seulement à la partie lancée
+      nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: suite ? !!suite.sac.j2 : coopVoulue, suite: suite && suite.sac, depart: !suite && monde.map.mode === 'roguelite' ? refuge.preparer() : null, compagnon: chienSauve() }); if (state.duel) state.duel.but = reglagesDuel.but(); actors.setLook2(state.duel ? reglagesDuel.look2() : null); if (!suite) seulePad = manettes() < 2;   // manche sur mesure : seulement à la partie lancée
       if (aDeux() && !contreOrdi() && pack && !modelesKO) garde('Portraits', () => hud.portraits(portraits.prendre(pack, look)));
       if (state.rogue && !suite) state.rogue.quartier = quartier;
       if (state.rogue) { poserTombe(state, tombeau.lire()); speciaux.preparer(state, pack); }
@@ -250,7 +253,7 @@ try {
     refuge, surRefuge: nom => audio.play({ batir: 'unlock', recolte: 'pickup', refus: 'empty' }[nom] || 'option'),
     partie, records, carte: params.get('carte') ? CARTE : choixGarde.carte, aDeux: choixGarde.aDeux, surChoix: c => { try { localStorage.setItem(CLE_CHOIX, JSON.stringify(c)); } catch { /* stockage refusé */ } }, look, son, points, recharge, dev, tactile: TACTILE,
     coop: { choisir(oui) { coopVoulue = !!oui; }, manettes }, autoPause: !DIRECT, bilan: () => bilan,
-    surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
+    duel: reglagesDuel, surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
     surReessayer(id) { if (globalThis.top !== globalThis) { location.reload(); return; } const u = new URL(location.href); u.searchParams.set('carte', id); u.searchParams.set('entree', '0'); location.replace(u); },
     surLook(l) { look = l; saveLook(l); actors.setLook(l); },
@@ -325,6 +328,7 @@ try {
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars, coop || duo && state.duel.vuT > 0 ? state.joueurs[1] : null));
     fx.applyShake(view.camera);
     if (image) image.rendre({ dt, heure: image.heure ?? (state.rogue ? state.rogue.heure : 12), dedans: state.rogue ? Math.max(interieurs.sombre, stripmall.sombre, downtown.sombre, lieux.sombre) : 0, lampes: state.map.lamps, x: p.x, y: p.y }); else view.renderer.render(view.scene, view.camera);
+    if (state.duel) garde('Lunette', () => optique.rendre(state, dt, joues, [heros && heros.object3D, coop && actors.isReady() && !modelesKO && actors.hero(1) ? actors.hero(1).object3D : null]));
     fx.resetShake(view.camera);   // la visée de l'image suivante lit la caméra sans secousse
     const ms = performance.now() - t0;
     perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
@@ -390,6 +394,7 @@ try {
       if (panneauOuvert()) for (const c of c2 ? [cmd, c2] : [cmd]) Object.assign(c, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, ralentir: false, weaponStep: 0, weaponIndex: null, echange: false, roue: false, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
       if (state.over || state.duel || panneauOuvert() || J.length < 2 && J[0].porte) for (const r of roues) r.fermer();
       else if (J.length < 2) roues[0].lire(state, J[0], cmd); else J.forEach((j, i) => { if (j.aTerre || j.porte) roues[i + 1].fermer(); else roues[i + 1].lire(state, j, entree.joueurs[i]); });
+      joues[0] = !!cmd.vise; joues[1] = !!c2 && !!c2.vise;
       enJoue = !!cmd.vise && !state.over && (J.length < 2 || contreOrdi() && !J[0].aTerre);
       if (cmd.carte || c2 && c2.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);

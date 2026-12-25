@@ -6,10 +6,13 @@
 //   createMenu(racine, opts) → { montrer(etat), tick(dt), ecran(), carte(), avertir(texte), majSon(), panneauLook() → place du panneau de personnalisation } ; tick : une fois par image, dans tous les états.
 //     opts : partie, records (records.js), look, surApercu(look | null), surLook(look), surOption() (un choix vient de changer), surRetour() (retour à l'écran d'avant), surSurvol() (le foyer bouge), surValider() (un bouton est suivi), surReessayer(id), bilan() → statistiques de fin,
 //     refuge (la base, refuge.js ; absent : pas de base), surRefuge(nom) (sons de la base : 'batir', 'recolte', 'refus', 'option'),
+//     duel (reglagesDuel.js : ce que retient l'écran de préparation, duelEcran.js),
 //     tactile (téléphone : commandes au doigt, grands boutons), son { lire() → muet, basculer() }, carte, manette, fenetre et page (cibles des événements), autoPause (false : mesures).
 import { LOOK_OPTS, LOOK_DEFAUT, TENUES } from './render/look.js';
 import { ATTRIBUTION } from './render/hud.js';
 import { createRefugeEcran } from './refugeEcran.js';
+import { createDuelEcran, CSS_DUEL } from './duelEcran.js';
+import { createReglagesDuel } from './reglagesDuel.js';
 
 export function createPartie({ demarrer, abandonner = () => {}, surEtat = () => {} }) {
   let etat = 'title', carte = null, suite = null, pauseDue = false;
@@ -203,12 +206,12 @@ const STYLE = `
   .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 2.4em; } .doigt .m-fin h2 { font-size: 3em; } .doigt .m-stats { margin-bottom: .7em; }
   .doigt .m-option { margin: .3em -.6em; padding: .15em .6em; grid-template-columns: 5em 44px 1fr 44px; } .doigt .m-option button { min-height: 38px; } .doigt .m-look h2 { font-size: 1.8em; margin-bottom: .2em; } .doigt .m-look .m-panneau { margin: auto 0; width: 25em; }
   @media (max-aspect-ratio: 4/3) { .doigt .m-look .m-panneau { margin: auto auto 0; } }
-`;
+${CSS_DUEL}`;
 const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
   const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surRetour = () => {}, surSurvol = () => {}, surValider = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
-    coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {}, surChoix = () => {} } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
+    coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {}, surChoix = () => {}, duel = createReglagesDuel({ getItem: () => null, setItem() {} }) } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -256,20 +259,21 @@ export function createMenu(racine, opts) {
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Cinq quartiers à traverser jusqu’au ferry'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
     el('div.m-zombie'), commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
 
-  const options = LOOK_OPTS.map(([cle, nom, valeurs]) => {
-    const b = el('b'), pastille = valeurs[0][0].startsWith('#') ? el('i') : null, texte = document.createTextNode('');
+  const option = (cle, nom, valeurs) => {            // une ligne ◀ valeur ▶
+    const b = el('b'), pastille = valeurs.some(v => String(v[0]).startsWith('#')) ? el('i') : null, texte = document.createTextNode('');
     const fleche = (sens, signe, quoi) => { const f = el('button', { action: 'option', sens }, signe); f.tabIndex = -1; f.setAttribute('aria-label', `${nom} ${quoi}`); return f; };
     if (pastille) b.append(pastille); b.append(texte);
     const n = el('div.m-option', { cle }, el('span', {}, nom), fleche(-1, '◀', 'précédente'), b, fleche(1, '▶', 'suivante')); n.tabIndex = 0;
-    return { cle, valeurs, n, pastille, texte };
-  });
+    return { cle, n, montrer(v) { texte.data = valeurs.find(x => x[0] === v)[1]; if (pastille) { pastille.style.background = v; pastille.hidden = !v; } } };
+  };
+  const options = LOOK_OPTS.map(o => option(...o));
   const note = el('p.m-note'), valider = bouton('valider', 'VALIDER', '.fort'), hasard = bouton('hasard', 'AU HASARD'), annuler = bouton('retour', 'ANNULER');
   const ecranLook = el('section.m-look', { ecran: 'look' }, el('div.m-panneau', {}, el('h2', {}, 'PERSONNAGE'), ...options.map(o => o.n), note, el('div.m-rangee', {}, valider, hasard, annuler)), el('div.m-pied', {}, aide()));
   const retourCom = bouton('retour', 'RETOUR', '.fort'), panneauCom = commandes(); panneauCom.prepend(el('h2', {}, 'COMMANDES')); panneauCom.append(el('div.m-colonne', {}, retourCom)); panneauCom.classList.add('m-seul');
   const mentionCom = el('span', {}, ATTRIBUTION), ecranCom = el('section.m-centre', { ecran: 'commandes' }, panneauCom, el('div.m-pied', {}, aide(), mentionCom));
   const pause = [bouton('reprendre', 'REPRENDRE', '.fort'), bouton('commandes', 'COMMANDES'), sons[1], pointsB[1], rechargeB[1], bouton('quitter', 'QUITTER LA PARTIE')];
   const ecranPause = el('section.m-centre', { ecran: 'pause' }, el('div.m-panneau', {}, el('h2', {}, 'PAUSE'), el('p.m-sous', {}, 'La partie est figée. Quitter la partie perd le score en cours.'), el('div.m-colonne', {}, ...pause)));
-  const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), finBase = bouton('base', 'LA BASE'), fin = [bouton('jouer', 'REJOUER', '.fort'), finBase, bouton('quitter', 'MENU')]; finBase.hidden = true;
+  const finLieu = el('p.m-sous'), finStats = el('div.m-stats'), finRecord = el('p'), finBase = bouton('base', 'LA BASE'), finDuel = bouton('preparer', 'RÉGLAGES'), fin = [bouton('jouer', 'REJOUER', '.fort'), finDuel, finBase, bouton('quitter', 'MENU')]; finBase.hidden = finDuel.hidden = true;
   const finTitre = el('h2', {}, 'VOUS ÊTES TOMBÉ');
   const ecranFin = el('section.m-centre', { ecran: 'over' }, el('div.m-panneau.m-fin', {}, finTitre, finLieu, finStats, finRecord, el('div.m-rangee', {}, ...fin)));
   const attente = el('p'), reessayer = bouton('reessayer', 'RÉESSAYER', '.fort'), tard = el('div.m-tard', {}, el('p', {}, 'Le chargement est plus long que prévu.'), reessayer);
@@ -303,6 +307,7 @@ export function createMenu(racine, opts) {
     dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, devTypes, [devArmes], [devTemps], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
   };
+  const prep = createDuelEcran({ el, bouton, option, vignette, cartes: CARTES.filter(c => c.mode === 'duel'), reglages: duel, pied: el('div.m-pied', {}, aide()) }); ecrans.duel = { n: prep.n, rangs: prep.rangs, defaut: prep.defaut };
   const maison = refuge && createRefugeEcran(refuge, { tactile: opts.tactile, surSon: surRefuge }); if (maison) ecrans.base = { n: maison.n, rangs: [], defaut: maison.foyer() };
   for (const e of Object.values(ecrans)) racine.append(e.n);
 
@@ -316,12 +321,12 @@ export function createMenu(racine, opts) {
     carte = id; const { mode } = laCarte(); derniere[mode] = id; noteModes.textContent = '';
     for (const c of cartes) cocher(c.n, c.id === id); for (const m of modes) cocher(m.n, m.id === mode);
     for (const l of lieux) l.n.hidden = l.mode !== mode;
-    joueursB[0].textContent = MODES.find(m => m.id === mode).seul; joueursB.forEach((b, i) => cocher(b, aDeux === !!i));
+    lancerB.textContent = mode === 'duel' ? 'PRÉPARER' : 'LANCER'; joueursB[0].textContent = MODES.find(m => m.id === mode).seul; joueursB.forEach((b, i) => cocher(b, aDeux === !!i));
   }
   const choisirMode = id => choisirCarte(derniere[id] || CARTES.find(c => c.mode === id).id);
   const suivant = (l, i, sens) => l[(i + sens + l.length) % l.length];
   const autreMode = sens => { choisirMode(suivant(MODES, MODES.findIndex(m => m.id === laCarte().mode), sens).id); modes.find(m => m.id === laCarte().mode).n.focus({ preventScroll: true }); };
-  const choisi = l => l.find(x => x.getAttribute('aria-checked') === 'true');
+  const choisi = l => l.find(x => x.getAttribute('aria-checked') === 'true' || x.getAttribute('aria-selected') === 'true');
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
   const majRecharge = () => { const t = recharge.lire() ? 'RECHARGE AUTO : OUI' : 'RECHARGE AUTO : NON'; for (const b of rechargeB) ecrire(b, t); };
   const majPoints = () => { const t = points.lire() ? 'POINTS : AFFICHÉS' : 'POINTS : MASQUÉS'; for (const b of pointsB) ecrire(b, t); };
@@ -332,12 +337,13 @@ export function createMenu(racine, opts) {
     aides.forEach((n, i) => { const x = avecManette && i === 0 ? t + ' · LB, RB : mode' : t; if (n.textContent !== x) n.textContent = x; });   // 0 : choix du mode
   }
   function majLook() {
-    for (const o of options) { const v = o.valeurs.find(x => x[0] === essai[o.cle]); o.texte.data = v[1]; if (o.pastille) o.pastille.style.background = v[0]; }
+    for (const o of options) o.montrer(essai[o.cle]);
     const t = TENUES[essai.outfit];
     note.textContent = t.masque ? 'Le masque cache la barbe et les cheveux courts.' : t.couvre ? 'Le casque cache la coupe, sauf les cheveux longs.' : '';
     surApercu(essai);
   }
   function changerOption(cle, sens) {
+    if (ecran === 'duel') { prep.changer(cle, sens); if (prep.carte() !== carte) choisirCarte(prep.carte()); surApercu(prep.apercu()); surOption(); return; }
     const v = LOOK_OPTS.find(o => o[0] === cle)[2], i = v.findIndex(x => x[0] === essai[cle]);
     essai = { ...essai, [cle]: v[(i + sens + v.length) % v.length][0] }; majLook(); surOption();
   }
@@ -356,7 +362,8 @@ export function createMenu(racine, opts) {
 
   // --- écrans ---
   function ouvrir(nom, foyer) {
-    if (ecran === 'look' && nom !== 'look') surApercu(null);
+    if (ecran === 'duel' && nom !== 'duel' && JSON.stringify(prep.look()) !== JSON.stringify(look)) { look = { ...prep.look() }; surLook(look); }   // la tenue du joueur 1 est la sienne partout
+    if ((ecran === 'look' || ecran === 'duel') && nom !== ecran) surApercu(null);
     ecran = nom; flecheNeuve = null; manette.oublier();
     racine.hidden = nom === null;
     for (const [k, e] of Object.entries(ecrans)) e.n.hidden = k !== nom;
@@ -364,7 +371,8 @@ export function createMenu(racine, opts) {
     if (nom === 'title' || nom === 'over') baseB.hidden = finBase.hidden = !(maison && refuge.ouverte());
     if (nom === 'base') maison.ouvrir();
     if (nom === 'look') { essai = look; majLook(); }
-    if (nom === 'over') { majFin(); garde = GARDE; }
+    if (nom === 'duel') { prep.ouvrir({ carte, aDeux, look }); surApercu(prep.apercu()); }
+    if (nom === 'over') { majFin(); finDuel.hidden = !bilan().duel; garde = GARDE; }
     if (nom === 'commandes') mentionCom.hidden = etat === 'pause';   // en pause, celle du HUD reste visible
     if (nom === 'load') { charge = 0; tard.hidden = true; attente.textContent = partie.suite ? partie.suite.attente : (CARTES.find(c => c.id === partie.carte) || CARTES[0]).attente; }
     const f = nom && nom !== 'load' && (foyer || (nom === 'over' && !finBase.hidden && (bilan().rogue || {}).decouverte ? finBase : null) || (nom === 'base' ? maison.foyer() : nom === 'modes' ? choisi(modes.map(m => m.n)) : ecrans[nom].defaut));
@@ -374,6 +382,7 @@ export function createMenu(racine, opts) {
   // La partie choisie : à deux, une manette suffit (au joueur 2, le premier garde le clavier et la souris) ; deux : une chacun.
   function lancerChoix() {
     if (aDeux && !coop.manettes()) { if (ecran !== 'modes') ouvrir('modes'); noteModes.textContent = 'Pour jouer à deux, branchez une manette et appuyez sur un de ses boutons : elle sera au joueur 2, le joueur 1 garde le clavier et la souris. Avec deux manettes, chacun la sienne.'; return; }
+    if (laCarte().mode === 'duel' && ecran !== 'duel') { ouvrir('duel'); return; }   // d'abord la tenue, le viseur, la carte et le nombre d'éliminations
     coop.choisir(aDeux); surChoix({ carte, aDeux }); lancer(carte);
   }
   function lancer(id) { erreurEl.hidden = true; partie.startGame(id).catch(e => { api.avertir(`Impossible de lancer la partie : ${e.message}`); }); }
@@ -388,6 +397,8 @@ export function createMenu(racine, opts) {
     else if (a === 'joueurs') { aDeux = n.dataset.n === '2'; choisirCarte(carte); if (clavier) lancerB.focus({ preventScroll: true }); }
     else if (a === 'lancer') lancerChoix();
     else if (a === 'jouer') lancer(partie.carte);   // rejouer
+    else if (a === 'preparer') { const c = partie.carte; partie.toMenu(); choisirCarte(c); ouvrir('duel'); }
+    else if (a === 'onglet') { prep.onglet(+n.dataset.n); surApercu(prep.apercu()); surOption(); }
     else if (a === 'look' || a === 'commandes' || a === 'dev') { foyerAvant = n; ouvrir(a); if (a === 'dev') majDev(); }
     else if (a === 'devActif') { dev.changer({ actif: !dev.lire().actif }); majDev(); }
     else if (a === 'devZombies') { const z = dev.lire().zombies + Number(n.dataset.sens) * DEV_PAS; dev.changer({ zombies: Math.max(DEV_MIN, Math.min(DEV_MAX, z)), actif: true }); majDev(); }
@@ -405,12 +416,15 @@ export function createMenu(racine, opts) {
     else if (a === 'reessayer') surReessayer(partie.carte);
     else if (a === 'reprendre') partie.setPause(false);
     else if (a === 'quitter') partie.toMenu();
-    else if (a === 'retour') { surRetour(); ouvrir(base(), foyerAvant); }
+    else if (a === 'retour') reculer();
+    else if (a === 'hasard' && ecran === 'duel') { prep.hasard(); surApercu(prep.apercu()); surOption(); }
     else if (a === 'valider') { look = essai; surLook(look); ouvrir('title', foyerAvant); }
     else if (a === 'hasard') { essai = Object.fromEntries(LOOK_OPTS.map(([k, , v]) => [k, v[Math.floor(Math.random() * v.length)][0]])); majLook(); surOption(); }
     else if (a === 'option') changerOption(n.parentNode.dataset.cle, Number(n.dataset.sens));
     else if (n.dataset.cle && clavier) changerOption(n.dataset.cle, 1);
   }
+  // L'écran d'avant : la préparation du duel revient au choix du mode, les autres au titre ou à la pause.
+  function reculer() { surRetour(); if (ecran === 'duel') ouvrir('modes', lancerB); else ouvrir(base(), foyerAvant); }
   // Déplace le foyer d'une rangée à l'autre, ou change la valeur de la rangée.
   function bouger(dir) {
     const avant = document.activeElement; deplacer(dir); if (document.activeElement !== avant) surSurvol();
@@ -425,8 +439,9 @@ export function createMenu(racine, opts) {
     const n = rangs[r][c], pas = dir === 'droite' || dir === 'bas' ? 1 : -1;
     if (dir === 'haut' || dir === 'bas') {
       const l = rangs[(r + pas + rangs.length) % rangs.length];
-      (ecran === 'modes' && l.includes(lancerB) ? lancerB : choisi(l) || l[Math.min(c, l.length - 1)]).focus({ preventScroll: ecran !== 'modes' });
+      (ecran === 'modes' && l.includes(lancerB) ? lancerB : choisi(l) || l[Math.min(c, l.length - 1)]).focus({ preventScroll: ecran !== 'modes' && ecran !== 'duel' });
     } else if (n.dataset.cle) changerOption(n.dataset.cle, pas);
+    else if (n.dataset.action === 'onglet') { prep.autre().focus({ preventScroll: true }); surApercu(prep.apercu()); }
     else if (n.dataset.mode) autreMode(pas);
     else if (n.dataset.carte) { const s = suivant(rangs[r], c, pas); choisirCarte(s.dataset.carte); s.focus({ preventScroll: true }); }
     else rangs[r][(c + pas + rangs[r].length) % rangs[r].length].focus({ preventScroll: true });
@@ -434,7 +449,7 @@ export function createMenu(racine, opts) {
   function retour() {
     if (garde > 0) return;
     if (ecran === 'base') { if (!maison.retour()) ouvrir('title', baseB); }
-    else if (['look', 'commandes', 'modes'].includes(ecran)) { surRetour(); ouvrir(base(), foyerAvant); }
+    else if (['look', 'commandes', 'modes', 'duel'].includes(ecran)) reculer();
     else if (ecran === 'pause') partie.setPause(false);
     else if (ecran === 'over') partie.toMenu();
   }
@@ -488,7 +503,7 @@ export function createMenu(racine, opts) {
     },
     tick(dt) {
       if (garde > 0) garde -= dt;
-      if (ecran === 'base') maison.tick(dt);
+      if (ecran === 'base') maison.tick(dt); else if (ecran === 'duel') prep.tick(dt);
       if (ecran === 'load' && tard.hidden && (charge += dt) >= (opts.tactile ? DELAI_CHARGE_MOBILE : DELAI_CHARGE)) { tard.hidden = false; reessayer.focus({ preventScroll: true }); }
       if (delai > 0 && (delai -= dt) <= 1e-6) { delai = 0; ouvrir('over'); }
       const l = manette.lire(dt);
@@ -499,15 +514,15 @@ export function createMenu(racine, opts) {
         majAide(true);
         if (a === 'ok') valide();
         else if (a === 'retour') retour();
-        else if (a === 'start') { if (ecran === 'pause') partie.setPause(false); else if (garde > 0) continue; else if (ecran === 'over') lancer(partie.carte); else if (ecran === 'title' || ecran === 'modes') lancerChoix(); }
-        else if (a === 'lb' || a === 'rb') { if (ecran === 'modes') autreMode(a === 'lb' ? -1 : 1); }
+        else if (a === 'start') { if (ecran === 'pause') partie.setPause(false); else if (garde > 0) continue; else if (ecran === 'over') lancer(partie.carte); else if (ecran === 'title' || ecran === 'modes' || ecran === 'duel') lancerChoix(); }
+        else if (a === 'lb' || a === 'rb') { if (ecran === 'modes') autreMode(a === 'lb' ? -1 : 1); else if (ecran === 'duel') { prep.autre(); surApercu(prep.apercu()); surOption(); } }
         else bouger(a);
       }
     },
     ecran: () => ecran,
     carte: () => carte,
     allerBase() { if (maison && etat === 'title') ouvrir('base'); },
-    panneauLook: () => ecranLook.firstElementChild.getBoundingClientRect(),
+    panneauLook: () => (ecran === 'duel' ? prep.n : ecranLook).firstElementChild.getBoundingClientRect(),
     avertir(t) { erreurEl.textContent = t; erreurEl.hidden = false; },
     majSon,
   };

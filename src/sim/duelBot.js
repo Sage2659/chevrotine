@@ -7,6 +7,7 @@ import { createField, computeField, fieldStep } from './field.js';
 import { isSolid } from './arena.js';
 import { ligneDeTir } from './duel.js';
 import { deuxMains, manchot } from './duelCorps.js';
+import { corpsDebout } from './duelChutes.js';
 
 // Distance qu'il cherche et distance de tir, selon son arme (unités).
 const JEU = { pistol: [200, 430], m1911: [220, 480], deagle: [230, 460], spas: [90, 210], double: [75, 170], verrou: [360, 640], sniper: [420, 720], katana: [20, 78] };
@@ -36,10 +37,16 @@ export function commandeBot(state, dt) {
   const D = state.duel, [h, b] = state.joueurs, { map, rng } = state, cmd = { moveX: 0, moveY: 0, fire: false };
   if (b.aTerre || D.attente > 0) return cmd;
   const I = D.ia || (D.ia = neuf(map));
-  if (b.agonie) { const d = Math.hypot(b.x - h.x, b.y - h.y) || 1; return { moveX: (b.x - h.x) / d, moveY: (b.y - h.y) / d, aimX: 2 * b.x - h.x, aimY: 2 * b.y - h.y, fire: false }; }   // il rampe loin de l'autre
+  if (b.agonie) { const d = Math.hypot(b.x - h.x, b.y - h.y) || 1; return { moveX: (b.x - h.x) / d, moveY: (b.y - h.y) / d, aimX: b.agonie.dos ? h.x : 2 * b.x - h.x, aimY: b.agonie.dos ? h.y : 2 * b.y - h.y, fire: false }; }   // il rampe loin de l'autre ; sur le dos, il lui fait face
   if (h.agonie && !h.enExec) {                          // il vient l'achever
     const d = Math.hypot(h.x - b.x, h.y - b.y), [ux, uy] = d < 70 && ligneDeTir(map, b.x, b.y, h.x, h.y) ? [(h.x - b.x) / (d || 1), (h.y - b.y) / (d || 1)] : vers(state, I, b, h.x, h.y, dt);
     I.cap = Math.atan2(h.y - b.y, h.x - b.x); return { moveX: ux, moveY: uy, aimX: h.x, aimY: h.y, fire: false, cac: d < 56 };
+  }
+  const reste = h.aTerre && D.debouts.length && b.weapon === b.feu && WEAPONS[b.feu].type !== 'melee' ? corpsDebout(state, 0) : null;
+  if (reste && ligneDeTir(map, b.x, b.y, reste.pts[2].x, reste.pts[2].y)) {   // mort mais debout : il l'achève sans bouger
+    const c = reste.pts[2], a = I.cap = Math.atan2(c.y - b.y, c.x - b.x), g = b.arsenal[b.feu]; I.pauseT -= dt;
+    const tire = g.cd <= 0 && !(g.reloadT > 0) && I.pauseT <= 0; if (tire) I.pauseT = .3 + rng() * .15;
+    return { moveX: 0, moveY: 0, aimX: b.x + Math.cos(a) * 184, aimY: b.y + Math.sin(a) * 184, vise: true, fire: tire };
   }
   const w = WEAPONS[b.feu], [voulue, tir] = JEU[b.feu], st = b.arsenal[b.feu];
   const dx = h.x - b.x, dy = h.y - b.y, dist = Math.hypot(dx, dy), vu = !h.aTerre && dist < (w.lunette ? BOT.vueLunette : BOT.vue) && ligneDeTir(map, b.x, b.y, h.x, h.y);
