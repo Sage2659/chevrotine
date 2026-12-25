@@ -80,7 +80,7 @@ const CARTES = [
   { id: 'suburbs', nom: 'SUBURBS', type: 'AVENTURE', detail: 'Des rues différentes à chaque partie · seul ou à deux', attente: 'Génération du quartier…' },
   { id: 'city', mineur: true, nom: 'BRESSUIRE', type: 'VILLE', detail: 'Survie par vagues, en ville',attente: 'Construction des rues de Bressuire…' },
   { id: 'arena', mineur: true, nom: 'ARÈNE', type: 'BUNKER', detail: 'Survie par vagues, en bunker',attente: 'Ouverture de l’arène…' },
-
+  { id: 'duel', mineur: true, nom: 'DUEL', type: '1 CONTRE 1', detail: 'Un contre un, seul ou à deux', regle: 'Premier à 10', attente: 'Montage du stand de tir…' },
 ];
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['Clic droit'], 'Viser plus loin'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['Y'], 'Reprendre l’arme d’avant ; tenu : la roue des armes, grenade comprise'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['Espace', 'B'], 'Coup de pied : éloigne et jette à terre'], [['V'], 'Corps à corps : l’arme de mêlée en main, sinon la crosse'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
@@ -88,6 +88,7 @@ const COMMANDES = [
 ];
 // Mode roguelite : ce qui s'ajoute aux commandes ci-dessus.
 const COMMANDES_SUBURBS = ['Suburbs', [[['E', 'X'], 'Fouiller, prendre, ouvrir, partir ; enjamber une fenêtre brisée'], [['X', 'LT', 'RB'], 'Assassiner (au clavier X, à la manette LT + RB) : un zombie qui n’a pas encore réagi, ou à terre'], [['C', 'Clic stick G'], 'En courant : glisser au sol, sous les coups ; sinon s’accroupir, presque aucun bruit'], [['N', 'Clic molette', 'LT', 'LB'], 'Ralentir le temps (à la manette LT + LB) : la jauge bleue, remplie par chaque mort'], [['Maj', 'Stick à moitié'], 'Marcher : moins de bruit'], [['H', 'Croix ←'], 'Se soigner'], [['T', 'LB'], 'Lancer l’arme en main, ou la grenade ; marcher dessus la reprend'], [['F', 'Croix ↑'], 'Lampe frontale'], [['I', 'Croix ↓'], 'Sac à dos'], [['1 à 4'], 'Couteau, mêlée, poing, épaule'], [['Tab', 'M', 'Select'], 'Carte']]];
+const COMMANDES_DUEL = ['Duel', [[['E', 'X'], 'Prendre une arme du mur'], [['T', 'LB'], 'Lancer le couteau ; marcher dessus pour le reprendre'], [['V', 'RB'], 'Coup de couteau rapide'], [['1', '2', 'Molette'], 'Arme à feu, couteau'], [['Clic droit', 'LT'], 'Viser : tirs plus serrés, lunette du sniper']]];
 const COMMANDES_SUBURBS_TACTILES = ['Suburbs', [[['Bouton doré'], 'Fouiller, acheter, partir'], [['SE BAISSER'], 'En courant : glisser au sol ; sinon s’accroupir'], [['RALENTIR'], 'Ralentir le temps, tant que dure la jauge bleue'], [['Pouce gauche'], 'À moitié : marcher, moins de bruit'], [['SOIN'], 'Se soigner'], [['LAMPE'], 'Lampe frontale'], [['CARTE'], 'Ouvrir ; toucher pour fermer']]];
 const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['PIED'], 'Coup de pied : éloigne et jette à terre'], [['CORPS'], 'Corps à corps, coup de crosse'], [['TUER'], 'Assassiner le zombie à portée'], [['LANCER'], 'Lancer l’arme en main'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
 const fichier = chemin => new URL('../assets/' + chemin, import.meta.url).href;
@@ -208,7 +209,7 @@ export function createMenu(racine, opts) {
   const bouton = (action, texte, classe = '') => el('button.m-bouton' + classe, { action }, texte);
   const commandes = () => {
     const d = el('div.m-panneau.m-commandes'), blocs = el('div.m-blocs'); d.append(blocs);
-    for (const [titre, lignes] of opts.tactile ? [COMMANDES_TACTILES, COMMANDES_SUBURBS_TACTILES] : [...COMMANDES, COMMANDES_SUBURBS]) {
+    for (const [titre, lignes] of opts.tactile ? [COMMANDES_TACTILES, COMMANDES_SUBURBS_TACTILES] : [...COMMANDES, COMMANDES_SUBURBS, COMMANDES_DUEL]) {
       const l = el('dl'); blocs.append(el('div', {}, el('h3', {}, titre), l));
       for (const [touches, effet] of lignes) l.append(el('dt', {}, ...touches.map(t => el(t === '…' ? 'kbd.nu' : 'kbd', {}, t))), el('dd', {}, effet));
     }
@@ -219,7 +220,7 @@ export function createMenu(racine, opts) {
 
   // --- écrans : rangées d'éléments à parcourir ---
   const cartes = CARTES.map(c => {
-    const rec = el('em'), textes = [el('b', {}, c.nom), el('small', {}, c.detail), el('small.m-record', {}, 'Record ', rec)]; let n;
+    const rec = el('em'), textes = [el('b', {}, c.nom), el('small', {}, c.detail), c.regle ? el('small.m-record', {}, c.regle) : el('small.m-record', {}, 'Record ', rec)]; let n;
     if (c.mineur) n = el('button.m-carte.m-mineure', { action: 'carte', carte: c.id }, ...textes);
     else { const apercu = el('div.m-apercu'); apercu.innerHTML = APERCUS[c.id]; apercu.append(el('span', {}, c.type)); n = el('button.m-carte', { action: 'carte', carte: c.id }, apercu, ...textes); }
     n.setAttribute('role', 'radio');
@@ -320,10 +321,12 @@ export function createMenu(racine, opts) {
     const b = bilan();
     finLieu.textContent = `${b.nomCarte || ''}${b.rue ? ` · ${b.rue}` : ''}`;
     finTitre.textContent = b.rogue ? (b.rogue.victoire ? 'SORTI D’AFFAIRE' : 'VOUS ÊTES TOMBÉ') : 'VOUS ÊTES TOMBÉ';
-    const stats = b.rogue ? [['Dollars', nombre(b.rogue.dollars)], ['Éliminés', nombre(b.tues)], ['Exécutions', b.rogue.executions], ['Durée', b.rogue.duree]]
+    if (b.duel) finTitre.textContent = b.duel.bot ? (b.duel.gagnant ? 'DÉFAITE' : 'VICTOIRE') : `JOUEUR ${b.duel.gagnant + 1} GAGNE`;
+    const stats = b.duel ? [[b.duel.bot ? 'Vous' : 'Joueur 1', b.duel.scores[0]], [b.duel.bot ? 'Adversaire' : 'Joueur 2', b.duel.scores[1]], ['Durée', b.duel.duree]] : b.rogue ? [['Dollars', nombre(b.rogue.dollars)], ['Éliminés', nombre(b.tues)], ['Exécutions', b.rogue.executions], ['Durée', b.rogue.duree]]
       : [['Score', nombre(b.score)], [b.vague > 1 ? 'Vagues' : 'Vague', b.vague], ['Éliminés', nombre(b.tues)], ['Meilleur combo', b.combo]];
     finStats.replaceChildren(...stats.map(([t, v]) => el('span', {}, el('b', {}, String(v)), t)));
     finRecord.className = b.nouveau ? 'm-nouveau' : 'm-sous'; finRecord.textContent = b.nouveau ? 'NOUVEAU RECORD !' : `Record ${nombre(records.lire(b.carte))}`;
+    if (b.duel) { finRecord.className = 'm-sous'; finRecord.textContent = b.duel.bot ? (b.duel.gagnant ? 'La revanche ?' : 'Bien joué.') : 'La revanche ?'; }
     if (b.rogue) { finRecord.className = 'm-sous'; finRecord.textContent = b.rogue.victoire ? `${b.rogue.quartiers} quartiers traversés.${b.rogue.chien ? ' Le chien reste avec vous.' : ''}${b.rogue.decouverte ? ' Mais personne ne vous attendait ici : il faut bâtir votre refuge.' : ''}` : `Quartier ${b.rogue.quartier} sur ${b.rogue.quartiers} · les dollars${b.rogue.sac ? ` et ${b.rogue.sac} matériau${b.rogue.sac > 1 ? 'x' : ''}` : ''} sont perdus${b.rogue.tombe ? `, sauf ${b.rogue.tombe} $ qui vous attendent là où vous êtes tombé` : ''}.`; }
   }
 

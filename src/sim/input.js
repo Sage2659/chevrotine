@@ -47,7 +47,8 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
       else if (e.code === 'Tab' || e.code === 'KeyM') carteReq = true;
       if (e.code === 'Tab' && e.preventDefault) e.preventDefault();
     }
-    if (!e.repeat) { if (e.code === 'KeyE' && !api.roguelite) stepReq++; else if (e.code === 'KeyR') reloadReq = true; else if (e.code === 'KeyL') laserReq = true; else if (e.code === 'KeyG') grenadeReq = true; else if (e.code === 'KeyB' || e.code === 'Space') piedReq = true; else if (e.code === 'KeyV') crosseReq = true; else if (e.code === 'KeyT') lancerReq = true; else if (e.code === 'KeyY') yAppui = true; }
+    if (!e.repeat && api.duel && e.code === 'KeyE') interReq = true;   // duel : prendre une arme du mur (sim/duel.js)
+    if (!e.repeat) { if (e.code === 'KeyE' && !api.roguelite && !api.duel) stepReq++; else if (e.code === 'KeyR') reloadReq = true; else if (e.code === 'KeyL') laserReq = true; else if (e.code === 'KeyG') grenadeReq = true; else if (e.code === 'KeyB' || e.code === 'Space') piedReq = true; else if (e.code === 'KeyV') crosseReq = true; else if (e.code === 'KeyT') lancerReq = true; else if (e.code === 'KeyY') yAppui = true; }
   });
   on(keyTarget, 'keyup', e => keys.delete(e.code));
   on(keyTarget, 'blur', () => { keys.clear(); m.down = m.droit = false; });
@@ -108,7 +109,7 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         padVise = btn(g, 6); padY = !doigt && btn(g, 3);
         const arme = padVise && api.roguelite, ralentir = doigt ? btn(g, 19) : lb && arme, lancer = lb && (doigt || !arme), cac = rb && !arme, achever = doigt ? btn(g, 18) : rb && arme;   // LT tenu : RB assassine, LB ralentit le temps
         padFire = btn(g, 7);                         // RT : tir, coups de mêlée ; LT : viser
-        if (recharge && !padRecharge) { reloadReq = true; usePad = true; }
+        if (recharge && !padRecharge) { reloadReq = true; usePad = true; if (api.duel) interReq = true; }
         if (laser && !padLaser) { laserReq = true; usePad = true; }
         if (grenade && !padGrenade) { grenadeReq = true; usePad = true; }
         if (pied && !padPied) { piedReq = true; usePad = true; }
@@ -179,6 +180,7 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
         if (keys.has('ShiftLeft') || keys.has('ShiftRight')) out.marche = true;
         out.marche = !!out.marche;
       }
+      if (api.duel) out.interagir = interReq;
       ralentirReq = accroupiReq = lampeReq = soinReq = carteReq = interReq = sacReq = false;
       return out;
     },

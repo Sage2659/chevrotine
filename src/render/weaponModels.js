@@ -98,6 +98,31 @@ const MODELES = {
       b(1, 4, 10, 7, NOIR, 6), b(2, 3, 17, 4, ACIER, 4), b(1, 5, 20, 2, NOIR, 6)],
     muzzle: [0, 3, 22], grip2: [0, 0, 13],
   },
+  // ---------- mode duel : le mur des armes (sim/duel.js) ----------
+  m1911: {                                         // pistolet d'acier bruni, plaquettes de bois
+    boites: [b(-4, 5, -1, 3, NOIR), b(-4, 4, -.5, 2, BOIS, 2.6), b(1, 1, -2, 9, METAL), b(2, 2, -3, 11, '#4a525d'), b(3, 1, -3, 11, METAL), b(1, 1, -4, 1, METAL),
+      b(-1, 1, 2, 3, METAL), b(0, 1, 4, 1, METAL), b(4, 1, 7, 1, NOIR), b(4, 1, -3, 1, NOIR)],
+    muzzle: [0, 3, 8], grip2: [1, -1, 0],
+  },
+  deagle: {                                        // gros pistolet chromé, canon carré
+    boites: [b(-5, 6, -2, 3, NOIR), b(1, 1, -3, 13, ACIER), b(2, 3, -3, 15, CLAIR, 3), b(4, 1, 0, 12, BLANC, 1), b(2, 2, -3, 3, ACIER, 3.4), b(-1, 1, 1, 4, ACIER), b(0, 1, 4, 1, ACIER), b(5, 1, 11, 1, NOIR, 1), b(5, 1, -2, 1, NOIR)],
+    muzzle: [0, 3.5, 12], grip2: [1, -1, 0],
+  },
+  spas: {                                          // fusil de police noir : crosse repliable en tôle, poignée, protège-canon ajouré
+    boites: [b(5, 1, -11, 12, METAL), b(-2, 7, -12, 1, METAL, 4), b(-3, 4, -1, 2, NOIR), b(1, 4, -3, 13, NOIR, 4), b(2, 1, -1, 8, METAL, 4.4), b(3, 2, 10, 15, METAL), b(1, 2, 10, 14, NOIR), b(5, 1, 10, 13, '#3d444d', 4),
+      ...[11, 14, 17, 20].map(z => b(5, 1, z, 1, ACIER, 2)), b(0, 4, 11, 7, '#3d444d', 5), ...[12, 14, 16].map(z => b(0, 4, z, .6, NOIR, 5.4)), b(-1, 1, 1, 3, NOIR), b(6, 1, 23, 1, ROUGE)],
+    muzzle: [0, 4, 25], grip2: [0, 0, 14],
+  },
+  verrou: {                                        // carabine de chasse : fût de noyer, canon long, levier à droite
+    boites: [b(-3, 5, -15, 5, BOIS, 3), b(-3, 5, -16, 1, NOIR, 3), b(-1, 4, -10, 5, BOIS, 3), b(-2, 3, -5, 4, BOIS), b(0, 3, -2, 19, BOIS, 3), b(0, 1, -2, 19, BOIS_FONCE, 3.4), b(3, 2, -4, 11, METAL), b(3, 1, 7, 21, ACIER), b(3, 2, 7, 4, METAL),
+      b(3, 1, -2, 1, CLAIR, 3, -2), b(2, 1, -2, 1, CLAIR, 1, -4), b(-1, 1, 0, 3, NOIR), b(4, 1, 26, 1, NOIR, 1), b(5, 1, 3, 1, NOIR)],
+    muzzle: [0, 3.5, 28], grip2: [0, 0, 11],
+  },
+  sniper: {                                        // fusil de précision vert armée, grosse lunette, frein de bouche, bipied replié
+    boites: [b(-3, 6, -15, 6, '#5d6b45', 3), b(-3, 6, -16, 1, NOIR, 3), b(3, 1, -13, 5, '#46542f', 3), b(0, 3, -9, 5, '#5d6b45', 3), b(-3, 4, -2, 3, '#5d6b45'), b(0, 3, -4, 19, '#5d6b45', 4), b(3, 2, -4, 13, NOIR), b(3, 2, 9, 19, METAL), b(2, 3, 28, 4, NOIR, 3),
+      b(-3, 3, 2, 4, NOIR), b(6, 3, -4, 12, NOIR, 3), b(5, 1, -2, 1, METAL), b(5, 1, 5, 1, METAL), b(5.6, 4, 6, 4, NOIR, 4), b(6, 3, -6, 2, NOIR, 4), b(6.4, 2, 10, .6, '#6fb7d6', 2), b(9, 1, 1, 2, METAL), b(3, 1, -2, 1, CLAIR, 3, -2), b(-1, 1, 11, 9, METAL, 1, 1.5), b(-1, 1, 11, 9, METAL, 1, -1.5)],
+    muzzle: [0, 4, 32], grip2: [0, 0, 10],
+  },
 };
 
 const cache = new Map();                           // nom de pièce → géométrie, jamais libérée

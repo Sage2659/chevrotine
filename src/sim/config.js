@@ -26,7 +26,16 @@ export const WEAPON_LIST = [
   // mode roguelite : l'arme de secours, silencieuse, qui ne s'use pas ; jamais gagnée dans les autres modes
   { id:'couteau',     name:'Couteau',              short:'COUTEAU',     unlock:Infinity, type:'melee', rate:.32, dmg:24, reach:44, arc:70,  kb:.6,  cut:true, start:Infinity },
 ];
-export const WEAPONS = Object.fromEntries(WEAPON_LIST.map(w => [w.id, w]));
+// Mode duel (duel.js) : les armes du mur qui n'existent pas ailleurs, hors de WEAPON_LIST (ni touches, ni score, ni butin). Les dégâts d'un duel
+// sont dans duel.js (DEGATS). portee : unités parcourues par la balle (860 sinon) ; son : le son d'une autre arme ; pompe : on manœuvre après chaque tir.
+export const ARMES_DUEL = [
+  { id:'m1911',  name:'M1911',            short:'M1911',  unlock:Infinity, rate:.2,  dmg:50,  spread:.02,  speed:2000, pellets:1, kb:1,   mag:8, reload:1.2, son:'pistol', start:Infinity },
+  { id:'deagle', name:'Deagle',           short:'DEAGLE', unlock:Infinity, rate:.5,  dmg:100, spread:.035, speed:2200, pellets:1, kb:2,   heavy:true, recul:60, mag:7, reload:1.5, son:'double', start:Infinity },
+  { id:'spas',   name:'SPAS-12',          short:'SPAS-12', unlock:Infinity, rate:.6, dmg:22,  spread:.17,  speed:1800, pellets:8, kb:2.6, heavy:true, recul:95, mag:6, reload:.42, parCartouche:true, son:'shotgun', start:Infinity },
+  { id:'verrou', name:'Fusil à verrou',   short:'VERROU', unlock:Infinity, rate:.95, dmg:100, spread:.008, speed:2700, pellets:1, kb:2,   heavy:true, recul:50, mag:5, reload:2, portee:1300, son:'shotgun', start:Infinity },
+  { id:'sniper', name:'Sniper à lunette', short:'SNIPER', unlock:Infinity, rate:1.3, dmg:200, spread:.002, speed:3400, pellets:1, kb:3,   heavy:true, recul:80, mag:4, reload:2.4, portee:1700, lunette:true, son:'double', start:Infinity },
+];
+export const WEAPONS = Object.fromEntries([...WEAPON_LIST, ...ARMES_DUEL].map(w => [w.id, w]));
 
 // Couleurs/tenues : côté rendu. `scale` = échelle du modèle 3D. `arms` : false = ne perd jamais ses bras (cracheur).
 export const ETYPES = {

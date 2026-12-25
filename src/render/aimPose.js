@@ -68,12 +68,12 @@ const INCLINE = .55, HAUT_DIAG = 11, UPPERCUT = 2.3;               // coup en di
 // Changement d'arme (geste.range 0 → 1) : la main droite range l'arme à l'étui de la hanche (pistolets), sinon dans le dos,
 // au-dessus de l'épaule ; la gauche fait de même pour le 2e pistolet. Unités du personnage, comme POSES.
 const ETUI = [-11, 31, 1], DOS = [-7, 60, -9], A_ETUI = 1.4, A_DOS = -2.5;
-export const AU_DOS = id => id !== 'pistol' && id !== 'dual' && id !== 'grenade';
+export const AU_DOS = id => id !== 'pistol' && id !== 'dual' && id !== 'grenade' && id !== 'm1911' && id !== 'deagle';
 const _rg = new THREE.Vector3();
 const POSES = {
-  pistol: { main: [-2, 50, 15.5], buste: 0 },
+  pistol: { main: [-2, 50, 15.5], buste: 0 }, m1911: { main: [-2, 50, 15.5], buste: 0 }, deagle: { main: [-2, 50, 15], buste: 0 },
   dual: { main: [-6, 50, 19], gauche: [6, 50, 19], buste: 0 },                 // bras tendus devant, à hauteur d'épaule
-  double: FUSIL, shotgun: FUSIL, autoshotgun: FUSIL,
+  double: FUSIL, shotgun: FUSIL, autoshotgun: FUSIL, spas: FUSIL, verrou: FUSIL, sniper: FUSIL,
   bat: { main: [-3.2, 43, 8.8], buste: -14, garde: [58, 24] },
   katana: { main: [-2.4, 40, 9.8], buste: -10, garde: [38, 16] },
   pied: { main: [-3.2, 43, 8.8], buste: -12, garde: [52, 22] },

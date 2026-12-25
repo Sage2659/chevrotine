@@ -238,6 +238,7 @@ export function createActors(scene, packId, opts = {}) {
       if ((e.j || 0) === j && (e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;
     }
     if (p.grenadeMain && !p.exec) return 'grenade';
+    if (state.duel && p.arsenal.couteau.cd > .06) return 'couteau';   // le temps d'un coup rapide
     return mainsNues(state, p) ? null : p.weapon;
   }
 
@@ -257,7 +258,7 @@ export function createActors(scene, packId, opts = {}) {
 
   // Un héros : p, celui de la simulation ; hero, son acteur ; j, son numéro (ses événements portent j, sauf le héros 1).
   function syncHero(state, dt, p = state.player, hero = api.heroActeur(0), j = 0) {
-    const c = hero.character, mien = e => (e.j || 0) === j, mort = state.over || !!p.aTerre;   // à terre (coop) : comme mort
+    const c = hero.character, mien = e => (e.j || 0) === j, mort = !!p.aTerre || state.over && !(state.duel && state.duel.gagnant === p.n);   // à terre (coop) : comme mort
     const arsenal = p.arsenal || state.arsenal; hero.seuil = state.rogue ? SEUIL_COURSE_ROGUE : SEUIL_COURSE_HEROS;
     c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);

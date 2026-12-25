@@ -22,6 +22,7 @@ import { mainsNues } from './inventaire.js';
 import { enMain, grenadePrete } from './grenades.js';
 import { reglee } from './ameliorations.js';
 import { talent } from './base.js';
+import { blesser, degatsDuel, LISTE_DUEL } from './duel.js';
 import { cadenceProgres, coupDouble, renforcer, souffleProgres, usureProgres } from './progres.js';
 
 export { WEAPON_LIST, WEAPONS };
@@ -108,7 +109,7 @@ export function tickWeapons(state, dtJeu) {
   let dt = dtJeu; const p = state.player, dtTir = dtJeu / (state.tempo || 1), cadence = cadenceProgres(state);   // roguelite : l'élan et les bonus du héros (progres.js)
   p.endurance ??= ENDURANCE.max; p.reposEndurance = (p.reposEndurance || 0) + dt;
   if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * souffleProgres(state) * dt);
-  for (const base of WEAPON_LIST) {
+  for (const base of state.duel ? LISTE_DUEL : WEAPON_LIST) {
     const st = state.arsenal[base.id], w = renforcer(state, reglee(base, st)); dt = base.type === 'melee' ? dtJeu : dtTir;
     if (st.cd > 0) st.cd -= dt * cadence;
     if (!w.mag || !st.unlocked) continue;
@@ -156,7 +157,7 @@ export function laserAllume(state) {
 export function shootBullet(state, x, y, a, w, volee = 0) {
   const sp = w.speed * (.92 + state.rng() * .16);
   const p = state.player;
-  state.bullets.push({ x, y, ox: p.x, oy: p.y, toit: p.toit || 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id, volee });
+  state.bullets.push({ x, y, ox: p.x, oy: p.y, toit: p.toit || 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: (w.portee || PORTEE) / sp, heavy: !!w.heavy, weapon: w.id, volee, tireur: p.n || 0 });
 }
 
 // Plombs : un par secteur égal de la gerbe, avec un léger hasard. Une balle seule : n'importe où dans l'ouverture.
@@ -174,7 +175,7 @@ function fireBullets(state, w, st) {
   }
   if (p.accroupi) p.leveT = LEVE_TIR;                // il se relève le temps de tirer : il n'est plus à couvert
   state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
-  if (w.recul) { const k = w.recul * (state.joueurs && state.joueurs.length > 1 ? RECUL_A_DEUX : 1); p.rvx = (p.rvx || 0) - Math.cos(p.angle) * k; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * k; }   // léger recul du héros (game.js)
+  if (w.recul) { const k = w.recul * (state.joueurs && state.joueurs.length > 1 && !(state.duel && state.duel.bot) ? RECUL_A_DEUX : 1); p.rvx = (p.rvx || 0) - Math.cos(p.angle) * k; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * k; }   // léger recul du héros (game.js)
 }
 
 // ---------- mêlée ----------
@@ -249,6 +250,7 @@ function fireMelee(state, w, st) {
     const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
     hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
   }
+  if (state.duel) for (const q of state.joueurs) if (q !== p && !q.aTerre && atteint(q)) { hits++; blesser(state, q, degatsDuel(w.id, 0), p, w.id, Math.atan2(q.y - p.y, q.x - p.x)); }
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
   if (!p.toit) for (let i = -1; i <= 1; i++) {
@@ -261,6 +263,11 @@ function fireMelee(state, w, st) {
   state.events.push({ type: 'swing', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, hits, side: st.side, incline: st.incline });
   if (hits) state.arret = Math.max(state.arret || 0, ARRET_COUP);
   if (hits && state.rogue) user(state, w.id);
+}
+// Duel : un coup de couteau, sans quitter l'arme à feu ; elle attend que la main revienne.
+export function coupDeCouteau(state) {
+  const p = state.player, st = state.arsenal.couteau, g = state.arsenal[p.weapon]; if (!st.unlocked || st.cd > 0) return;
+  st.cd = WEAPONS.couteau.rate; g.cd = Math.max(g.cd, .35); fireMelee(state, WEAPONS.couteau, st);
 }
 // Arme prise quand celle en main est vide ou cassée : le couteau en roguelite, le pistolet ailleurs.
 const armeDeSecours = state => (!state.rogue ? 'pistol' : state.arsenal.couteau.unlocked ? 'couteau' : WEAPON_LIST.find(w => w.type === 'melee' && utilisable(state, w.id))?.id || 'couteau');   // couteau lancé (jets.js) : une autre arme de mêlée, sinon mains nues

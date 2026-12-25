@@ -43,6 +43,8 @@ import { createProps } from './render/props.js';
 import { createChienRendu } from './render/chien.js';
 import { createProjectiles, hauteurVisee } from './render/projectiles.js';
 import { createDouilles } from './render/douilles.js';
+import { createDuelRendu } from './render/duel.js';
+import { createDuelHud } from './render/duelHud.js';
 import { createChoixLaser, createLaser } from './render/laser.js';
 import { createVisee } from './render/visee.js';
 import { createOverlay } from './render/overlay.js';
@@ -62,6 +64,7 @@ import { createButinEcran } from './butinEcran.js';
 import { createInventaireEcran } from './inventaireEcran.js';
 import { createResolution } from './resolution.js';
 import { createHud } from './render/hud.js';
+import { createPortraits } from './render/portraits.js';
 import { createConteneurs, createLampe } from './render/conteneurs.js';
 import { modelesCivils } from './render/civils.js';
 import { createCartePlein } from './render/cartePlein.js';
@@ -82,7 +85,7 @@ const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
-const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
+const CARTE = ['city', 'arena', 'suburbs', 'duel'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
 const EN_L_AIR = Math.sqrt(1.5);                      // déplacement au sol, en x et en y, qui vaut à l'écran une unité de hauteur (caméra à 30°)
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const SPECIAL = params.get('special');              // ?special=marchand (convoi, maudit) : le premier quartier en est un (essais)
@@ -154,7 +157,7 @@ try {
   if (prForce > 0) view.pixelRatio = Math.min(3, prForce);
   view.resize();
   const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
-  const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer);
+  const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer), portraits = createPortraits(view.renderer);
   const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee, temps: () => devManche.temps });
   const douilles = createDouilles(view.scene, { surSol: genre => audio.play(genre === 'rouge' ? 'douilleRouge' : 'douille', state.echelleTemps) }), laser = createLaser(view.scene), choixLaser = createChoixLaser();
@@ -191,7 +194,9 @@ try {
   const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; modelesCivils(lp); })
     .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
   const roues = ['milieu', 'gauche', 'droite'].map(place => createRoue(document.body, { place, son: nom => audio.play(nom) }));   // Y tenu : une seule, ou une par joueur
-  const killcam = createKillcam(view.scene);
+  const killcam = createKillcam(view.scene), duelRendu = createDuelRendu(view.scene);
+  const duelHud = createDuelHud(document.body, { invite: p => (TACTILE ? 'PIED' : p.n || input.manetteUtilisee() ? 'X' : 'E') });
+  const contreOrdi = () => !!state.duel && state.duel.bot;   // duel : l'autre héros est joué par l'ordinateur, la vue reste au premier
   const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam };
 
   // ---------- états ----------
@@ -204,28 +209,29 @@ try {
       await chargerCarte(id, GENEREES.includes(id) && !meme, quartier); await pret;   // roguelite : un nouveau quartier à chaque partie, le même d'un morceau à l'autre
       if (GENEREES.includes(id)) activer(monde.map, meme ? morceau : MORCEAU >= 0 ? MORCEAU : premier(monde.map).id, { rang: suite ? suite.sac.rang : RANG, quartier, special: suite ? suite.vers.special || (typeof suite.vers === 'string' && suite.vers !== 'abri' ? tirerSpecial(Math.random, suite.sac.speciaux) : null) : SPECIAL });
       nouvellePartie(state, monde.map, { ...modules, dev: devManche, coop: suite ? !!suite.sac.j2 : coopVoulue, suite: suite && suite.sac, depart: !suite && monde.map.mode === 'roguelite' ? refuge.preparer() : null, compagnon: chienSauve() }); if (!suite) seulePad = manettes() < 2;   // manche sur mesure : seulement à la partie lancée
+      if (aDeux() && !contreOrdi() && pack && !modelesKO) garde('Portraits', () => hud.portraits(portraits.prendre(pack, look)));
       if (state.rogue && !suite) state.rogue.quartier = quartier;
       if (state.rogue) { poserTombe(state, tombeau.lire()); speciaux.preparer(state, pack); }
-      input.roguelite = input2.roguelite = !!state.rogue;
+      input.roguelite = input2.roguelite = !!state.rogue; input.duel = input2.duel = !!state.duel; duelHud.reset();
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
       if (state.rogue && aDeux() && !lampe2) { lampe2 = createLampe(view.scene); chaud = null; } if (lampe2) lampe2.montrer(!!state.rogue && aDeux());
       conteneurs.preparer(state); abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); lieux.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state); morceaux.preparer(monde.map);   // leur décor, ou rien ailleurs
       chauffer();
     },
-    abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); prime.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = input2.roguelite = false; carte.fermer(); },
+    abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); prime.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = input2.roguelite = input.duel = input2.duel = false; duelRendu.reset(); carte.fermer(); },
     surEtat(etat, avant) {
       input.relacher(); input2.relacher(); for (const r of roues) r.fermer();
       if (tactile) tactile.montrer(etat === 'play' && !panneauOuvert());
-      hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
+      hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load'); duelHud.montrer(etat === 'play' || etat === 'pause');
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
       if (etat === 'pause') aRedessiner = true;
-      if (etat === 'over' && !(state.rogue && state.rogue.victoire)) audio.play('mort');
+      if (etat === 'over' && state.duel) audio.play(state.duel.bot && state.duel.gagnant ? 'mort' : 'unlock'); else if (etat === 'over' && !(state.rogue && state.rogue.victoire)) audio.play('mort');
       if (etat !== 'play' && etat !== 'pause') carte.fermer();
       // pas de son à l'ouverture ni à la fermeture du menu de pause
       if (etat === 'over' && state.rogue && state.rogue.victoire && state.rogue.chien) try { localStorage.setItem(CLE_CHIEN, '1'); } catch { /* stockage refusé */ }
       let decouverte = false; if (etat === 'over' && state.rogue && state.rogue.victoire) decouverte = refuge.rapporter({ sac: state.player.sac, quartier: state.rogue.quartier, victoire: true }).ouverte;
       const tombe = etat === 'over' ? creerTombe(state) : null; tombeau.garder(tombe);
-      if (etat === 'over') bilan = { rogue: state.rogue && { decouverte, tombe: tombe ? tombe.dollars : 0, sac: poids(state.player.sac), victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
+      if (etat === 'over') bilan = { duel: state.duel && { bot: state.duel.bot, gagnant: state.duel.gagnant, scores: state.duel.scores.slice(), duree: dureeTexte(state.time) }, rogue: state.rogue && { decouverte, tombe: tombe ? tombe.dollars : 0, sac: poids(state.player.sac), victoire: state.rogue.victoire, chien: state.rogue.chien, dollars: state.player.dollars || 0, executions: state.rogue.executions || 0, duree: dureeTexte(state.rogue.duree + state.rogue.t), quartier: state.rogue.quartier, quartiers: QUARTIERS }, carte: monde.id, nomCarte: monde.id === 'city' ? 'BRESSUIRE' : monde.map.mode === 'roguelite' ? (monde.id === 'abri' ? 'ABRI' : `${monde.map.nom} · graine ${monde.map.seed}`) : state.duel ? 'DUEL' : 'ARÈNE', rue: hud.rue(), score: state.score, vague: state.wave, tues: state.kills, combo: state.maxCombo, nouveau: !state.rogue && !state.duel && records.proposer(monde.id, state.score) };   // roguelite : pas de record de score
       menu.montrer(etat, avant);
     },
   });
@@ -255,11 +261,13 @@ try {
   // lui faire vivre (state.echelleTemps, ralenti.js) ; la caméra et sa secousse, les trous de visibilité, le calque et le HUD gardent le temps réel.
   // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
   const _bouche = new Vector3(), _bouche2 = new Vector3(), _base = new Vector3(), _bout = new Vector3();
+  const LUNETTE = { avance: 300, zoom: -.2 };         // le sniper du duel : la vue part loin devant et s'ouvre
   const VISER = { avance: 85, zoom: .14, vite: 9 }; let mire = 0, mireX = 0, mireY = 0, enJoue = false;   // en visant (LT, clic droit) : la caméra s'avance de tant d'unités vers la visée et grossit un peu ; mire : 0 à 1
   const visee2 = [0, 0, 0]; const zoomCoop = createAmorti(1); let sacDe = 0;      // coopération : point visé par le héros 2 ; recul de la caméra pour les montrer tous les deux
   const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0]; let viseeBornee = false;   // souris au-delà de VISEE_MAX : le viseur reste au bord   // visee : point visé, pour le viseur de la manette
   const ouEtait = [0, 0, 0]; let curseur = '', zoneCam;                       // zoneCam : la zone que montre la caméra (zones.js) ; de l'une à l'autre, elle saute
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
+  const ouEst = q => view.groundToScreen(q.x, q.y, 40 + (q.z0 || 0));
   function renderFrame(dt) {
     const p = state.player, ville = monde.ville, dtTir = dt * state.echelleTemps, dtMonde = dtTir * (state.tempo || 1);   // dtTir : les balles ne sont pas ralenties (config.js : TEMPO)
     const t0 = performance.now();
@@ -271,20 +279,22 @@ try {
         avis(`Erreur d'affichage des modèles 3D : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error');
       }
     } else capsules.sync(state);
-    const heros = actors.isReady() && !modelesKO ? actors.hero() : null, coop = state.joueurs.length > 1;
+    const heros = actors.isReady() && !modelesKO ? actors.hero() : null, duo = state.joueurs.length > 1, coop = duo && !contreOrdi();
     let bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
-    if (coop) { const h2 = actors.isReady() && !modelesKO ? actors.hero(1) : null; bouche = [bouche, h2 ? h2.muzzleWorld(_bouche2) : null]; }   // à deux : le canon de chacun
+    if (duo) { const h2 = actors.isReady() && !modelesKO ? actors.hero(1) : null; bouche = [bouche, h2 ? h2.muzzleWorld(_bouche2) : null]; }   // à deux : le canon de chacun
     if (heros && WEAPONS[state.player.weapon].type === 'melee' && heros.armeWorld(_base, _bout)) fx.suivreArme(_base, _bout);   // traînée des coups
     garde('Projectiles', () => projectiles.update(state, bouche, dtTir));
     garde('Douilles', () => douilles.update(state, dtMonde));
-    garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load', coop && actors.isReady() && !modelesKO ? actors.hero(1) : null));
+    garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load', duo && actors.isReady() && !modelesKO ? actors.hero(1) : null));
     garde('Sons', () => { audio.handle(state.events, state.echelleTemps, state); if (partie.etat === 'play' && !state.over) audio.ambiance(state); else audio.taire(); });
-    garde('Vibrations', () => vibrations.handle(coop ? state.events.filter(e => !e.j) : state.events));   // celles du héros 1
-    garde('Calque (événements)', () => { overlay.handle(state.events, state); hud.handle(state.events, state); });
+    garde('Vibrations', () => vibrations.handle(duo ? state.events.filter(e => !e.j) : state.events));   // celles du héros 1
+    garde('Calque (événements)', () => { overlay.handle(state.events, state); hud.handle(state.events, state); duelHud.handle(state.events, state); });
     garde('Effets (événements)', () => fx.handle(state.events, bouche, coop ? TIR_A_DEUX : 1));
     garde('Caméra du dernier kill', () => killcam.handle(state.events, bouche));
     if (state.rogue && state.events.some(e => e.type === 'tombePrise')) tombeau.oublier();
+    const revenu = !!state.duel && state.events.some(e => e.type === 'duelRetour' && !e.n);   // la vue saute à son nouveau départ
     state.events.length = 0;
+    garde('Duel', () => { const h2 = duo && actors.isReady() && !modelesKO ? actors.hero(1) : null; duelRendu.sync(state, dtMonde, h2 && h2.object3D); duelHud.update(state, dt, view); });
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
@@ -299,19 +309,19 @@ try {
       const haut = p => (p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0), k = (haut(a) + haut(b)) / 2, z = state.rogue ? zoneEn(state.map, a.x, a.y) : 0, saut = z !== zoneCam; zoneCam = z;
       if (saut) zoomCoop.poser(zoomCoop2(view, a, b));
       view.setZoomEnPlus(zoomCoop.vers(zoomCoop2(view, a, b), dt, RECUL_VUE_S)); view.suivreDoux((a.x + b.x) / 2 - k, (a.y + b.y) / 2 - k, dt, SUIVI_A_DEUX, saut);
-    } else { view.setZoomEnPlus(1 + VISER.zoom * mire); const v = VISER.avance * mire, k = p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, change = z !== zoneCam, saut = change && !p.marches; zoneCam = z;
+    } else { const lunette = state.duel && WEAPONS[p.weapon].lunette; view.setZoomEnPlus(1 + (lunette ? LUNETTE.zoom : VISER.zoom) * mire); const v = (lunette ? LUNETTE.avance : VISER.avance) * mire, k = p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, change = z !== zoneCam, saut = change && !p.marches || revenu; zoneCam = z;
       if (change && p.marches) view.decaler(p.x - ouEtait[0] - (p.z0 - ouEtait[2]) * EN_L_AIR, p.y - ouEtait[1] - (p.z0 - ouEtait[2]) * EN_L_AIR);   // dans l'escalier, d'un étage à l'autre : aucune coupure
       ouEtait[0] = p.x; ouEtait[1] = p.y; ouEtait[2] = p.z0; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui
     let manque = 0;
     if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, lieux.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave, interieurs.noir);   // l'heure se lit dans la lumière
     voile.sync(view, interieurs, manque, ouvertures.jours);
-    if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars, coop ? state.joueurs[1] : null));
+    if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars, coop || duo && state.duel.vuT > 0 ? state.joueurs[1] : null));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);
     fx.resetShake(view.camera);   // la visée de l'image suivante lit la caméra sans secousse
     const ms = performance.now() - t0;
     perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
-    hud.update(state, perf.fps, perf.ms); if (pression) pression.draw(state);
+    hud.update(state, perf.fps, perf.ms, ouEst); if (pression) pression.draw(state);
     // en pause : le curseur du système, pas de viseur ; manette, arme baissée (stick de visée lâché) : pas de viseur non plus
     const vise = (partie.etat === 'play' || partie.etat === 'load') && !state.player.repos;
     const vise2 = coop && (partie.etat === 'play' || partie.etat === 'load') && !state.joueurs[1].repos;
@@ -361,7 +371,8 @@ try {
       state.player.repos = !!cmd.repos;   // affichage seulement : arme baissée (actors.js)
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
       let entree = cmd, c2 = null;
-      if (J.length > 1) {                              // à deux : chaque manette commande son héros
+      if (TACTILE && state.duel && J[0].stand && (cmd.pied || J[0].feu === 'pistol')) { cmd.interagir = true; cmd.pied = false; }   // au doigt : le bouton PIED ; la première arme se prend en passant
+      if (J.length > 1 && !contreOrdi()) {             // à deux : chaque manette commande son héros
         c2 = input2.read(null, J[1]);
         visee2[0] = c2.aimX; visee2[1] = c2.aimY; visee2[2] = 36 + (J[1].z0 || 0); J[1].repos = !!c2.repos;
         entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
@@ -370,9 +381,9 @@ try {
       const pour = (j, f) => { if (!j || !J[j]) return f(); incarner(state, J[j]); try { f(); } finally { incarner(state, J[0]); } };
       if (state.rogue && !panneauOuvert()) { if (cmd.sac && !J[0].aTerre) { sacDe = 0; inventaire.basculer(state); } else if (c2 && c2.sac && !J[1].aTerre) { sacDe = 1; pour(1, () => inventaire.basculer(state)); } }
       if (panneauOuvert()) for (const c of c2 ? [cmd, c2] : [cmd]) Object.assign(c, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, ralentir: false, weaponStep: 0, weaponIndex: null, echange: false, roue: false, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
-      if (state.over || panneauOuvert() || J.length < 2 && J[0].porte) for (const r of roues) r.fermer();
+      if (state.over || state.duel || panneauOuvert() || J.length < 2 && J[0].porte) for (const r of roues) r.fermer();
       else if (J.length < 2) roues[0].lire(state, J[0], cmd); else J.forEach((j, i) => { if (j.aTerre || j.porte) roues[i + 1].fermer(); else roues[i + 1].lire(state, j, entree.joueurs[i]); });
-      enJoue = !!cmd.vise && !state.over && J.length < 2;
+      enJoue = !!cmd.vise && !state.over && (J.length < 2 || contreOrdi() && !J[0].aTerre);
       if (cmd.carte || c2 && c2.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);
       if (state.rogue || boutique.ouverte) { pour(state.rogue ? state.rogue.qui : 0, () => { boutique.sync(state, dt); butin.sync(state, dt); }); choix.sync(state, dt); prime.sync(state, dt); pour(sacDe, () => inventaire.sync(state, dt)); }   // avant les sons de l'image
@@ -382,7 +393,7 @@ try {
       else if (etat === 'play' && state.rogue && state.rogue.passage) changerDeCarte();
     } else if (etat === 'pause') {
       audio.taire(); boutique.pause(); butin.pause(); choix.pause(); prime.pause(); inventaire.pause();
-      if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms);
+      if (aRedessiner) { aRedessiner = false; renderFrame(0); } else hud.update(state, perf.fps, perf.ms, ouEst);
     } else if (etat === 'title') { audio.taire(); if (apercu) renderStudio(dt); else if (fondVisible && menu.ecran() !== 'base') renderFond(dt); }
   }
   // Attente de la fin du travail GPU : lecture d'un pixel (bloque jusqu'à la fin du rendu).

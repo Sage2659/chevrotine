@@ -3,6 +3,7 @@
 // combo quand il compte. Bas centre : arme en main et ses munitions en gros, les autres armes en petits traits (cases à toucher au
 // téléphone), grenades. Titres et chiffres en Pixelta, textes en Rubik. Aussi : visée laser, vignettage sombre permanent, bords encore assombris au ralenti, voile
 // rouge, compteur d'images (F3), mention des sources de la carte en ville. Le DOM n'est touché que lorsqu'une valeur change.
+// À deux : un bloc par héros dans les coins du haut (hudDuo.js) ; ici, seulement ce qui leur est commun, au milieu en haut.
 // Viseur, bannières et repères : overlay.js. Le bas de l'écran (18 px) est réservé à la mention de la carte.
 import { WEAPONS, WEAPON_LIST } from '../sim/config.js';
 import { EMPLACEMENTS, RARETES, mainsNues, portee, rareteDe } from '../sim/inventaire.js';
@@ -20,6 +21,7 @@ import { BONUS, xpPour } from '../sim/progres.js';
 import { FIGURES } from '../sim/nettoyage.js';
 import { icone } from './icones.js';
 import { createRecords } from '../records.js';
+import { createDuo } from './hudDuo.js';
 
 // Mention exigée par les licences des données : toujours lisible en ville, au-dessus des écrans de pause et de fin.
 export const ATTRIBUTION = 'Carte © contributeurs OpenStreetMap · bâtiments IGN BD TOPO';
@@ -56,13 +58,11 @@ const STYLE = `
   .hud-combo.elan { font-family: ${POLICE_TITRE}; font-weight: normal; font-size: 17px; letter-spacing: 1px; } .hud-combo.elan > i { width: 130px; height: 7px; } .hud-combo.elan.plein { color: #ffd24a; } .hud-combo.elan.plein i i { background: #ffd24a; animation: hud-elan .35s steps(2) infinite; } @keyframes hud-elan { 50% { filter: brightness(1.5); } }
   .hud-sante.faible .hud-jauge > i { background: var(--hud-sante-basse); } .hud-sante.faible .hud-pv { color: var(--hud-sante-basse); }
   .hud-pv { min-width: 26px; text-align: right; }
-  .hud-qui { display: none; flex: none; font-weight: 800; font-size: 14px; color: #ffb347; } .coop .hud-qui { display: block; }
-  .hud-j2 { left: 22px; bottom: 22px; width: 220px; display: none; } .hud-j2 .hud-qui { color: #5fd0ff; }
-  .hud-j2 .hud-arme2 { margin-top: 7px; display: flex; align-items: baseline; gap: 8px; font-weight: 800; font-size: 20px; white-space: nowrap; }
-  .hud-j2 .hud-arme2 em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--hud-accent); letter-spacing: .5px; }
-  .hud-j2 .hud-arme2 small { font-size: 13px; color: var(--hud-secondaire); }
-  .hud-j2.terre .hud-jauge > i { background: #555; } .hud-terre { display: none; margin-top: 6px; font-weight: 800; font-size: 13px; color: var(--hud-sante-basse); } .terre .hud-terre { display: block; }
+  .hud-duo .hud-sante, .hud-duo .hud-arme, .hud-duo .hud-laser { display: none !important; }
+  .hud-duo .hud-score .hud-titre { color: var(--hud-chiffres); } .hud-duo .hud-score { position: static; zoom: 1; margin-top: 4px; text-align: center; } .hud-duo .hud-combo i { margin-left: auto; margin-right: auto; } .hud-duo .hud-combo i i { margin: 0; }
+  .hud-duo .hud-vague .hud-xp, .hud-duo .hud-vague .hud-focus { width: 170px; margin-left: auto; margin-right: auto; padding: 0; } .hud-duo .hud-vague .hud-xp span { display: inline-block; margin: 0; } .hud-duo .hud-xp > span:first-child { color: #ffd24a; font-size: 12px; } .hud-duo .hud-bonus { justify-content: center; }
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .duel .hud-vague, .duel .hud-score, .duel .hud-grenades, .duel .hud-armes { display: none !important; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
   .hud-vague .hud-titre { font-size: 21px; line-height: 22px; color: var(--hud-accent); }
   .hud-chrono { display: none; margin-top: 5px; font-family: ${POLICE_TITRE}; font-size: 34px; line-height: 36px; letter-spacing: 1px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,.75); } .hud-chrono.vu { display: block; }
@@ -96,6 +96,7 @@ const STYLE = `
   @media (max-width: 720px) {
     .hud-vague { left: 22px; top: 58px; transform: none; text-align: left; } .hud-ville .hud-vague { top: 82px; } :has(> .hud-sante .hud-xp.vu) > .hud-vague { top: 90px; }
     .hud-vague .hud-titre, .hud-score .hud-titre { font-size: 18px; line-height: 19px; } .hud-sante { width: min(220px, 48vw); }
+    .hud-duo > .hud-vague { left: 50% !important; top: 122px !important; transform: translateX(-50%) !important; text-align: center !important; }   /* à deux : sous les blocs des héros */
   }
   .hud-g { width: 14px; height: 17px; border-radius: 6px 6px 7px 7px; background: radial-gradient(circle at 35% 35%, #8fa36a, #4b5a33); box-shadow: 0 -3px 0 -1px #c8c8c8; }
   .hud-laser { position: fixed; z-index: 1; left: 50%; bottom: 104px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #ff8d84; white-space: nowrap; display: none; }
@@ -120,6 +121,7 @@ export const toucheArme = i => String(i + 1);
 
 // Bloc « vague » : [titre, détail, chrono (roguelite)].
 export function texteVague(state) {
+  if (state.duel) return ['', ''];                  // duelHud.js
   if (state.rogue) {                                // roguelite : la carte et son objectif, ou la horde
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
@@ -149,12 +151,29 @@ export function barreArmes(state) {
 }
 
 // Munitions de l'arme en main : [gros, petit] ; mêlée qui s'use : son état ; arme à chargeur : cartouches prêtes / réserve, ou ↻ réserve pendant la recharge.
-export function texteMunitions(w, a) {
+export function texteMunitions(w, a, duel = null) {
+  if (duel && w.mag) return [a.reloadT > 0 && !w.parCartouche ? '↻' : String(a.mag), ` / ${w.mag}`];   // duel : réserve sans fin, seul le chargeur compte
   if (w.type === 'melee') return ['MÊLÉE', a.usure === undefined ? '' : ` ${Math.ceil(a.usure / usureMax(w.id, a) * 100)} %`];   // roguelite : état de l'arme trouvée
   if (a.ammo === Infinity) return ['∞', ''];
   if (!w.mag) return [String(a.ammo), ''];
   const reste = a.ammo === Infinity ? '' : ` / ${a.ammo - a.mag}`;
   return a.reloadT > 0 && !w.parCartouche ? ['↻', a.ammo === Infinity ? '' : ` ${a.ammo}`] : [String(a.mag), reste];
+}
+
+// Deux héros joués chacun par un humain (pas l'ordinateur, dans un duel).
+const deuxHumains = state => !!state.joueurs && state.joueurs.length > 1 && !(state.duel && state.duel.bot);
+// Ce qu'il a en main : { id, image (profilArme, '' : rien à montrer), nom, gros, petit (munitions), vide, rarete }. state : la partie, ou { rogue, arsenal, player } pour l'un des deux héros.
+export function enMain(state) {
+  const p = state.player, id = p.weapon, w = WEAPONS[id], a = state.arsenal[id];
+  const porte = p.porte ? p.porte.sorte : '';        // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
+  const nues = !porte && mainsNues(state);           // couteau lancé, rien d'autre (sim/jets.js)
+  const g = !porte && p.grenadeMain, spe = g && p.specials && p.specials[0];   // grenade prise en main (sim/grenades.js)
+  const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : g ? [`×${spe ? spe.n : p.grenades}`, ''] : nues ? ['PIEDS', ''] : texteMunitions(w, a, state.duel);
+  return {
+    id: porte || g || nues ? '' : id, image: porte || nues ? '' : g ? 'grenade' : id, gros, petit, grenade: !!g, rarete: !porte && !g ? rareteDe(a) : 0,
+    nom: porte ? 'LES MAINS PRISES' : g ? (spe ? SPECIALS[spe.id].nom.toUpperCase() : 'GRENADE') : nues ? 'MAINS NUES' : w.name.toUpperCase(),
+    vide: !(porte || g || nues || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2)),
+  };
 }
 
 // opts.records : meilleurs scores (records.js), lus seulement. manette() : la manette est le dernier appareil utilisé.
@@ -168,21 +187,13 @@ export function createHud(root, opts = {}) {
   const texte = (t, parent, tag, cls = '') => { const d = el(cls, parent, tag); d.textContent = t; return d; };
 
   const sante = el('hud-bloc hud-sante'), ligne = el('hud-ligne', sante);
-  texte('J1', ligne, 'b', 'hud-qui');               // à deux seulement (classe coop)
   el('hud-coeur', ligne, 'span').setAttribute('aria-label', 'Santé');
   const jauge = el('', el('hud-jauge', ligne, 'span'), 'i'), pv = texte('', ligne, 'b', 'hud-pv');
   const ligneEnd = el('hud-ligne hud-endurance', sante), jaugeEnd = el('', el('hud-jauge', ligneEnd, 'span'), 'i');   // endurance : sous la santé
   const ligneFocus = el('hud-ligne hud-focus', sante), jaugeFocus = el('', el('hud-jauge', ligneFocus, 'span'), 'i');   // roguelite : de quoi ralentir le temps (sim/nettoyage.js)
   const ligneXp = el('hud-xp', sante), niveau = texte('', ligneXp, 'span'), jaugeXp = el('', el('hud-jauge', ligneXp, 'span'), 'i'), rangBonus = el('hud-bonus', sante);   // roguelite : niveau, expérience, bonus pris
-  texte('À TERRE · le joueur 2 peut vous relever', sante, 'div', 'hud-terre');
   const rue = el('hud-rue', sante), mention = el('hud-mention'); mention.textContent = ATTRIBUTION;
-  // héros 2 (coopération) : en bas à gauche, santé, endurance, arme, munitions, grenades
-  const j2 = el('hud-bloc hud-j2 coop'), ligne2 = el('hud-ligne', j2);
-  texte('J2', ligne2, 'b', 'hud-qui'); el('hud-coeur', ligne2, 'span');
-  const jauge2 = el('', el('hud-jauge', ligne2, 'span'), 'i'), pv2 = texte('', ligne2, 'b', 'hud-pv');
-  const ligneEnd2 = el('hud-ligne hud-endurance', j2), jaugeEnd2 = el('', el('hud-jauge', ligneEnd2, 'span'), 'i');
-  const arme2 = el('hud-arme2', j2), nom2 = texte('', arme2, 'em'), mun2 = texte('', arme2, 'span'), gren2 = texte('', arme2, 'small');
-  texte('À TERRE · restez près de lui pour le relever', j2, 'div', 'hud-terre');
+
   const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), chrono = texte('', vague, 'div', 'hud-chrono'), vagueDetail = texte('', vague, 'span'), vagueReste = texte('', vague, 'div', 'hud-reste'), fil = el('hud-fil');
   const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore), tempsEl = el('hud-temps', blocScore);
   const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i'), figures = el('hud-figures', combo);
@@ -278,35 +289,28 @@ export function createHud(root, opts = {}) {
       const a = state.arsenal[w.id];
       if (a.unlocked && change('vide' + w.id, a.ammo > 0)) cases.get(w.id).classList.toggle('vide', !(a.ammo > 0));
     }
-    const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
-    const porte = state.player.porte ? state.player.porte.sorte : '';   // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
-    const nues = !porte && mainsNues(state);           // couteau lancé, rien d'autre (sim/jets.js)
-    const S = p => p.specials && p.specials[0], g = !porte && state.player.grenadeMain, spe = g && S(state.player);   // grenade prise en main (sim/grenades.js)
-    if (change('arme', id + porte + nues + rareteDe(a) + (g ? spe ? spe.id : 'grenade' : ''))) {
-      grenades.classList.toggle('en-main', !!g);
-      nomArme.style.color = !porte && !g && rareteDe(a) ? RARETES[rareteDe(a)].couleur : '';
+    const m = enMain(state);
+    if (change('arme', `${m.id}|${m.nom}|${m.rarete}`)) {
+      grenades.classList.toggle('en-main', m.grenade); nomArme.style.color = m.rarete ? RARETES[m.rarete].couleur : '';
       for (const c of cases.values()) c.classList.remove('courante');
-      if (!porte && !nues && !g) cases.get(id).classList.add('courante');
-      nomArme.textContent = porte ? 'LES MAINS PRISES' : g ? (spe ? SPECIALS[spe.id].nom.toUpperCase() : 'GRENADE') : nues ? 'MAINS NUES' : w.name.toUpperCase();
+      if (cases.has(m.id)) cases.get(m.id).classList.add('courante');   // les armes du duel n'ont pas de case
+      nomArme.textContent = m.nom;
     }
-    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : g ? [`×${spe ? spe.n : state.player.grenades}`, ''] : nues ? ['PIEDS', ''] : texteMunitions(w, a);
-    if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
-    poser('munVide', courante, porte || g || nues || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
+    if (change('mun', m.gros + '|' + m.petit)) { munGros.data = m.gros; munPetit.textContent = m.petit; }
+    poser('munVide', courante, m.vide ? 'hud-courante vide' : 'hud-courante', 'className');
   }
 
-  function majJ2(state) {
-    const J = state.joueurs || [state.player], coop = J.length > 1;
-    sante.classList.toggle('coop', coop); sante.classList.toggle('terre', coop && !!J[0].aTerre);   // après faibleSante, qui refait className
-    poser('j2', j2.style, coop ? 'block' : 'none', 'display');
-    poser('filJ2', fil.style, coop ? '112px' : '', 'bottom');   // les ramassages, au-dessus du bloc du héros 2
-    if (!coop) return;
-    const q = J[1], r = Math.max(0, Math.min(1, q.hp / 100)), w = WEAPONS[q.weapon], a = q.arsenal[q.weapon];
-    poser('pv2', pv2, Math.max(0, Math.ceil(q.hp))); poser('jauge2', jauge2.style, `${Math.round(r * 100)}%`, 'width');
-    const en = Math.max(0, Math.min(1, (q.endurance ?? ENDURANCE.max) / ENDURANCE.max));
-    poser('end2', jaugeEnd2.style, `${Math.round(en * 100)}%`, 'width');
-    poser('terre2', j2, q.aTerre ? 'hud-bloc hud-j2 coop terre' : 'hud-bloc hud-j2 coop', 'className');
-    poser('nom2', nom2, w.name.toUpperCase()); poser('mun2', mun2, texteMunitions(w, a).join(''));
-    poser('gren2', gren2, `${q.grenades || 0} gren.${state.rogue && q.soins ? ` · soins ${Object.values(q.soins).reduce((a, b) => a + b, 0)}` : ''}`);
+  // À deux : les blocs des héros prennent les coins ; l'argent, le niveau, l'élan et la rue, qu'ils partagent, passent au milieu sous le chrono.
+  let duo = null, tetes = null;                      // créé à la première partie à deux ; tetes : les portraits, reçus avant
+  function majDuo(state, ou) {
+    const oui = deuxHumains(state);
+    if (oui && !duo) { duo = createDuo(root); duo.portraits(tetes); for (const noeud of duo.fils) fils.push({ noeud, lignes: [] }); }
+    if (duo && change('duo', oui)) {
+      root.classList.toggle('hud-duo', oui); duo.montrer(oui); viderFils();
+      if (oui) vague.append(ligneXp, rangBonus, ligneFocus, blocScore, rue); else { sante.append(ligneFocus, ligneXp, rangBonus, rue); vague.after(blocScore); }
+    }
+    if (oui) duo.update(state, ou);
+    return oui;
   }
   function majSoins(state) {
     const s = state.rogue && state.player.soins;
@@ -328,29 +332,31 @@ export function createHud(root, opts = {}) {
     laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'CROIX →' : 'L'})`; laser.classList.toggle('eteint', !actif);
   }
 
-  // Roguelite : ce qu'il vient de ramasser, en bas à gauche ; la même chose reprise aussitôt s'additionne.
-  const lignes = [];                                 // { n, texte, nb, t }
-  function noter(t) {
+  // Roguelite : ce qu'il vient de ramasser, en bas à gauche (à deux : sous le bloc de celui qui a ramassé) ; la même chose reprise aussitôt s'additionne.
+  const fils = [{ noeud: fil, lignes: [] }];         // puis celui de chaque héros ; lignes : { n, texte, nb, t }
+  function viderFils() { for (const f of fils) { f.lignes.length = 0; f.noeud.textContent = ''; } }
+  function noter(t, { noeud: fil, lignes }) {
     const m = /^\+(\d+) (.+)$/.exec(t), nom = m ? m[2] : t, d = lignes[lignes.length - 1], cle = nom.replace(/s$/, '');
     if (d && d.cle === cle) { d.t = performance.now(); if (m) { d.nb += +m[1]; if (nom.length > d.nom.length) d.nom = nom; d.n.textContent = `+${d.nb} ${d.nom}`; } return; }
     const n = texte(t, fil, 'div'); if (t === 'Sac à dos plein') n.className = 'plein'; lignes.push({ n, cle, nom, nb: m ? +m[1] : 0, t: performance.now() }); if (lignes.length > FIL.lignes) lignes.shift().n.remove();
   }
-  function majFil() {
+  function majFil({ lignes }) {
     const t = performance.now(); while (lignes.length && t - lignes[0].t > FIL.duree) lignes.shift().n.remove();
     for (const [i, l] of lignes.entries()) { const o = t - l.t > FIL.duree - 600 ? 0 : 1 - (lignes.length - 1 - i) * .15; if (l.o !== o) l.n.style.opacity = l.o = o; }
   }
 
   return {
     // Événements de l'image : les ramassages (roguelite).
-    handle(events, state) { if (state.rogue) for (const e of events) if (e.type === 'pickup') for (const t of e.textes) if (t && !MUETS.has(t)) noter(t); },
+    handle(events, state) { if (state.rogue) for (const e of events) if (e.type === 'pickup') for (const t of e.textes) if (t && !MUETS.has(t)) noter(t, fils[cache.duo ? 1 + (e.j || 0) : 0]); },
+    portraits(images) { tetes = images; if (duo) duo.portraits(images); },     // à deux : les têtes des héros (portraits.js)
     setStyle(t) { styleTexte = t; },
     montrer(oui) { root.style.display = voile.style.display = bords.style.display = vignette.style.display = oui ? '' : 'none'; },
     rue: () => (rue.style.display === 'none' ? '' : rue.textContent),
     setMuted(oui) { son.style.display = oui ? 'block' : 'none'; },
-    reset() { lignes.length = 0; fil.textContent = ''; dernierPv = null; voileT = -1e9; rueT = -1; cache.rue = undefined; },
-    // fps : images/s mesurées ; ms : coût moyen synchronisation + rendu (facultatif)
-    update(state, fps = 0, ms = null) {
-      const p = state.player, r = Math.max(0, Math.min(1, p.hp / 100));
+    reset() { viderFils(); dernierPv = null; voileT = -1e9; rueT = -1; cache.rue = undefined; },
+    // fps : images/s mesurées ; ms : coût moyen synchronisation + rendu (facultatif) ; ou(p) : où est ce héros à l'écran, [x, y] (à deux)
+    update(state, fps = 0, ms = null, ou = null) {
+      const p = state.player, r = Math.max(0, Math.min(1, p.hp / 100)); if (change('duel', !!state.duel)) root.classList.toggle('duel', !!state.duel);
       poser('pv', pv, Math.max(0, Math.ceil(p.hp)));
       poser('jauge', jauge.style, `${Math.round(r * 100)}%`, 'width');
       const en = Math.max(0, Math.min(1, (p.endurance ?? ENDURANCE.max) / ENDURANCE.max));
@@ -358,18 +364,18 @@ export function createHud(root, opts = {}) {
       poser('enduranceVide', ligneEnd, en < ENDURANCE.coup / ENDURANCE.max ? 'hud-ligne hud-endurance vide' : 'hud-ligne hud-endurance', 'className');
       poser('faibleSante', sante, r < .3 ? 'hud-bloc hud-sante faible' : 'hud-bloc hud-sante', 'className');
       const [titre, detail, reste] = texteVague(state), rs = state.rogue && !state.rogue.essaim && reste ? resteS(state) : Infinity;
-      poser('chrono', chrono, reste || ''); poser('chronoCl', chrono, `hud-chrono${reste ? ' vu' : ''}${rs < 30 ? ' urgent' : rs < 90 ? ' presse' : ''}`, 'className'); if (lignes.length) majFil();
+      poser('chrono', chrono, reste || ''); poser('chronoCl', chrono, `hud-chrono${reste ? ' vu' : ''}${rs < 30 ? ' urgent' : rs < 90 ? ' presse' : ''}`, 'className'); for (const f of fils) if (f.lignes.length) majFil(f);
       poser('vague', vagueTitre, titre); poser('detail', vagueDetail, detail); if (change('essaim', !!(state.rogue && state.rogue.essaim))) vague.classList.toggle('essaim', !!(state.rogue && state.rogue.essaim));
       const sc = state.rogue ? `${state.player.dollars || 0} $` : nombre(state.score);   // roguelite : les dollars
       if (change('score', sc)) score.textContent = sc;
       majSoins(state);
-      majProgres(state); majRue(state); majRecord(state); majTemps(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); majJ2(state);
+      majProgres(state); majRue(state); majRecord(state); majTemps(state); majCombo(state); majArmes(state); majGrenades(state); majLaser(state); const aDeux = majDuo(state, ou);
       poser('bords', bords.style, String(Math.round((1 - (state.echelleRalenti ?? state.echelleTemps)) / (1 - LENT) * 10) / 10), 'opacity');
       if (dernierPv !== null && p.hp < dernierPv) voileT = performance.now();
       dernierPv = p.hp;
-      const touche = performance.now() - voileT < 180;
+      const touche = !aDeux && performance.now() - voileT < 180;   // à deux, c'est le portrait du blessé qui rougit, pas tout l'écran
       poser('voile', voile.style, touche ? '1' : '0', 'opacity');
-      poser('faible', voile, !touche && !state.over && p.hp < 35 ? 'faible' : '', 'className');
+      poser('faible', voile, !touche && !aDeux && !state.over && p.hp < 35 ? 'faible' : '', 'className');
       if (montrerIps) poser('ips', ips, `${Math.round(fps)} i/s${ms !== null ? ` · ${ms.toFixed(1)} ms` : ''} · ${styleTexte}`);
     },
   };

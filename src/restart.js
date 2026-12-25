@@ -26,15 +26,16 @@ export function nouvellePartie(state, map, { coop = false, dev = null, suite = n
   props.reset(); projectiles.reset(); douilles.reset(); laser.reset();   // objets posés, suivi des balles, douilles au sol, faisceau
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
-  if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main (roguelite : le couteau, rogue.js)
-  if (coop) {                              // le héros 2 tire la sienne au sort lui aussi ; aventure : il part équipé comme le premier, ou reprend ce qu'il avait
+  if (state.duel) state.duel.bot = !coop;   // un contre un (duel.js) : les deux héros sont déjà là ; seul, l'autre est joué par l'ordinateur
+  else if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main (roguelite : le couteau, rogue.js)
+  if (coop && !state.duel) {                              // le héros 2 tire la sienne au sort lui aussi ; aventure : il part équipé comme le premier, ou reprend ce qu'il avait
     incarner(state, ajouterJoueur2(state));
     if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]); else if (suite && suite.j2) rhabiller(state, suite.j2);
     collideWalls(map, state.player);
     incarner(state, state.joueurs[0]);
   }
-  if (dev && dev.actif) state.dev = { zombies: dev.zombies, types: dev.types && dev.types.length ? [...dev.types] : null };
-  if (dev && dev.armes) for (const j of state.joueurs) for (const w of WEAPON_LIST) { const a = j.arsenal[w.id]; a.unlocked = true; a.horsJeu = false; a.ammo = w.max || w.start; a.mag = w.mag ? Math.min(w.mag, a.ammo) : 0; }
+  if (dev && dev.actif && !state.duel) state.dev = { zombies: dev.zombies, types: dev.types && dev.types.length ? [...dev.types] : null };
+  if (dev && dev.armes && !state.duel) for (const j of state.joueurs) for (const w of WEAPON_LIST) { const a = j.arsenal[w.id]; a.unlocked = true; a.horsJeu = false; a.ammo = w.max || w.start; a.mag = w.mag ? Math.min(w.mag, a.ammo) : 0; }
   if (killcam) { killcam.reset(); view.setZoomEnPlus(1); }   // caméra du dernier kill
   view.follow(state.player.x, state.player.y, 1, true);
 }

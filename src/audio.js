@@ -9,6 +9,7 @@
 //   muted (lecture / écriture), reset() : nouvelle partie.
 // Sans AudioContext, ou s'il est bloqué, tout est muet et rien ne lève d'erreur.
 import { LENT } from './sim/ralenti.js';
+import { WEAPONS } from './sim/config.js';
 import { calerSon } from './titre.js';
 import { SONS_SUBURBS, TENUS, sonsBrefs, sonsTenus, boucler } from './sonsSuburbs.js';
 import { FX, FX_TENUS, SECOURS, paquetDe, lirePaquet, sonsAction, ambiances, createSonsVivants } from './sonsFx.js';
@@ -36,7 +37,10 @@ const SONS = {
 };
 const RECHARGE = { charge: 'cartouches', cartouche: 'cartouches', ferme: 'refermer' };   // étapes de `recharge`, puis celles qui ont leur propre son selon l'arme
 const PISTOLET = { debut: 'chargeurSorti', charge: 'rechargement', ferme: 'culasse' };
-const RECHARGE_DE = { pistol: PISTOLET, dual: PISTOLET, shotgun: { ferme: 'culasse' }, autoshotgun: { ferme: 'culasse' }, double: { debut: 'doubleOuvrir', ferme: 'doubleFermer' } };
+const RECHARGE_DE = { pistol: PISTOLET, dual: PISTOLET, shotgun: { ferme: 'culasse' }, autoshotgun: { ferme: 'culasse' }, double: { debut: 'doubleOuvrir', ferme: 'doubleFermer' },
+  m1911: PISTOLET, deagle: PISTOLET, spas: { ferme: 'culasse' }, verrou: PISTOLET, sniper: PISTOLET };
+// Mode duel (sim/duel.js) : le couteau lancé, le décompte ; les armes du mur prennent le son d'une autre (config.js : son).
+const SONS_DUEL = { jet: 'lancerArme', jetMur: 'armeMetal', jetSol: 'douille', jetTouche: 'armePlantee', lameReprise: 'arme', duelCompte: 'option', duelDepart: 'unlock' };
 const IMPACT_DE = { couteau: 'tranche', katana: 'tranche', pied: 'contondant', barre: 'contondant', hache: 'contondant' };   // coup porté : selon l'arme
 const MORCEAUX_S = .55;                             // s : les morceaux retombent
 const CHUTE_S = .4;                                 // s : un corps touche le sol après la mort
@@ -205,7 +209,8 @@ export function createAudio(opts = {}) {
       const voiture = events.some(e => e.type === 'carExplode'); if (voiture) api.play('boomVoiture', echelle);
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'shot' || e.type === 'swing') api.play(e.weapon, echelle);
+        if (e.type === 'shot' || e.type === 'swing') api.play((WEAPONS[e.weapon] || {}).son || e.weapon, echelle);
+        else if (state && state.duel && SONS_DUEL[e.type]) api.play(SONS_DUEL[e.type], echelle);
         else if (e.type === 'coupPied') { if (!state || !state.rogue) { api.play('bat', echelle); if (e.hits) api.play(e.crosse ? 'crosse' : 'coupPied', echelle); } }   // roguelite : déjà dans sonsBrefs
         else if (e.type === 'execCoup') { if (e.genre === 'decapite') api.play('katana', echelle); api.play(e.cut ? 'tranche' : 'choc', echelle); }   // roguelite : exécution
         else if (e.type === 'hit' || e.type === 'hitCadavre') { api.play(IMPACTS[e.cause] && IMPACT_DE[e.weapon] || IMPACTS[e.cause] || 'hit', echelle); if (e.type === 'hitCadavre' && IMPACTS[e.cause]) api.play('coupSaute', echelle); }

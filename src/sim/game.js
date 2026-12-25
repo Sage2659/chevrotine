@@ -34,6 +34,7 @@ import { balleArretee, balleTraverse, battantEn, forcer } from './casse.js';
 import { PORTE } from './chantier.js';
 import { chezQui } from './interieurs.js';
 import { aborder, avancer, escalader, gravir, pied as piedDe } from './marches.js';
+import { blesser, commandesDuel, entreesDuel, initDuel, toucherDuel, updateDuel } from './duel.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
 
 export const DT_MAX = 0.05;
@@ -93,7 +94,7 @@ export function createGame(map, rng = Math.random) {
     wave: 0, toSpawn: 0, inBreak: true, breakT: ville ? 4 : 2.2, spawnTimer: 0, spawnInterval: 1.2,
     score: 0, kills: 0, over: false, arret: 0,
     // Absents d'une partie ordinaire, écrits exprès : nouvellePartie (restart.js) recopie cet état par-dessus l'ancien.
-    rogue: null, conteneurs: null, dev: null,   // mode roguelite (rogue.js) ; manche sur mesure (menu développeur)
+    duel: null, rogue: null, conteneurs: null, dev: null,   // mode roguelite (rogue.js) ; manche sur mesure (menu développeur)
     casse: null, elements: null, flammes: null, flaques: null, impacts: null,   // roguelite : ce qui casse, éléments de la carte, feux et flaques
     jets: [],                              // armes lancées (jets.js)
     laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
@@ -109,6 +110,7 @@ export function createGame(map, rng = Math.random) {
   refreshField(state);
   state.chien = createChien(state); collideWalls(map, state.chien);   // berger allemand (chien.js)
   if (map.mode === 'roguelite') initRogue(state);   // carte générée, discrétion, fouille (rogue.js)
+  if (map.mode === 'duel') initDuel(state);         // un contre un (duel.js)
   return state;
 }
 
@@ -298,6 +300,7 @@ function updateWaves(state, dt) {
 
 // ---------- dégâts ----------
 export function hurtPlayer(state, dmg, p = state.player) {
+  if (state.duel) { blesser(state, p, dmg, null, null); return; }
   if (state.over || p.aTerre || state.rogue && state.rogue.grace > state.time) return;
   if (state.rogue) { dmg = encaisse(state, dmg); noterDegats(state, dmg); }
   p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
@@ -531,6 +534,7 @@ export function allure(c) {
 export const AMORTI_RECUL = 12;                      // /s : le héros recule de recul / 12 unités (12 au double canon)
 function updatePlayer(state, input, dt) {
   const p = state.player, map = state.map; if (map.portes) map.chezHeros = p.toit ? null : chezQui(map, p.x, p.y);   // le battant d'une porte suit la façade (casse.js)
+  if (state.duel) input = commandesDuel(state, p, input);
   if (p.leveT > 0) p.leveT -= dt;                    // accroupi, il se relève le temps de tirer (couvert.js)
   const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
@@ -630,6 +634,7 @@ function updateBullets(state, dt) {
         if (p.aTerre || Math.hypot(p.x - b.x, p.y - b.y) >= p.r || passeSous(state, p)) continue;
         hurtPlayer(state, b.dmg, p); hit = true; break;
       }
+      if (!hit && state.duel) hit = toucherDuel(state, b);
       if (hit) { b.life = -2; break; }
       for (const e of state.enemies) {
         if (b.pillard && e.type === 'pillard') continue;
@@ -893,7 +898,7 @@ export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
   if (state.rogue && (state.rogue.ouverture || state.rogue.choix || state.rogue.prime || state.rogue.boutique && !state.rogue.abri) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
   if (state.over) arreterRalenti(state); else { dt = avancerRalenti(state, dt); if (state.rogue && state.echelleTemps > 0) dt = concentrer(state, input, dt); }
-  if (input.roue && !input.joueurs) { dt *= ROUE_LENT; state.echelleTemps *= ROUE_LENT; }   // seul, le temps de choisir son arme
+  if (input.roue && !input.joueurs && !state.duel) { dt *= ROUE_LENT; state.echelleTemps *= ROUE_LENT; }   // seul, le temps de choisir son arme
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
     state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;
@@ -905,9 +910,10 @@ export function stepGame(state, input = {}, dt = 0) {
   }
   state.time += dt;
   if (input.vueL > 0 && input.vueH > 0) { state.vueL = input.vueL; state.vueH = input.vueH; }
-  if (state.rogue) updateRogue(state, dt); else updateWaves(state, dt);
+  if (state.rogue) updateRogue(state, dt); else if (state.duel) updateDuel(state, dt); else updateWaves(state, dt);
+  if (state.duel && state.over) return state;       // duel : le ralenti de la dernière mort est fini
   // chaque héros debout, avec ses commandes (input.joueurs : une par héros, à deux) ; ses événements portent son numéro (j)
-  const entrees = input.joueurs || [input];
+  const entrees = state.duel ? entreesDuel(state, input, dt) : input.joueurs || [input];
   for (let i = 0; i < state.joueurs.length; i++) {
     const p = state.joueurs[i];
     if (p.aTerre && !p.exec) continue;
@@ -915,13 +921,13 @@ export function stepGame(state, input = {}, dt = 0) {
     const n0 = state.events.length;
     updatePlayer(state, entrees[i] || {}, dt * tempsHeros(state));   // au ralenti, il garde un peu d'avance (nettoyage.js)
     if (i) for (let k = n0; k < state.events.length; k++) state.events[k].j = i;
-    if (!state.rogue && state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
+    if (!state.rogue && !state.duel && state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
   }
   incarner(state, state.joueurs[0]);
-  if (state.joueurs.length > 1) { rejoindre(state); retenir(state); for (const p of state.joueurs) collideWalls(state.map, p); reanimer(state, dt, PLAYER_HP); }
+  if (state.joueurs.length > 1 && !state.duel) { rejoindre(state); retenir(state); for (const p of state.joueurs) collideWalls(state.map, p); reanimer(state, dt, PLAYER_HP); }
   suivreChamp(state, dt);
   updateCombo(state);
-  if (!state.rogue) updatePickups(state, dt);
+  if (!state.rogue && !state.duel) updatePickups(state, dt);
   updateEnemies(state, dt);
   updateChien(state, dt);
   updateBullets(state, dtTir);
