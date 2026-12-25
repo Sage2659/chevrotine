@@ -15,7 +15,7 @@ import { createChien, updateChien } from './chien.js';
 import { geantLance, updateLancers } from './lancer.js';
 import { sursis } from './base.js';
 import { defibriller } from './elements.js';
-import { incarner, plusProche, tomber, reanimer, retenir } from './coop.js';
+import { centre, incarner, plusProche, tomber, reanimer, rejoindre, retenir } from './coop.js';
 import { initRogue, updateRogue, allureRogue, actionsRogue, decouvrir, entendre } from './rogue.js';
 import { percevoir, alerter } from './furtif.js';
 import { avancerExecution } from './executions.js';
@@ -204,7 +204,7 @@ export function lineClear(state, x0, y0, x1, y1) {
 // Le point du sol est-il à l'écran ? Projection de view.js, écran centré sur le joueur. marge : unités en plus tout autour ; en bas,
 // la hauteur d'une brute s'y ajoute (sa tête dépasse avant ses pieds).
 export function surEcran(state, x, y, marge = 40) {
-  const dx = x - state.player.x, dy = y - state.player.y, u = (dx - dy) * Math.SQRT1_2, v = (dx + dy) * Math.SQRT1_2 / 2;
+  const o = centre(state), dx = x - o.x, dy = y - o.y, u = (dx - dy) * Math.SQRT1_2, v = (dx + dy) * Math.SQRT1_2 / 2;
   return Math.abs(u) < state.vueL / 2 + marge && v > -state.vueH / 2 - marge && v < state.vueH / 2 + marge + 85;
 }
 
@@ -217,7 +217,7 @@ export const distancePerdu = state => (state.map.spawnMode === 'roam' ? Math.max
 // Ville (ancien:1436-1446) : une case libre, reliée au joueur par le champ, juste hors de l'écran, tirée autour de lui.
 // null s'il n'y en a aucune.
 function pointAutour(state) {
-  const { map, player, rng, field, champ } = state, T = map.tile, R = porteeVue(state) / T;
+  const { map, rng, field, champ } = state, player = centre(state), T = map.tile, R = porteeVue(state) / T;
   const bon = k => field[k] < Infinity && !surEcran(state, (k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T);
   const point = k => [(k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T];
   for (let t = 0; t < 80; t++) {
@@ -909,15 +909,15 @@ export function stepGame(state, input = {}, dt = 0) {
   const entrees = input.joueurs || [input];
   for (let i = 0; i < state.joueurs.length; i++) {
     const p = state.joueurs[i];
-    if (p.aTerre) continue;
-    incarner(state, p);
+    if (p.aTerre && !p.exec) continue;
+    incarner(state, p); if (p.aTerre) { avancerExecution(state, p, dt); continue; }   // tombé pendant qu'il en tenait un : le geste se termine
     const n0 = state.events.length;
     updatePlayer(state, entrees[i] || {}, dt * tempsHeros(state));   // au ralenti, il garde un peu d'avance (nettoyage.js)
     if (i) for (let k = n0; k < state.events.length; k++) state.events[k].j = i;
     if (!state.rogue && state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
   }
   incarner(state, state.joueurs[0]);
-  if (state.joueurs.length > 1) { retenir(state); for (const p of state.joueurs) collideWalls(state.map, p); reanimer(state, dt, PLAYER_HP); }
+  if (state.joueurs.length > 1) { rejoindre(state); retenir(state); for (const p of state.joueurs) collideWalls(state.map, p); reanimer(state, dt, PLAYER_HP); }
   suivreChamp(state, dt);
   updateCombo(state);
   if (!state.rogue) updatePickups(state, dt);

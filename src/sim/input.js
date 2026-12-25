@@ -68,7 +68,7 @@ export function createInput(canvas, gamepadApi = (typeof navigator !== 'undefine
     let pads = null;
     try { pads = gamepadApi && gamepadApi.getGamepads ? gamepadApi.getGamepads() : null; } catch (_) { pads = null; }
     if (!pads) return null;
-    let n = opts.pad || 0;                       // coop : la 1re manette branchée pour le héros 1, la 2e pour le héros 2
+    let n = (typeof opts.pad === 'function' ? opts.pad() : opts.pad) || 0;   // coop : la 1re manette branchée pour le héros 1, la 2e pour le héros 2 ; une seule : au héros 2, le premier au clavier (−1 : aucune)
     for (const g of pads) if (g && g.connected !== false && n-- === 0) return g;
     return null;
   }

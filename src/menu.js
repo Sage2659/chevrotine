@@ -43,10 +43,7 @@ const BOUTONS = { 0: 'ok', 1: 'retour', 4: 'lb', 5: 'rb', 9: 'start' }, REPETER 
 export function createManetteMenu(api = globalThis.navigator) {
   const tenus = {}, actions = [];
   let vue = false, direction = null, attente = 0, bloquee = false, active = null;
-  function trouver() {
-    try { for (const g of api.getGamepads() || []) if (g && g.connected !== false) return g; } catch { /* pas de manette */ }
-    return null;
-  }
+  const trouver = () => { try { return [...(api.getGamepads() || [])].filter(g => g && g.connected !== false); } catch { return []; } };   // toutes : à deux, chacun peut répondre avec la sienne
   const enfonce = (g, i) => { const b = g.buttons && g.buttons[i]; return !!b && (b.pressed || b.value > .5); };
   function sens(g) {
     const [x = 0, y = 0] = g.axes || [];
@@ -59,11 +56,11 @@ export function createManetteMenu(api = globalThis.navigator) {
     // Tableau réutilisé à chaque appel. Direction maintenue : répétée. Ce qui est déjà tenu quand la manette apparaît ne compte pas.
     lire(dt) {
       actions.length = 0;
-      const g = trouver();
-      if (!g) { vue = false; direction = null; return actions; }
-      for (const i in BOUTONS) { const p = enfonce(g, i); if (p && !tenus[i] && vue) actions.push(BOUTONS[i]); tenus[i] = p; }
-      const d = sens(g);
-      if (g.axes && g.axes.some(v => Math.abs(v) >= .2) || g.buttons && g.buttons.some(b => b.pressed || b.value > .5)) active = g.index ?? 0;
+      const l = trouver();
+      if (!l.length) { vue = false; direction = null; return actions; }
+      for (const i in BOUTONS) { const p = l.some(g => enfonce(g, i)); if (p && !tenus[i] && vue) actions.push(BOUTONS[i]); tenus[i] = p; }
+      let d = null; for (const g of l) d = d || sens(g);
+      for (const g of l) if (g.axes && g.axes.some(v => Math.abs(v) >= .2) || g.buttons && g.buttons.some(b => b.pressed || b.value > .5)) active = g.index ?? 0;
       if (d !== direction) { direction = d; attente = REPETER[0]; bloquee = !vue; if (d && vue) actions.push(d); }
       else if (d && !bloquee && (attente -= dt) <= 0) { attente = REPETER[1]; actions.push(d); }
       vue = true;
@@ -78,10 +75,12 @@ export function createManetteMenu(api = globalThis.navigator) {
 // ---------- présentation ----------
 // en s : chute du héros avant l’écran de fin ; puis touches ignorées (joueur encore en train de tirer) ; attente avant de proposer de réessayer
 const DELAI_FIN = .9, GARDE = .4, DELAI_CHARGE = 15, DELAI_CHARGE_MOBILE = 60;
+// La première est l'aventure : grande carte du titre, choisie d'office ; les autres modes (mineur) tiennent en deux petites lignes dessous.
 const CARTES = [
-  { id: 'city', nom: 'BRESSUIRE', type: 'VILLE', detail: 'Centre-ville · départ 28 rue Duguesclin', attente: 'Construction des rues de Bressuire…' },
-  { id: 'arena', nom: 'ARÈNE', type: 'BUNKER', detail: 'Bunker fermé, 4 portes', attente: 'Ouverture de l’arène…' },
-  { id: 'suburbs', nom: 'SUBURBS', type: 'ROGUELITE', detail: 'Nouveau quartier à chaque partie · discrétion', attente: 'Génération du quartier…' },
+  { id: 'suburbs', nom: 'SUBURBS', type: 'AVENTURE', detail: 'Des rues différentes à chaque partie · seul ou à deux', attente: 'Génération du quartier…' },
+  { id: 'city', mineur: true, nom: 'BRESSUIRE', type: 'VILLE', detail: 'Survie par vagues, en ville',attente: 'Construction des rues de Bressuire…' },
+  { id: 'arena', mineur: true, nom: 'ARÈNE', type: 'BUNKER', detail: 'Survie par vagues, en bunker',attente: 'Ouverture de l’arène…' },
+
 ];
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['Clic droit'], 'Viser plus loin'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['Y'], 'Reprendre l’arme d’avant ; tenu : la roue des armes, grenade comprise'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['Espace', 'B'], 'Coup de pied : éloigne et jette à terre'], [['V'], 'Corps à corps : l’arme de mêlée en main, sinon la crosse'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
@@ -123,14 +122,18 @@ const STYLE = `
   .m-mot:focus, .m-mot:hover { outline: 0; color: #fff !important; padding-left: 1.9em; } .m-mot:focus small, .m-mot:hover small { opacity: 1; }
   .m-mot:focus::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; height: .5em; margin-top: -.3em; background: var(--accent); clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 25% 50%); }
   .m-mot.m-jouer { font-size: 3em !important; color: var(--accent) !important; } .m-mot.m-jouer:focus, .m-mot.m-jouer:hover { color: #ff6a5e !important; }
-  .m-cartes { position: absolute; right: 3.2em; bottom: 3.2em; display: flex; gap: 1em; }
-  .m-carte { width: clamp(10.5em, calc((100vw - 41em) / 3), 15.5em);   /* trois cartes à droite du menu, sans le chevaucher */ padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
+  .m-cartes { position: absolute; right: 3.2em; bottom: 3.2em; width: clamp(20em, calc(100vw - 38em), 33em);   /* à droite du menu, sans le chevaucher */ }
+  .m-carte { display: block; width: 100%; padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
   .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; }
   .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent), 0 .6em 2em rgba(0,0,0,.6); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
-  .m-apercu { position: relative; height: 7.2em; background: #1c1d22; } .m-apercu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .m-autres { display: flex; align-items: center; gap: .5em; margin-top: .9em; font-size: .86em; color: var(--doux); } .m-autres > span { flex: none; margin-right: .3em; }
+  .m-carte.m-mineure { flex: 1 1 0; min-width: 0; padding: .5em .8em; border-radius: .5em; background: rgba(18,16,18,.6); box-shadow: 0 0 0 1px var(--trait); opacity: .72; transition: opacity .12s; } .m-carte.m-mineure:hover, .m-carte.m-mineure:focus, .m-carte.m-mineure[aria-checked=true] { opacity: 1; }
+  .m-carte.m-mineure:focus { box-shadow: 0 0 0 2px #fff; } .m-carte.m-mineure[aria-checked=true] { box-shadow: 0 0 0 2px var(--accent); } .m-carte.m-mineure[aria-checked=true]:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px #fff; }
+  .m-carte.m-mineure b { padding: 0; font: 700 1em/1.3 Rubik, sans-serif; } .m-carte.m-mineure small { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .m-carte.m-mineure .m-record { margin: 0; }
+  .m-apercu { position: relative; height: 13em; background: #1c1d22; } .m-apercu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .m-apercu span { position: absolute; left: .7em; top: .6em; padding: .2em .6em; border-radius: 1em; background: rgba(0,0,0,.6); font-size: .72em; font-weight: 700; letter-spacing: .1em; }
   .m-carte[aria-checked=true] .m-apercu span { background: var(--accent); color: #fff; }
-  .m-carte b { display: block; padding: .45em .55em 0; font: 1.7em/1.1 Pixelta, monospace; letter-spacing: .05em; color: var(--texte); }
+  .m-carte b { display: block; padding: .4em .45em 0; font: 2.7em/1.1 Pixelta, monospace; letter-spacing: .05em; color: var(--texte); }
   .m-carte small { display: block; padding: 0 .9em; font-size: .86em; } .m-carte .m-record { padding-bottom: .8em; margin-top: .2em; } .m-record em { font-style: normal; font-weight: 700; color: var(--texte); }
   .m-zombie { position: absolute; right: 4.5em; top: 3em; width: 5.5em; height: 7.4em; opacity: .9; background: url(${ZOMBIE}) center / contain no-repeat; image-rendering: pixelated; pointer-events: none; }
   .m-titre > .m-commandes { display: none; }
@@ -173,12 +176,12 @@ const STYLE = `
   .m-erreur { margin-top: .9em; color: #ff8f82; }
   @media (max-aspect-ratio: 4/3) { .m-look { justify-content: center; align-items: flex-end; padding: 1em 1em 2.6em; } .m-look .m-panneau { padding: 1em 1.4em; } .m-look .m-option { margin: .35em -.6em; padding: .25em .6em; } }
   @media (max-aspect-ratio: 3/2) { .m-zombie { display: none; } }
-  @media (max-height: 520px) { .m-gauche { top: 1.4em; bottom: 1.4em; } .m-logo { height: 3.6em; } .m-liste { margin-top: .7em; gap: 0; } .m-mot { font-size: 1.6em !important; } .m-mot.m-jouer { font-size: 2.2em !important; } .m-cartes { bottom: 2.2em; } .m-carte { width: 13em; } .m-apercu { height: 4.6em; } .m-zombie { display: none; } }
-  @media (max-aspect-ratio: 1/1) { .m-cartes { right: auto; left: 4em; bottom: 2.6em; } .m-carte { width: 12em; } .m-apercu { height: 4.5em; } }
+  @media (max-height: 520px) { .m-gauche { top: 1.4em; bottom: 1.4em; } .m-logo { height: 3.6em; } .m-liste { margin-top: .7em; gap: 0; } .m-mot { font-size: 1.6em !important; } .m-mot.m-jouer { font-size: 2.2em !important; } .m-cartes { bottom: 2.2em; width: 24em; } .m-apercu { height: 6.4em; } .m-carte:not(.m-mineure) b { font-size: 2em; } .m-zombie { display: none; } }
+  @media (max-aspect-ratio: 1/1) { .m-cartes { right: auto; left: 4em; bottom: 2.6em; width: min(30em, calc(100vw - 6em)); } .m-apercu { height: 5em; } .m-carte:not(.m-mineure) b { font-size: 2em; } }
   .doigt { font-size: 11.5px; touch-action: manipulation; } .doigt section { overflow-y: auto; }
   .doigt .m-gauche { left: 2.4em; top: 1.6em; bottom: 1.6em; width: 24em; } .doigt .m-liste { margin-top: .8em; } .doigt .m-mot { font-size: 2em !important; min-height: 40px; } .doigt .m-mot.m-jouer { font-size: 2.6em !important; }
-  .doigt .m-mot small { opacity: 1; } .doigt .m-cartes { right: 2em; bottom: 2em; } .doigt .m-carte { width: 13.5em; } .doigt .m-apercu { height: 5.4em; } .doigt .m-zombie { display: none; }
-  @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .doigt .m-mot { font-size: 1.7em !important; white-space: nowrap; } .doigt .m-mot.m-jouer { font-size: 2.3em !important; } .doigt .m-mot:not(.m-jouer) small { display: none; } .doigt .m-carte { width: 11.8em; } }   /* téléphone couché : les cartes ne recouvrent pas la liste */
+  .doigt .m-mot small { opacity: 1; } .doigt .m-cartes { right: 2em; bottom: 2em; width: min(26em, calc(100vw - 4.4em)); } .doigt .m-apercu { height: 6em; } .doigt .m-carte.m-mineure { min-height: 40px; } .doigt .m-zombie { display: none; }
+  @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .doigt .m-mot { font-size: 1.7em !important; white-space: nowrap; } .doigt .m-mot.m-jouer { font-size: 2.3em !important; } .doigt .m-mot:not(.m-jouer) small { display: none; } .doigt .m-cartes { width: clamp(20em, calc(100vw - 32em), 28em); } }   /* téléphone couché : les cartes ne recouvrent pas la liste */
   .doigt .m-bouton { min-height: 44px; } .doigt .m-rangee > * { padding-left: .4em; padding-right: .4em; }
   .doigt .m-pied { left: 2.4em; right: 8px; bottom: 4px; font-size: 10px; position: fixed; } .doigt .m-centre, .doigt .m-look { padding: 10px 12px 26px; } .doigt .m-panneau { padding: 1.4em 1.8em; } .doigt .m-commandes dl { grid-template-columns: 9.5em auto; }
   .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 2.4em; } .doigt .m-fin h2 { font-size: 3em; } .doigt .m-stats { margin-bottom: .7em; }
@@ -216,22 +219,23 @@ export function createMenu(racine, opts) {
 
   // --- écrans : rangées d'éléments à parcourir ---
   const cartes = CARTES.map(c => {
-    const apercu = el('div.m-apercu'); apercu.innerHTML = APERCUS[c.id]; apercu.append(el('span', {}, c.type));
-    const rec = el('em'), n = el('button.m-carte', { action: 'carte', carte: c.id }, apercu, el('b', {}, c.nom), el('small', {}, c.detail), el('small.m-record', {}, 'Record ', rec));
+    const rec = el('em'), textes = [el('b', {}, c.nom), el('small', {}, c.detail), el('small.m-record', {}, 'Record ', rec)]; let n;
+    if (c.mineur) n = el('button.m-carte.m-mineure', { action: 'carte', carte: c.id }, ...textes);
+    else { const apercu = el('div.m-apercu'); apercu.innerHTML = APERCUS[c.id]; apercu.append(el('span', {}, c.type)); n = el('button.m-carte', { action: 'carte', carte: c.id }, apercu, ...textes); }
     n.setAttribute('role', 'radio');
     return { ...c, n, rec };
   });
-  const groupe = el('div.m-cartes', {}, ...cartes.map(c => c.n)); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Carte');
+  const groupe = el('div.m-cartes', {}, ...cartes.filter(c => !c.mineur).map(c => c.n), el('div.m-autres', {}, el('span', {}, 'Autres modes'), ...cartes.filter(c => c.mineur).map(c => c.n))); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Mode de jeu');
   const mot = (action, texte, detail, classe = '') => el('button.m-mot' + classe, { action }, texte, el('small', {}, detail));
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), jouer2 = mot('jouer2', '2 JOUEURS', 'Coopération · une manette chacun');
+  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), jouer2 = mot('jouer2', '2 JOUEURS', '');
   const baseB = mot('base', 'LA BASE', 'Bâtir, récolter, partir mieux armé'); baseB.hidden = true;   // montrée une fois la base découverte
   const secondaires = [baseB, jouer2, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
-    el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Survie zombie · une arme de mêlée au hasard · tenez le plus de vagues possible'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
+    el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Cinq quartiers à traverser jusqu’au ferry'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
     groupe, el('div.m-zombie'), commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
 
   const options = LOOK_OPTS.map(([cle, nom, valeurs]) => {
@@ -283,13 +287,14 @@ export function createMenu(racine, opts) {
   const maison = refuge && createRefugeEcran(refuge, { tactile: opts.tactile, surSon: surRefuge }); if (maison) ecrans.base = { n: maison.n, rangs: [], defaut: maison.foyer() };
   for (const e of Object.values(ecrans)) racine.append(e.n);
 
-  let ecran, etat = 'title', carte = CARTES.some(c => c.id === opts.carte) ? opts.carte : 'city', delai = 0, garde = 0, charge = 0, flecheNeuve = null;
+  let ecran, etat = 'title', carte = CARTES.some(c => c.id === opts.carte) ? opts.carte : 'suburbs', delai = 0, garde = 0, charge = 0, flecheNeuve = null;
   let look = { ...LOOK_DEFAUT, ...opts.look }, essai = look, foyerAvant = null;
 
   // --- contenu ---
   function choisirCarte(id) {
     carte = id;
     for (const c of cartes) { c.n.setAttribute('aria-checked', String(c.id === id)); c.n.tabIndex = c.id === id ? 0 : -1; }
+    const { nom, mineur } = CARTES.find(c => c.id === id); jouer.lastChild.textContent = mineur ? nom[0] + nom.slice(1).toLowerCase() : 'L’aventure'; jouer2.lastChild.textContent = `${mineur ? nom[0] + nom.slice(1).toLowerCase() : 'L’aventure'} à deux`;   // ce qui va se lancer
   }
   const autreCarte = (sens = 1) => { const i = CARTES.findIndex(c => c.id === carte); choisirCarte(CARTES[(i + sens + CARTES.length) % CARTES.length].id); };
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
@@ -348,8 +353,8 @@ export function createMenu(racine, opts) {
     if (a === 'base') { if (etat !== 'title') partie.toMenu(); ouvrir('base'); return; }
     if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
     else if (a === 'jouer') { if (ecran !== 'over') coop.choisir(false); lancer(ecran === 'over' ? partie.carte : carte); }
-    else if (a === 'jouer2') {                      // à deux : deux manettes branchées (le clavier et la souris restent au joueur 1)
-      if (coop.manettes() < 2) { api.avertir(`Branchez deux manettes pour jouer à deux (${coop.manettes()} détectée${coop.manettes() > 1 ? 's' : ''}). Appuyez sur un bouton de chacune pour que le navigateur les voie.`); return; }
+    else if (a === 'jouer2') {                      // à deux : une manette suffit (au joueur 2, le premier garde le clavier et la souris) ; deux : une chacun
+      if (!coop.manettes()) { api.avertir('Branchez une manette pour jouer à deux, puis appuyez sur un de ses boutons : elle sera au joueur 2, le joueur 1 garde le clavier et la souris. Avec deux manettes, chacun la sienne.'); return; }
       coop.choisir(true); lancer(carte);
     }
     else if (a === 'look' || a === 'commandes' || a === 'dev') { foyerAvant = n; ouvrir(a); if (a === 'dev') majDev(); }

@@ -13,7 +13,7 @@ import { WEAPONS, WEAPON_LIST, TILE } from '../sim/config.js';
 import { RARETES } from '../sim/inventaire.js';
 import { talent } from '../sim/base.js';
 import { toucheArme, THEME } from './hud.js';
-import { REANIME_S } from '../sim/coop.js';
+import { REANIME_S, chacun } from '../sim/coop.js';
 import { invite, QUARTIERS } from '../sim/abri.js';
 import { etape, missionDe } from '../sim/missions.js';
 import { reglee } from '../sim/ameliorations.js';
@@ -116,7 +116,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.fill(); ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.fill();
     }
     for (const e of state.enemies) {
-      if (e.type !== 'brute' || !(e.hp < e.max) || cloitre(state.map, state.player, e)) continue;
+      if (e.type !== 'brute' || !(e.hp < e.max) || cache(state, e)) continue;
       const [x, y] = view.groundToScreen(e.x, e.y, 108 + (e.z0 || 0));
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 22, y, 44, 6);
       ctx.fillStyle = '#e04a3a'; ctx.fillRect(x - 21, y + 1, 42 * Math.max(0, e.hp / e.max), 4);
@@ -155,7 +155,7 @@ export function createOverlay(canvas, opts = {}) {
       case 'start':
         if (state.rogue.abri) { const q = state.rogue.rapporte, n = state.rogue.bilan; banniere(n ? `${state.map.nom} · NOTE ${n.note}` : state.map.nom, q && q.nouveau ? `${q.nouveau} vous rejoindra à la base · ${q.n} matériaux mis en sûreté` : q && q.n ? `${q.n} matériau${q.n > 1 ? 'x' : ''} mis en sûreté · dépensez vos dollars, reposez-vous` : 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4); }
         else if (state.rogue.special) banniere(SPECIAUX[state.rogue.special].nom.toUpperCase(), SPECIAUX[state.rogue.special].texte, state.rogue.special === 'maudit' ? ROUGE : JAUNE, 4);
-        else if (state.rogue.rang) banniere(state.map.morceau.nom.toUpperCase(), `${state.rogue.quartier > 1 ? `Quartier ${state.rogue.quartier} sur ${QUARTIERS} · ` : ''}${state.rogue.rang} sur ${RANGS} · ${etape(state).texte}`, ORANGE, 2.6);
+        else if (state.rogue.rang) banniere(state.map.morceau.nom.toUpperCase(), `${state.rogue.quartier > 1 ? `Quartier ${state.rogue.quartier} sur ${QUARTIERS} · ` : ''}${state.map.morceau.entier ? '' : `${state.rogue.rang} sur ${RANGS} · `}${etape(state).texte}`, ORANGE, 2.6);
         else banniere(state.map.nom, etape(state).texte, ORANGE, 3);
         return true;
       case 'sursis': banniere('SECOND SOUFFLE', 'Vous vous relevez · ce sera la seule fois', VERT, 3); return true;
@@ -200,7 +200,7 @@ export function createOverlay(canvas, opts = {}) {
     for (const e of state.enemies) if (!e.dead && e.type !== 'pillard' && e.frappeT > e.armeS * .6 && !(etincelles.get(e.id) || {}).coup) etincelles.set(e.id, { e, t: 0, couleur: ROUGE, force: 1, coup: e.armeS });   // il arme son coup : l'étincelle dure jusqu'à ce qu'il l'abatte
     for (const [id, q] of etincelles) {
       q.t += dt / (q.coup || .5); if (q.t >= 1 || q.e.dead || q.coup && !(q.e.frappeT > 0)) { etincelles.delete(id); continue; }
-      if (cloitre(state.map, state.player, q.e)) continue;
+      if (cache(state, q.e)) continue;
       const [x, y] = view.groundToScreen(q.e.x, q.e.y, (q.e.crawl ? 24 : q.e.type === 'brute' ? 96 : 70) + (q.e.z0 || 0)); if (x > -30 && y > -30 && x < W + 30 && y < H + 30) etincelle(ctx, x, y, q.t, q.couleur, q.force);
     }
   }
@@ -221,16 +221,18 @@ export function createOverlay(canvas, opts = {}) {
   const echelle = c => c.verbe ? `${c.verbe} ${c.nom}` : c.versToit ? `Monter ${c.dans || 'sur le toit'}` : `Descendre ${/cabane/.test(c.nom) ? 'de la cabane' : 'du toit'}`;
   const verbeDe = c => c.verbe || VERBES[c.sorte] || 'Fouiller';
   const NOM_SOIN = { pansement: 'Pansement', nourriture: 'Nourriture', bandage: 'Bandage', trousse: 'Trousse de soins' };
-  // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros.
+  // Enfermé dans une maison où personne ne le voit.
+  const cache = (state, e) => (state.joueurs || [state.player]).every(p => cloitre(state.map, p, e));
+  // Invite du conteneur à portée, avancement de la fouille et du soin, sous le héros en cours.
   function rogue(state, view) {
-    const r = state.rogue, p = state.player, touche = opts.auDoigt && opts.auDoigt() ? '' : opts.manette && opts.manette() ? 'X · ' : 'E · ';
+    const r = state.rogue, p = state.player; if (p.aTerre) return; const touche = p.n ? 'X · ' : opts.auDoigt && opts.auDoigt() ? '' : opts.manette && opts.manette() ? 'X · ' : 'E · ';
     const [sx, sy] = view.groundToScreen(p.x, p.y, 0);
     const jauge = (f, nom) => { const [x, y] = view.groundToScreen(p.x, p.y, 96 + (p.z0 || 0)); dessinerIcone(ctx, nom, x, y, 42, { f: Math.min(1, f) }); };   // une icône se remplit au-dessus de sa tête
     const etiquette = (texte, x, y, couleur = '#fff') => {
       ctx.font = `700 14px ${POLICE}`; const demi = ctx.measureText(texte).width / 2 + 8; x = Math.max(demi, Math.min(W - demi, x));   // jamais hors de l'écran
       ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillText(texte, x + 1.5, y + 1.5); ctx.fillStyle = couleur; ctx.fillText(texte, x, y);
     };
-    if (r.tombe && !r.tombe.prise) { const z = state.enemies.find(q => q.id === r.tombe.id), q = z || r.tombe; if (Math.hypot(q.x - p.x, q.y - p.y) < 460 && !cloitre(state.map, p, q)) { const [x, y] = view.groundToScreen(q.x, q.y, z ? 92 : 60); etiquette('VOUS, LA DERNIÈRE FOIS', x, y, '#ffd27a'); } }
+    if (r.tombe && !r.tombe.prise && !p.n) { const z = state.enemies.find(q => q.id === r.tombe.id), q = z || r.tombe; if (Math.hypot(q.x - p.x, q.y - p.y) < 460 && !cloitre(state.map, p, q)) { const [x, y] = view.groundToScreen(q.x, q.y, z ? 92 : 60); etiquette('VOUS, LA DERNIÈRE FOIS', x, y, '#ffd27a'); } }
     if (r.fouille) { jauge(r.fouille.t / r.fouille.c.duree, ICONE_DE[r.fouille.c.sorte] || 'fouille'); etiquette(ACTIONS[r.fouille.c.sorte] || (r.fouille.c.sorte === 'element' ? `${r.fouille.c.verbe} ${r.fouille.c.nom.split(' · ')[0]}…` : `Fouille de ${r.fouille.c.nom}…`), sx, sy + 30); }
     else if (p.soin) jauge(p.soin.t / p.soin.duree, 'soin');
     else if (r.proche) {
@@ -300,7 +302,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
-      if (state.rogue && !state.over) { rogue(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view, dt); }
+      if (state.rogue && !state.over) { if ((state.joueurs || []).length > 1) chacun(state, () => rogue(state, view)); else rogue(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view, dt); }
       const J = state.joueurs || [state.player], coop = J.length > 1;
       for (const p of J) {
         if (!coop || state.over) continue;

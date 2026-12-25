@@ -2,7 +2,8 @@
 // l'atelier les pose dans la carte, retournées de gauche à droite (mx) ou de haut en bas (my) si l'assembleur (lieux.js) le veut. Pur.
 //   creerAtelier({ ch, B, rng, plan, quartier, carte, barils, zombies, toits, dessous, gros }) → ouvrir({ ox, oy, w, h, mx, my, id }) → L
 //   plan.objets [{ sorte, c, r, l, p, vers, … }] : ce que dessine render/lieux.js, dans le repère du plan ; plan.grilles, palissades, sacs [[c, r]] ;
-//   plan.piles : les conteneurs du port ; plan.lieux : les lieux et leurs points utiles (pour elements/lieux.js).
+//   plan.piles : les conteneurs du port ; plan.lieux : les lieux et leurs points utiles (pour elements/lieux.js) ; plan.butins : les pièces de butin (L.garnir).
+//   Ce qui traîne dehors est rare (EPARS) : le butin est dans des pièces à lui, à l'écart du chemin (detours.js).
 import { T, ARBRE, CARRELAGE, DIR, EAU, GRILLAGE, HAIE, HERBE, MARITIME, MOBILIER, MUR, PALISSADE, PAVE, RAYON, RIDEAU, ROUTE, SAC, SOL, TROTTOIR, VIDE } from '../chantier.js';
 import { COMMERCE_PIECES } from '../interieurs.js';
 import { tirer } from '../inventaire.js';
@@ -10,6 +11,7 @@ import { GROS } from '../chaos.js';
 
 export { ARBRE, CARRELAGE, EAU, GRILLAGE, HAIE, HERBE, MARITIME, MOBILIER, MUR, PALISSADE, PAVE, RAYON, ROUTE, SAC, SOL, T, TROTTOIR, VIDE };
 export const NIVEAU = 80, Z_TOIT = 132, H_BRIQUE = 10;
+export const EPARS = { caisse: .3, soin: .4, arme: .3, munitions: .6, voiture: .1 };   // part des caisses posées dans les lieux qui y sont vraiment ; des voitures dont le coffre s'ouvre
 const MIROIR_X = { E: 'W', W: 'E', N: 'N', S: 'S' }, MIROIR_Y = { N: 'S', S: 'N', E: 'E', W: 'W' };
 const TEINTES = ['#a5402f', '#2f5d7c', '#c9862b', '#4b7a5a', '#8a8f94', '#6d4a7a', '#b5552f', '#3c6e8f'];
 const BRIQUES = ['#8e4a3a', '#7d3f33', '#9a5744', '#86503f'], BARDAGES = ['#a9a08a', '#8b9a94', '#b5a27c', '#94877a', '#a7b0ae'];
@@ -40,7 +42,7 @@ export function creerAtelier(o) {
       sacs: (c, r, l = 1, p = 1) => chacun(c, r, l, p, SAC, plan.sacs), muret: (c, r, l = 1, p = 1) => chacun(c, r, l, p, MUR),
       // le tour du lieu, percé là où l'on entre et sort, et des brèches [côté, début, longueur] par où viendra la horde
       bord(sorte, { e, s, h: H = h, large = 5, breches = [] }) {
-        const f = L[sorte], ouvert = (k, i) => breches.some(([b, d, n]) => b === k && i >= d && i < d + n), d = large >> 1;
+        L.breches = breches; const f = L[sorte], ouvert = (k, i) => breches.some(([b, d, n]) => b === k && i >= d && i < d + n), d = large >> 1;
         for (let c = 0; c < w; c++) { if (!ouvert('N', c)) f(c, 0); if (!ouvert('S', c)) f(c, H - 1); }
         for (let r = 1; r < H - 1; r++) { if (Math.abs(r - e) > d && !ouvert('W', r)) f(0, r); if (Math.abs(r - s) > d && !ouvert('E', r)) f(w - 1, r); }
       },
@@ -49,20 +51,26 @@ export function creerAtelier(o) {
       lampe: (c, r) => { const [x, y] = L.point(c + .5, r + .5); if (LIBRES.includes(en(c, r))) ch.lamps.push({ x: x * T, y: y * T }); },
       // Voiture sur (c, r) et la case d'à côté : à droite, ou dessous si debout. Renvoie son rang, −1 si la place manque.
       voiture(c, r, debout = false, plus = {}) {
-        const [x, y] = debout ? L.point(c + .5, r + 1) : L.point(c + 1, r + .5), n = ch.voiture(x, y, !debout, rng() < .5 ? 1 : -1, plus.couleur, plus.fouille, plus.modele); if (n < 0) return n;
+        const [x, y] = debout ? L.point(c + .5, r + 1) : L.point(c + 1, r + .5), n = ch.voiture(x, y, !debout, rng() < .5 ? 1 : -1, plus.couleur, plus.fouille ?? rng() < EPARS.voiture, plus.modele); if (n < 0) return n;
         const q = ch.cars[n].coffre; if (plus.alarme) { ch.cars[n].antivol = true; if (q !== undefined) { ch.conteneurs[q].antivol = true; ch.conteneurs[q].alarme = 0; } } if (plus.police) plan.police.push(n); return n;
       },
       conteneur: (sorte, c, r, plus = {}) => { const [x, y] = L.point(c + .5, r + .5); return conteneur(sorte, x, y, plus); },
-      caisse: (c, r) => L.conteneur('caisse', c, r), soin: (c, r, plus) => L.conteneur('caisse', c, r, { nom: 'la trousse de secours', butin: [{ k: 'bandage', n: 1 }, { k: 'pansement', n: alea(1, 2) }], ...plus }),
-      munitions: (c, r, plus) => L.conteneur('munitions', c, r, plus), arme: (c, r, mieux = 0, plus = {}) => L.conteneur('caisseArmes', c, r, { arme: tirer(rng, quartier + mieux), ...plus }),
+      caisse: (c, r) => (rng() < EPARS.caisse ? L.conteneur('caisse', c, r) : null), soin: (c, r, plus) => (rng() < EPARS.soin ? L.conteneur('caisse', c, r, { nom: 'la trousse de secours', butin: [{ k: 'bandage', n: 1 }, { k: 'pansement', n: alea(1, 2) }], ...plus }) : null),
+      munitions: (c, r, plus) => (rng() < EPARS.munitions ? L.conteneur('munitions', c, r, plus) : null), arme: (c, r, mieux = 0, plus = {}) => (rng() < EPARS.arme ? L.conteneur('caisseArmes', c, r, { arme: L.tirer(mieux), ...plus }) : null), tirer: mieux => tirer(rng, quartier + mieux),
       // le coffre d'un lieu : mieux garni, toujours un peu à l'écart
-      coffre: (c, r) => L.arme(c, r, 2),
+      coffre: (c, r) => L.conteneur('caisseArmes', c, r, { arme: L.tirer(2) }),
+      // Une pièce de butin : le lot [[sorte, plus]] posé par terre dans ce bâtiment, bien en vue, au plus loin de sa porte ; pièce : seulement dans ce rectangle.
+      garnir(b, lot, dans = b.rect, nom = b.nom) {
+        const d = b.portes[0] || [b.rect[0], b.rect[1]], loin = (q, o) => Math.max(Math.abs(q[0] - o[0]), Math.abs(q[1] - o[1])), l = L.melange(b.libres.filter(([c, r]) => c >= dans[0] && r >= dans[1] && c < dans[2] && r < dans[3] && lire(c, r) === CARRELAGE && !b.portes.some(o => loin(o, [c, r]) < 2) && !b.passages.some(o => loin(o, [c, r]) < 2))).sort((u, v) => loin(v, d) - loin(u, d)), pris = [];
+        for (const ecart of [2, 1]) for (const q of l) if (pris.length < lot.length && !pris.some(o => loin(o, q) < ecart)) pris.push(q);
+        pris.forEach(([c, r], i) => conteneur(lot[i][0], c + .5, r + .5, { ...lot[i][1], dedans: true })); if (pris.length) plan.butins.push({ nom, rect: dans.slice(), n: pris.length }); return pris.length;
+      },
       baril: (c, r) => { const [x, y] = L.point(c + .5, r + .5); barils.push([x * T, y * T]); },
       // un zombie qui a sa place : il ne compte pas dans ceux qu'on sème
       zombie: (c, r, type = 'zombie', plus = {}) => { const [x, y] = L.point(c + .5, r + .5); zombies.push({ x: x * T, y: y * T, type, ang: rng() * Math.PI * 2, fixe: true, ...plus }); },
       // un pillard à son poste (pillards.js), tourné vers l'entrée ; ronde : jusqu'où il va et revient
       pillard: (c, r, arme = 'pistol', ronde = null) => { const p = L.point(c + .5, r + .5).map(v => v * T); zombies.push({ x: p[0], y: p[1], type: 'pillard', ang: mx ? 0 : Math.PI, arme, ronde: ronde && [p.slice(), L.point(ronde[0] + .5, ronde[1] + .5).map(v => v * T)], toit: 0, fixe: true }); },
-      camp: carte === 'tripledeckers' && id === '0:barrage',
+      camp: carte === 'tripledeckers' && id.endsWith(':barrage'),
       dormeur: (c, r) => L.zombie(c, r, 'zombie', { gisant: true }), mort: (c, r) => L.zombie(c, r, 'zombie', { mort: true }),
       // Une chose à dessiner (render/lieux.js). plein : le type de ses cases (0 : on marche dessus) ; vers : d'où on la regarde.
       objet(sorte, c, r, l = 1, p = 1, { plein = MOBILIER, vers = 'S', ...plus } = {}) {

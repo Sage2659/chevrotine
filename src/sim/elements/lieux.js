@@ -1,6 +1,6 @@
 // Les lieux ouverts (sim/lieux) : leurs énigmes et leurs machines, d'après map.plan.notes. Les éléments des anciennes cartes y resservent (elements.js) ; ici, ceux
 // qui sont nouveaux : serrure (une clé à trouver, ou à prendre au garde), levier (la grue déplace un conteneur), fissure (un mur mitoyen à enfoncer), appel (un
-// bruit au loin les attire), elevateurFou (il part tout droit), seuil (un passage qui se ferme derrière le héros).
+// bruit au loin les attire), elevateurFou (il part tout droit).
 import { T, CARRELAGE, HERBE, boucher, dire, lancer, ouvrirCase, refaireChamp, rouler, zone } from './outils.js';
 import { MARITIME, SOL } from '../chantier.js';
 import { bruit, sonner } from '../rogue.js';
@@ -58,7 +58,7 @@ export function semer(o) {
       if (n.arme) n.arme.forEach((arme, i) => { const v = tour.map(([a, b]) => [la[0] + a * T, la[1] + b * T]).filter(([a, b]) => o.libre(o.lire(Math.floor(a / T), Math.floor(b / T)))), s = v[i % Math.max(1, v.length)] || la; e.caches.push(o.conteneur('caisseArmes', ...s, { arme, discret: true }).id); });
     }
   }
-  map.plan.seuils.forEach((s, i) => { const [a, b, c, d] = s.rect; o.element('seuil', (a + c) / 2 * T, (b + d) / 2 * T, { rang: i, cases: s.cases, par: s.par, sens: s.sens, type: s.type }); });
+
 }
 
 const suivre = (state, e) => { for (const c of state.conteneurs) if (c.sorte === 'element' && c.el === e.id) { c.x = e.x; c.y = e.y; } };
@@ -99,15 +99,5 @@ export const defs = {
     repete: true, refus: (state, e) => (e.roule ? 'Il est lancé' : e.plein <= 0 ? 'La batterie est vide' : ''),
     utiliser(state, e) { const a = Math.round(state.player.angle / (Math.PI / 4)) * Math.PI / 4; e.ang = a; e.plein--; lancer(e, Math.cos(a), Math.sin(a), 150, { t: 9, r: 20, degats: 400, recul: 260, cause: 'heavy', bruit: 40, heros: 35 }); e.roule.touches.add(state.player); },
     maj(state, e, dt) { if (!e.roule) return; const p = state.player; if (Math.hypot(p.x - e.x, p.y - e.y) > 60) e.roule.touches.delete(p); rouler(state, e, dt); suivre(state, e); },
-  },
-  // Un passage : le héros l'a franchi de deux cases et personne n'est dans l'embrasure, il se ferme.
-  seuil: {
-    maj(state, e, dt) {
-      if (e.ferme) { if (e.t < 1) e.t = Math.min(1, e.t + dt * 2.2); return; } const p = state.player, { map } = state; if (state.rogue.zone || !e.cases.length || map.dehors && map.dehors[e.cases[0]] === 1) return;
-      const [a, b, c, d] = map.plan.seuils[e.rang].rect, [sx, sy] = e.sens, m = e.cases.map(k => [(k % map.cols + .5) * T, (Math.floor(k / map.cols) + .5) * T]), loin = Math.min(...m.map(([x, y]) => (p.x - x) * sx + (p.y - y) * sy)), travers = sx ? p.y > (b - 1) * T && p.y < (d + 1) * T : p.x > (a - 1) * T && p.x < (c + 1) * T;
-      if (p.toit || loin < 2.1 * T || loin > 9 * T || !travers || state.enemies.some(z => m.some(([x, y]) => Math.abs(z.x - x) < 24 + z.r && Math.abs(z.y - y) < 24 + z.r))) return;
-      for (const k of e.cases) { map.grid[k] = e.type; state.casse.par.delete(k); } for (const q of state.conteneurs) if (q.sorte === 'porte' && e.cases.includes(q.k)) q.fouille = true;
-      e.ferme = true; e.t = 0; refaireChamp(state); const x = m.reduce((s, q) => s + q[0], 0) / m.length, y = m.reduce((s, q) => s + q[1], 0) / m.length; state.events.push({ type: 'fracas', x, y }); bruit(state, x, y, 14, null, false);
-    },
   },
 };

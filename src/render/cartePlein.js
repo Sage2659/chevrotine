@@ -69,12 +69,12 @@ export function createCartePlein(parent = document.body, { tactile = false } = {
     for (const a of r.alarmes) if (!a.moteur) repere(a.x, a.y, 'ALARME', '#ffb03a');
     if (vu(map.sortie.x, map.sortie.y) || but.sue && map.issue) repere(map.sortie.x, map.sortie.y, map.issue ? but.repere : missionDe(state).sortie, '#7fe07f');
     // le héros : un triangle vers sa visée (même rotation que l'écran)
-    const p = state.player, [hx, hy] = versEcran(p.x, p.y), [ax, ay] = versEcran(p.x + Math.cos(p.angle) * T, p.y + Math.sin(p.angle) * T);
+    (state.joueurs || [state.player]).forEach((p, j, J) => { const [hx, hy] = versEcran(p.x, p.y), [ax, ay] = versEcran(p.x + Math.cos(p.angle) * T, p.y + Math.sin(p.angle) * T);
     const a = Math.atan2(ay - hy, ax - hx);
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(a);
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.fillStyle = J.length < 2 ? '#fff' : j ? '#5fd0ff' : '#ffb347'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    ctx.restore(); });
     // titre et aide
     ctx.font = `40px ${POLICE_TITRE}`; ctx.fillStyle = '#e8473b'; ctx.fillText(zone ? zone.nom : map.nom || 'CARTE', W / 2, 42);
     ctx.font = `600 14px ${POLICE_TEXTE}`; ctx.fillStyle = '#d9b9b4';

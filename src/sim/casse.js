@@ -123,7 +123,7 @@ export function ouvrirPorte(state, c) {
 export function fermerPorte(state, c) {
   const { map } = state, T = map.tile, x = c.k % map.cols * T, y = Math.floor(c.k / map.cols) * T, q = map.portes.get(c.k); if (!q) return false;
   const dedans = o => !o.toit && Math.hypot(Math.max(x - o.x, 0, o.x - x - T), Math.max(y - o.y, 0, o.y - y - T)) < o.r * .5;
-  if (state.enemies.some(e => !e.dead && dedans(e)) || dedans(state.player)) return false;
+  if (state.enemies.some(e => !e.dead && dedans(e)) || state.joueurs.some(dedans)) return false;
   c.ouverte = false; verbePorte(c); map.grid[c.k] = PORTE; refaireChamp(state);
   state.casse.par.set(c.k, { sorte: 'porte', pv: c.pv, k: c.k, cases: [c.k], b: q.b, cote: q.cote });
   state.casse.journal.push({ quoi: 'fermee', k: c.k, x: c.x, y: c.y }); state.events.push({ type: 'porteFerme', x: c.x, y: c.y }); return true;
@@ -190,7 +190,7 @@ function souffle(state, x, y, rayon) {
 // Ce que cassent les événements du pas (appelé par entendre, rogue.js, qui compte leur bruit).
 export function casserAvec(state, e) {
   if (!state.casse) return;
-  if (e.type === 'swing') { if (!state.player.toit) { const w = WEAPONS[e.weapon]; coup(state, e.x, e.y, e.ang, w.reach, w.arc * Math.PI / 360, COUPS[e.weapon] || 'coup', 1); } }
+  if (e.type === 'swing') { if (!(state.joueurs[e.j || 0] || state.player).toit) { const w = WEAPONS[e.weapon]; coup(state, e.x, e.y, e.ang, w.reach, w.arc * Math.PI / 360, COUPS[e.weapon] || 'coup', 1); } }
   else if (e.type === 'coupPied') coup(state, e.x, e.y, e.ang, 50, .8, 'pied');
   else if (e.type === 'percute' && e.quoi === 'mur') coup(state, e.x - Math.cos(e.ang) * 12, e.y - Math.sin(e.ang) * 12, e.ang, 46, .5, 'corps', e.force);   // un corps projeté (chocs.js)
   else if (e.type === 'jetMur') coup(state, e.x - Math.cos(e.ang) * 10, e.y - Math.sin(e.ang) * 10, e.ang, 40, .6, 'coup');

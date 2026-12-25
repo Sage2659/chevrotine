@@ -81,7 +81,7 @@ export function percevoir(state, e, p, dt) {
   }
   e.vuT = Math.max(0, (e.vuT || 0) - dt);
   if (e.etat === 'alerte') {
-    if (e.horde) return null;                         // horde, nuit : ils savent où il est
+    if (e.horde || e.meute) return null;              // horde, nuit, meute (directeur.js) : ils savent où il est
     e.perduT2 = (e.perduT2 || 0) + dt;
     if (e.perduT2 < PERDU_S2) return null;
     e.etat = 'intrigue'; e.cible = e.dernier || { x: p.x, y: p.y }; e.intrigueT = INTRIGUE_S;

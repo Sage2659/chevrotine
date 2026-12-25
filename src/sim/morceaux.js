@@ -1,5 +1,6 @@
-// Une carte du mode roguelite se joue en RANGS morceaux : de petits quartiers clos, choisis l'un après l'autre. La carte entière reste
-// affichée ; seul le morceau en cours est ouvert à la marche (map.dehors). Pur, aléatoire par la graine de la carte.
+// Une carte du mode roguelite se joue d'un seul tenant (lieux.js : un seul morceau, entier) : du départ au pick-up. Les anciennes cartes se jouaient en
+// RANGS morceaux : de petits quartiers clos, choisis l'un après l'autre. La carte entière reste affichée ; seul ce qui se joue est ouvert à la
+// marche (map.dehors). Pur, aléatoire par la graine de la carte.
 //   decouper(map) → map.morceaux [{ id, rect [c0, r0, c1, r1], nom, danger (1 à 3), butin (1 à 3), tresors ['armes', 'soins'…] }], sans recouvrement
 //   activer(map, id, { rang (1 à RANGS), quartier }) : prépare la partie sur ce morceau. Il pose sur la carte :
 //     morceau   { id, nom, rang, rect, danger, butin, tresors }
@@ -165,13 +166,15 @@ export function aChoisir(map, pris, rng, rang = 0) { return melange(rng, map.mor
 // ---------- la partie ----------
 // special : un quartier spécial (speciaux.js), que la partie installe à l'arrivée.
 export function activer(map, id, { rang = 1, quartier = 1, special = null } = {}) {
+  if (map.morceaux && map.morceaux[0].entier) rang = RANGS;   // d'un seul tenant : le pick-up est au bout
   const m = decouper(map).find(q => q.id === id) || map.morceaux[0], { D: D0, atteint, arrivee, sortie } = m.etude, { cols, tile: T } = map, g = base(map), D = D0.slice();
   const rng = graine((((map.seed || 0) + 1) * 7919 ^ (m.id + 1) * 104729 ^ rang * 31) >>> 0), centre = k => [(k % cols + .5) * T, (Math.floor(k / cols) + .5) * T];
   if (!map.tout) {
     map.tout = { zombies: map.zombies, camp: map.camp || null, start: map.start };
     for (const c of map.conteneurs) if (c.butin) c.butin = c.butin.map(o => (o.k === 'cles' || o.k === 'essence' ? { k: 'cartouches', n: 4 } : o));   // plus rien à chercher pour partir
   }
-  map.dehors = D; map.morceau = { id: m.id, nom: m.nom, rang, rect: m.rect, danger: m.danger, butin: m.butin, tresors: m.tresors, special };
+  map.chemin = m.entier ? atteint : null; map.cheminLong = m.entier ? Math.max(1, atteint[sortie.k]) : 0;   // cases depuis le départ, à pied (directeur.js)
+  map.dehors = D; map.morceau = { id: m.id, nom: m.nom, rang, entier: !!m.entier, rect: m.rect, danger: m.danger, butin: m.butin, tresors: m.tresors, special };
   // arrivée : quelques pas en deçà du bord
   let k = arrivee.k; for (let i = 0; i < 3; i++) { const n = k - arrivee.dir[0] - arrivee.dir[1] * cols; if (atteint[n] < 0) break; k = n; }
   map.start = centre(k);
@@ -209,16 +212,18 @@ function fermer(map, D, sortie) {
   }
 }
 
-// Dans un grand bâtiment (lieux/dedans.js) : du monde dans chaque pièce et chaque couloir, selon sa taille, tournés à peu près du même côté ; personne dans l'entrée.
-export const FOULE_DEDANS = 3, FOULE_MIN = 45, FOULE_MAX = 90;
-function peuplerPieces(map, D, depuis, rng, espece, n) {
-  const { cols, tile: T } = map, out = map.tout.zombies.filter(q => D[Math.floor(q.y / T) * cols + Math.floor(q.x / T)] === 0 && (q.mort || q.fixe)), b = map.interieurs.find(q => q.dedale && D[(q.rect[1] + 1) * cols + q.rect[0] + 1] === 0), salles = [];
+// D'un seul tenant : chaque lieu a son compte. DEHORS_N : dans un lieu dehors ; RUE_N : dans un virage ; DEDANS_N : dans un grand bâtiment, du monde dans chaque pièce et
+// chaque couloir, tournés à peu près du même côté, personne dans l'entrée. AVANCE : du premier lieu au dernier, il y en a de plus en plus. Le reste arrive en chemin (directeur.js).
+export const DEHORS_N = 9, RUE_N = 4, DEDANS_N = 40, AVANCE = [.75, 1.2];
+export const combienDans = (q, k, quartier = 1) => Math.round((q.dedans ? DEDANS_N + 4 * (quartier - 1) : q.id === 'virage' ? RUE_N : DEHORS_N + 2 * (quartier - 1)) * (q.dedans ? 1 : [.85, 1, 1.2][(q.danger || 2) - 1]) * (AVANCE[0] + (AVANCE[1] - AVANCE[0]) * k));
+function peuplerPieces(map, q, depuis, rng, espece, n, groupe) {
+  const { cols, tile: T } = map, out = [], b = map.interieurs.find(b => b.dedale && !b.butin && dansRect(q.rect, b.rect[0], b.rect[1])), salles = [];
   for (const { rect: [c0, r0, c1, r1] } of b ? b.pieces : []) {
-    const l = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const k = r * cols + c; if (depuis[k] >= 12 && depuis[k] < 1e6) l.push(k); }
+    const l = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const k = r * cols + c, bout = Math.min(...b.portes.map(p => Math.abs(p[0] - c) + Math.abs(p[1] - r))); if (depuis[k] >= 0 && bout >= 7) l.push(k); }
     if (l.length > 8) salles.push({ l, poids: Math.sqrt(l.length) * (.7 + rng() * .7) });
   }
   const total = salles.reduce((s, q) => s + q.poids, 0); salles.forEach((q, i) => {
-    const m = Math.max(1, Math.round(n * q.poids / total)), ang = rng() * Math.PI * 2; for (let j = 0; j < m; j++) { const k = q.l[Math.floor(rng() * q.l.length)], t = espece(); out.push({ x: (k % cols + .5) * T, y: (Math.floor(k / cols) + .5) * T, type: t, ang: ang + (rng() - .5) * 1.8, groupe: i + 1 }); }
+    const m = Math.max(1, Math.round(n * q.poids / total)), ang = rng() * Math.PI * 2; for (let j = 0; j < m; j++) { const k = q.l[Math.floor(rng() * q.l.length)], t = espece(); out.push({ x: (k % cols + .5) * T, y: (Math.floor(k / cols) + .5) * T, type: t, ang: ang + (rng() - .5) * 1.8, groupe: groupe + i }); }
   });
   return out;
 }
@@ -228,9 +233,8 @@ function peupler(map, m, D, rng, rang, quartier) {
   const { cols, tile: T } = map, g = base(map), z = deRue(map), depuis = distances(map, D, Math.floor(map.start[1] / T) * cols + Math.floor(map.start[0] / T)), espece = createEspeces(rng, map.id, quartier + (rang - 1) * .5);
   let fin = 0; for (const k of depuis.file) fin = Math.max(fin, depuis[k]);
   const dehors = depuis.file.filter(k => depuis[k] >= 11 && DEHORS.includes(g[k])), chezEux = depuis.file.filter(k => depuis[k] >= 7 && g[k] === CARRELAGE), out = [], centres = [];
-  if (m.dedans) return peuplerPieces(map, D, depuis, rng, espece, Math.max(FOULE_MIN, Math.min(FOULE_MAX, Math.round(combien(rang, quartier, m.danger) * FOULE_DEDANS))));
   const n = combien(rang, quartier, m.danger), point = k => [(k % cols + .5) * T, (Math.floor(k / cols) + .5) * T], libre = (x, y) => { const k = Math.floor(y / T) * cols + Math.floor(x / T); return depuis[k] >= 0; };
-  const placer = (taille, pres, loin) => {
+  const placer = (taille, pres, loin, dehors) => {
     if (!dehors.length) return 0;
     let k = -1; for (let t = 0; t < 60; t++) { const q = dehors[Math.floor(rng() * dehors.length)], [x, y] = point(q), f = depuis[q] / fin; if ((f < pres || f > loin) && t < 40) continue; if (t < 50 && centres.some(p => Math.hypot(p[0] - x, p[1] - y) < 5.5 * T)) continue; k = q; break; }
     if (k < 0) k = dehors[Math.floor(rng() * dehors.length)];
@@ -241,10 +245,17 @@ function peupler(map, m, D, rng, rang, quartier) {
     }
     return mis;
   };
-  const chez = chezEux.length > 20 ? Math.round(n * .2) : 0; let reste = n - chez;
-  for (let i = 0; i < 1 + (n > 24 ? 1 : 0) + (n > 38 ? 1 : 0); i++) reste -= placer(5 + Math.floor(rng() * 3), .35, .92);
-  for (let i = 0; reste > 0 && i < 60; i++) reste -= placer(Math.min(reste, !i || rng() < .5 ? 1 : 2 + Math.floor(rng() * 2)), 0, 1);
-  for (let i = 0; i < chez; i++) { const [x, y] = point(chezEux[Math.floor(rng() * chezEux.length)]), t = espece(); out.push({ x, y, type: t === 'brute' ? 'zombie' : t, ang: rng() * Math.PI * 2, gisant: rng() < .4 }); }
+  const semer = (n, dehors, chezEux, meutes) => {
+    const chez = chezEux.length > 20 ? Math.round(n * .2) : 0; let reste = n - chez;
+    for (let i = 0; i < meutes; i++) reste -= placer(Math.min(reste, 5 + Math.floor(rng() * 3)), m.entier ? 0 : .35, m.entier ? 1 : .92, dehors);
+    for (let i = 0; reste > 0 && i < 60; i++) reste -= placer(Math.min(reste, !i || rng() < .5 ? 1 : 2 + Math.floor(rng() * 2)), 0, 1, dehors);
+    for (let i = 0; i < chez; i++) { const [x, y] = point(chezEux[Math.floor(rng() * chezEux.length)]), t = espece(); out.push({ x, y, type: t === 'brute' ? 'zombie' : t, ang: rng() * Math.PI * 2, gisant: rng() < .4 }); }
+  };
+  if (m.entier) {
+    const l = map.plan.places, fin = Math.max(...l.map(q => q.rang)); for (const q of l) {
+      const n = combienDans(q, q.rang / fin, quartier), ici = k => dansRect(q.rect, k % cols, Math.floor(k / cols)); if (q.dedans) out.push(...peuplerPieces(map, q, depuis, rng, espece, n, 1000 + q.rang * 100)); else semer(n, dehors.filter(ici), chezEux.filter(ici), q.rang && n > 7 ? 1 : 0);
+    }
+  } else semer(n, dehors, chezEux, 1 + (n > 24 ? 1 : 0) + (n > 38 ? 1 : 0));
   // déjà là : les corps, les pillards de leur camp, les dormeurs du métro et des étages de l'hôpital
   let dormeurs = 0;
   for (const q of map.tout.zombies) {

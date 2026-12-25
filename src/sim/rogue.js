@@ -6,8 +6,9 @@
 //     c'est fini ici, main.js ouvre la suite), cles (de quoi faire partir le pick-up), montre, victoire, proche (conteneur à portée), fouille { c, t }, vus (cases découvertes),
 //     alarmes [{ x, y, n (rang de la voiture, -1 : aucune), t, pouls, metres, pas, moteur (le groupe électrogène), champ }] : bruits qui durent, sonnees (voitures dont l'alarme a servi),
 //     courant (le groupe électrogène tourne), dedans (dans le magasin géant), noir (dedans et sans courant : la lampe y sert comme la nuit),
-//     siege, barricades, pousse, chien (port : siege.js), progres, prime (élan, expérience, bonus : progres.js), special, speciaux, decor (speciaux.js), tombe (tombe.js),
+//     siege, barricades, pousse, chien (port : siege.js), progres, prime (élan, expérience, bonus : progres.js), special, speciaux, decor (speciaux.js), tombe (tombe.js), directeur (directeur.js : quand arrivent les meutes),
 //     zone (rang dans map.zones, zones.js), traque (zones.js), glaciere, trouvee (la glacière, porter.js : cles suit ce qu'il porte),
+//     qui (numéro du héros qui a ouvert le commerce ou le casier ; coop.js),
 //     boutique ('etabli' ou 'marchand' : le commerce ouvert, il ne bouge plus), rayon et armeDuJour (boutiques.js), evN (événements déjà entendus) }
 //   state.conteneurs : copie de map.conteneurs, avec fouille (déjà fouillé)
 //     base (ce que la base apporte à cette partie, base.js : radio, chenil, talents, sursis ; null : rien), grace (state.time jusqu'où rien ne le touche)
@@ -20,6 +21,7 @@ import { GRENADES_MAX } from './grenades.js';
 import { intriguer, PAR_METRE } from './furtif.js';
 import { armer, initPillards, updatePillards } from './pillards.js';
 import { memeNiveau } from './couvert.js';
+import { chacun } from './coop.js';
 import { isSolid } from './arena.js';
 import { computeField } from './field.js';
 import { CARRELAGE, RIDEAU } from './chantier.js';
@@ -41,12 +43,13 @@ import { CADENAS, capacite, ouvrir, portee, prendre as prendreArme, reserve, tro
 import { demarrer, initSiege, inviteSiege, pousser, soignerChien, souffler, updateSiege } from './siege.js';
 import { compterMort, force, nouveauProgres, updateProgres, vitesseProgres } from './progres.js';
 import { TEMPS_MAUDIT, abondance, installer, proposer } from './speciaux.js';
+import { diriger, enCalme, initDirecteur, ressentir } from './directeur.js';
 import { reprendreTombe } from './tombe.js';
 import { allureGlissade, commencerGlissade } from './glisse.js';
 import { bilan, compterStyle, initNettoyage, updateNettoyage } from './nettoyage.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
-export const AVANT_NUIT_S = 390;                     // 6 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
+export const AVANT_NUIT_S = 390;                     // 6 min 30 pour une carte, de l'aube à la nuit ; ensuite, l'essaim
 // L'essaim : une déferlante toutes les NIVEAU_S, annoncée, chacune plus grosse que la précédente et venue de plus de côtés à la fois ; entre deux, il en
 // arrive encore au compte-gouttes. Jusqu'au départ. debut, plus : zombies de la première, puis en plus à chaque fois ; quartier : part en plus par
 // quartier déjà traversé ; annonce : s entre l'alerte et les premiers ; deferle : s pour qu'elle soit là ; goutte : s entre deux zombies ensuite ;
@@ -83,7 +86,7 @@ export function initRogue(state) {
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, ouverture: null, rayon: null, armeDuJour: null, zone: 0, traque: null, passeA: 0, glaciere: null, trouvee: false,
     siege: null, barricades: [], pousse: null, appuiT: 0, chien: false, base: null, grace: 0, rapporte: null,
-    progres: nouveauProgres(), prime: null, special: null, speciaux: [], decor: null, tombe: null,
+    progres: nouveauProgres(), prime: null, special: null, speciaux: [], decor: null, tombe: null, directeur: null,
   };
   state.conteneurs = map.conteneurs.map(c => ({ ...c, fouille: false }));
   initCasse(state); state.flammes = []; state.flaques = [];
@@ -106,7 +109,7 @@ export function initRogue(state) {
   if (map.camp) initPillards(state);
   const morts = [];
   for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; vif(e); if (z.fige) e.fige = true; if (z.type === 'pillard') armer(state, e, z); else if (z.dort || z.gisant || z.mort) { endormir(state, e, !!z.gisant); if (z.mort) morts.push(e); } }
-  coucher(state); planter(state, morts); initElements(state); installer(state); initNettoyage(state);
+  coucher(state); planter(state, morts); initElements(state); installer(state); initNettoyage(state); initDirecteur(state);
   decouvrir(state);
 }
 
@@ -141,7 +144,7 @@ export function entendre(state) {
   const r = state.rogue, ev = state.events;
   if (ev.length < r.evN || r.evN && ev[r.evN - 1] !== r.evVu) r.evN = 0;   // vidés par le rendu, même si autant d'autres sont arrivés depuis
   for (let i = r.evN; i < ev.length; i++) {
-    const e = ev[i]; casserAvec(state, e); entendreElements(state, e);
+    const e = ev[i]; casserAvec(state, e); entendreElements(state, e); ressentir(state, e);
     if (e.type === 'shot' || e.type === 'swing') bruit(state, e.x, e.y, BRUIT_ARME[e.weapon] ?? 6);
     else if (e.type === 'bris') bruit(state, e.x, e.y, e.metres);
     else if (e.type === 'porteCoup') bruit(state, e.x, e.y, 7);
@@ -173,7 +176,7 @@ function pointCloture(state, cote = null) {          // cote : le point de la cl
   const { map, player: p, rng, field } = state, L = map.acces, T = map.tile; if (!L || !L.length || (map.zones && zoneEn(map, p.x, p.y))) return null;
   let mieux = null, note = -1e9;
   for (let i = 0; i < 24; i++) {
-    const a = L[Math.floor(rng() * L.length)], d = Math.hypot(a[0] - p.x, a[1] - p.y) / T; if (d < PRES_ACCES || !(field[Math.floor(a[1] / T) * map.cols + Math.floor(a[0] / T)] < Infinity)) continue;
+    const a = L[Math.floor(rng() * L.length)], d = Math.min(...state.joueurs.map(q => Math.hypot(a[0] - q.x, a[1] - q.y))) / T; if (d < PRES_ACCES || !(field[Math.floor(a[1] / T) * map.cols + Math.floor(a[0] / T)] < Infinity)) continue;
     const n = (surEcran(state, a[0], a[1]) ? 0 : 20) + (cote ? -1.6 * Math.hypot(a[0] - cote[0], a[1] - cote[1]) / T : Math.min(d, LOIN_ACCES)) + rng() * 6; if (n > note) { note = n; mieux = a; }
   }
   return mieux;
@@ -217,6 +220,7 @@ function updateEssaim(state, dt) {
     for (const e of state.enemies) if (e.etat !== 'dort' && e.type !== 'pillard') { e.etat = 'alerte'; e.horde = true; }
   } else if (niveau > E.niveau) deferler();
   if ((E.pasT -= dt) > 0) return;
+  if (E.reste <= 0 && enCalme(state)) { E.pasT = 1; return; }   // entre deux déferlantes, le directeur le laisse souffler
   if (E.reste <= 0) { E.pasT = ESSAIM.goutte * (.7 + state.rng() * .6); arriver(state); return; }
   E.pasT = .3;                                       // par paquets, chacun d'un seul côté : une masse, pas une file
   const cote = E.cotes.length ? E.cotes[Math.floor(state.rng() * E.cotes.length)] : null;
@@ -230,9 +234,9 @@ export function updateRogue(state, dt) {
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
   if (r.special === 'maudit') r.t += dt * (TEMPS_MAUDIT - 1);
   r.heure = heureDe(r.t);
-  if (!r.nuit && r.heure >= NUIT) { r.nuit = true; if (!p.lampe) p.lampe = true; state.events.push({ type: 'nuit' }); }   // sa lampe s'allume toute seule
+  if (!r.nuit && r.heure >= NUIT) { r.nuit = true; for (const q of state.joueurs) q.lampe = true; state.events.push({ type: 'nuit' }); }   // sa lampe s'allume toute seule
   updateSiege(state, dt); if (r.pillards) updatePillards(state, dt);
-  if (r.nuit) updateEssaim(state, dt);
+  if (r.nuit) updateEssaim(state, dt); diriger(state, dt);
   // alarmes et groupe électrogène ; une voiture détruite se tait
   if (r.alarmes.length) {
     for (const a of r.alarmes) {
@@ -241,17 +245,23 @@ export function updateRogue(state, dt) {
     }
     r.alarmes = r.alarmes.filter(a => a.t > 0);
   }
+  chacun(state, () => situer(state));
+  if (state.map.zones) { const tient = r.essaim && state.map.zones[r.zone].maison;   // l'essaim monte tant qu’il y est
+    if (r.traque && r.traque.t <= dt && !tient) r.traque = null; for (const k in r.pistes) { const q = r.pistes[k]; if ((q.t -= dt) <= 0) { if (tient) q.t = 1; else delete r.pistes[k]; } } }
+  if (r.talkieT > 0) r.talkieT -= dt; updateElements(state, dt);
+  r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; chacun(state, () => decouvrir(state)); }
+}
+// Où est le héros en cours : l'étage, le noir, sa lampe.
+function situer(state) {
+  const r = state.rogue, p = state.player;
   if (state.map.magasin) {                           // dans le magasin géant ?
     const [c0, r0, c1, r1] = state.map.magasin, c = p.x / state.map.tile, l = p.y / state.map.tile;
     r.dedans = c > c0 && c < c1 && l > r0 && l < r1; r.noir = r.dedans && !r.courant;
   }
-  if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (!state.map.magasin) r.noir = state.map.zones[r.zone].noir; else if (state.map.zones[r.zone].noir) r.noir = true; const tient = r.essaim && state.map.zones[r.zone].maison;   // l'essaim monte tant qu’il y est
-    if (r.traque && r.traque.t <= dt && !tient) r.traque = null; for (const k in r.pistes) { const q = r.pistes[k]; if ((q.t -= dt) <= 0) { if (tient) q.t = 1; else delete r.pistes[k]; } } }   // étage, morgue, métro : jamais de jour
+  if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (!state.map.magasin) r.noir = state.map.zones[r.zone].noir; else if (state.map.zones[r.zone].noir) r.noir = true; }   // étage, morgue, métro : jamais de jour
   // un bâtiment sans courant : sa lampe s'allume en entrant et s'éteint en sortant ; ce qu'il règle lui-même est gardé. À la cave et dans le métro, à lui de voir : elle réveille les dormeurs
   const coupe = !p.toit && sansLumiere(chezQui(state.map, p.x, p.y)); if (coupe) r.noir = true;
   if (coupe !== r.etaitNoir) { r.etaitNoir = coupe; if (coupe && !p.lampe) { p.lampe = r.lampeAuto = true; state.events.push({ type: 'lampe', allumee: true }); } else if (!coupe && r.lampeAuto) { r.lampeAuto = false; if (!r.nuit) { p.lampe = false; state.events.push({ type: 'lampe', allumee: false }); } } }
-  if (r.talkieT > 0) r.talkieT -= dt; updateElements(state, dt);
-  r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
 }
 
 // ---------- la sortie du morceau ----------
@@ -320,7 +330,7 @@ export function actionsRogue(state, input, dt) {
 function commencerFouille(state, c) {
   const r = state.rogue, p = state.player;
   if (c.ambulant && r.essaim) { state.events.push({ type: 'message', texte: 'Il plie boutique : la horde est là' }); return; }
-  if ((r.abri || c.ambulant) && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
+  if ((r.abri || c.ambulant) && BOUTIQUES[c.sorte]) { r.boutique = c.sorte; r.qui = p.n || 0; state.events.push({ type: 'boutique', sorte: c.sorte }); return; }
   if (r.abri) { const i = invite(state, c); if (!i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   { const i = inviteSiege(state, c); if (i && !i.ok) { state.events.push({ type: 'message', texte: i.texte }); return; } }
   if (c.sorte === 'element') { const q = refusElement(state, c); if (q) { state.events.push({ type: 'message', texte: q }); return; } }
@@ -370,12 +380,14 @@ function rallumer(state, c) {
   bruit(state, c.x, c.y, MOTEUR_DEPART, r.alarmes[r.alarmes.length - 1].champ);
 }
 
+const pour = (state, o, f) => (o.achete ? f() : chacun(state, f));
 // Donne un objet au héros ; renvoie le texte à afficher.
 export function donner(state, o) {
   const p = state.player, r = state.rogue; if (force(state, 'fouineur') && ['dollars', 'cartouches', 'balles'].includes(o.k) && !o.achete) o = { ...o, n: Math.round(o.n * (1 + force(state, 'fouineur'))) };
   switch (o.k) {
-    case 'cartouches': { const a = reserve(state, 'epaule'); a.ammo = Math.min(capacite(portee(state, 'epaule') || 'double'), a.ammo + o.n); } return `+${o.n} cartouche${o.n > 1 ? 's' : ''}`;
-    case 'balles': { const a = reserve(state, 'poing'); a.ammo = Math.min(capacite(portee(state, 'poing') || 'pistol'), a.ammo + o.n); } return `+${o.n} balles`;
+    // les munitions servent à tous : à deux, chacun reçoit la même chose (un achat, non)
+    case 'cartouches': pour(state, o, () => { const a = reserve(state, 'epaule'); a.ammo = Math.min(capacite(portee(state, 'epaule') || 'double'), a.ammo + o.n); }); return `+${o.n} cartouche${o.n > 1 ? 's' : ''}`;
+    case 'balles': pour(state, o, () => { const a = reserve(state, 'poing'); a.ammo = Math.min(capacite(portee(state, 'poing') || 'pistol'), a.ammo + o.n); }); return `+${o.n} balles`;
     case 'arme': return o.echange ? prendreArme(state, o, p.x, p.y, { jeter: o.jeter !== false }) : trouver(state, o);
     case 'nourriture': case 'pansement': case 'bandage': case 'trousse': p.soins[o.k] += o.n; return `+${o.n} ${SOINS[o.k].nom}`;
     case 'dollars': p.dollars += o.n; return `+${o.n} $`;

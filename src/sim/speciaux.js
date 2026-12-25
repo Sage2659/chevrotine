@@ -1,9 +1,10 @@
-// Les quartiers spéciaux, rares (morceaux.js) : à la sortie d'un morceau, l'une des cartes proposées en est parfois un. Pur, aléatoire par state.rng.
-//   proposer(state, options) → les mêmes, l'une d'elles peut-être marquée special ; un seul par choix, jamais le même deux fois dans une partie.
+// Les quartiers spéciaux, rares : une carte en est parfois un, dès l'arrivée. Pur, aléatoire par state.rng.
+//   tirerSpecial(alea, deja) → id ou null : celui d'une carte entière (main.js), jamais deux fois le même dans une partie ;
+//   proposer(state, options) (anciennes cartes, à la sortie d'un morceau) → les mêmes, l'une d'elles peut-être marquée special ; un seul par choix, jamais le même deux fois dans une partie.
 //   installer(state) : à l'arrivée (map.morceau.special), pose ce qu'il a de particulier ; placeLibre(state, { de, a }) → un endroit dehors, dégagé, atteint à pied.
 //   convoi : un fourgon de transport de fonds éventré : une caisse d'armes au moins épique, des billets, et du monde autour ;
 //   marchand : un marchand ambulant y tient boutique (boutiques.js) ; il ferme quand la horde arrive ;
-//   maudit : le temps y passe deux fois plus vite, les fouilles y rapportent le double.
+//   maudit : le temps y passe TEMPS_MAUDIT fois plus vite, les fouilles y rapportent le double.
 //   state.rogue.special : id ou null ; state.rogue.speciaux : ceux déjà proposés dans la partie ; state.rogue.decor : { sorte, x, y } pour l'image (render/speciaux.js).
 import { creerEnnemi } from './game.js';
 import { isSolid } from './arena.js';
@@ -13,11 +14,12 @@ import { tirer } from './inventaire.js';
 import { garnir } from './boutiques.js';
 import { vif } from './rogue.js';
 
-export const CHANCE_SPECIAL = .16, TEMPS_MAUDIT = 2, BUTIN_MAUDIT = 2;
+export const CHANCE_SPECIAL = .16, CHANCE_CARTE = .2, TEMPS_MAUDIT = 1.5, BUTIN_MAUDIT = 2;
+export function tirerSpecial(alea, deja = []) { const l = Object.keys(SPECIAUX).filter(k => !deja.includes(k)); return l.length && alea() < CHANCE_CARTE ? l[Math.floor(alea() * l.length)] : null; }
 export const SPECIAUX = {
   convoi: { nom: 'Convoi de fonds', texte: 'Une caisse d’armes et des billets, bien gardés', icone: 'serrure', danger: 3, butin: 3 },
   marchand: { nom: 'Marchand ambulant', texte: 'Il vend de quoi tenir, jusqu’à l’arrivée de la horde', icone: 'sac' },
-  maudit: { nom: 'Quartier maudit', texte: 'Fouilles doublées, mais le temps y passe deux fois plus vite', icone: 'crane', butin: 3 },
+  maudit: { nom: 'Quartier maudit', texte: 'Fouilles doublées, mais le temps y passe plus vite', icone: 'crane', butin: 3 },
 };
 const DEHORS = [SOL, ROUTE, PAVE, HERBE, TROTTOIR], GARDES = [5, 3];   // gardes du convoi : zombies, coureurs
 
@@ -57,7 +59,7 @@ function chezLui(state) {
 export function installer(state) {
   const { map } = state, r = state.rogue, k = map.morceau && map.morceau.special, T = map.tile; r.special = null; r.decor = null;
   if (k !== 'convoi' && k !== 'marchand') chezLui(state); if (!SPECIAUX[k]) return;
-  r.special = k; if (k === 'maudit') return;
+  r.special = k; if (!r.speciaux.includes(k)) r.speciaux.push(k); if (k === 'maudit') return;
   const q = placeLibre(state, k === 'marchand' ? { de: .15, a: .5 } : { de: .45, a: .85 }); if (!q) { r.special = null; return; }
   r.decor = { sorte: k, x: q.x, y: q.y };
   if (k === 'marchand') { tenirBoutique(state, q, 7); return; }

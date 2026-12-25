@@ -31,7 +31,7 @@ const PLUS_BAS = { bi: 'bf', ar: 'co', cf: 'co', ej: 'cj', ho: 'pl', pm: 'ml', e
 // Le plan est dessiné la rue au sud ; ses côtés, une fois le bâtiment tourné vers la sienne.
 const TOURNE = { S: { N: 'N', S: 'S', E: 'E', W: 'W' }, N: OPPOSE, E: { N: 'W', S: 'E', E: 'N', W: 'S' }, W: { N: 'E', S: 'W', E: 'S', W: 'N' } };
 
-export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 1 } = {}) {
+export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 1, commerces = 9 } = {}) {   // commerces : meubles à fouiller, au plus, dans une boutique
   const { lire, poser, remplir, unDe, conteneur } = ch, liste = [], niveaux = [], zones = [];
   const place = etages && { c: 1, r: etages[0] + LOIN, h: 0, fin: etages[1] - 1 };   // rangement des étages, en lignes
   if (etages) remplir(0, etages[0], 1e4, etages[1] - etages[0], VIDE);
@@ -148,7 +148,7 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
     for (let k = 1; k < haut && plan.niveaux[k]; k++) { const o = reserver(w, h); if (!o) break; monte.push({ etage: k, o, niv: unSeul(k, plan.niveaux[k]) }); }
     let cave = null; if (plan.niveaux[-1] && tirage() < PART_CAVE) { const o = reserver(w, h); if (o) cave = { etage: -1, o, niv: unSeul(-1, plan.niveaux[-1]) }; }
     const sans = plan.sans || {}, change = (etages_, caves) => ({ ...(etages_ ? {} : { es: sans.es || '..' }), ...(caves ? {} : { tc: sans.tc || '..' }) });
-    const B = neuf(donne ? { dedale: true, fermee: 1e-9 } : {}), maximum = sansButin ? 0 : enseigne ? 9 : FOUILLES.maison, bas = construire(B, tailler(plan, unSeul(0, plan.niveaux[0]), W, P, change(monte.length, cave)), { miroir, porte: W > plan.taille[0] && plan.elargir ? decaler(plan, plan.porte, W) : plan.porte, arriere: !arriere ? null : typeof plan.arriere === 'number' && W > plan.taille[0] && plan.elargir ? decaler(plan, plan.arriere, W) : plan.arriere, portes: plan.portes, vitres, maximum, tirage });
+    const B = neuf(donne ? { dedale: true, fermee: 1e-9 } : {}), maximum = sansButin ? 0 : enseigne ? commerces : FOUILLES.maison, bas = construire(B, tailler(plan, unSeul(0, plan.niveaux[0]), W, P, change(monte.length, cave)), { miroir, porte: W > plan.taille[0] && plan.elargir ? decaler(plan, plan.porte, W) : plan.porte, arriere: !arriere ? null : typeof plan.arriere === 'number' && W > plan.taille[0] && plan.elargir ? decaler(plan, plan.arriere, W) : plan.arriere, portes: plan.portes, vitres, maximum, tirage });
     liste.push(B); let dessous = { zone: 0, ...bas }; const faits = [bas];
     const poserNiveau = ({ etage, o: [a, b], niv }, dernier, arrivee) => {
       const N = neuf({ rect: [a, b, a + w, b + h], etage, parent: B, enseigne: null, zone: zone0 + zones.length }); zones.push({ id: etage < 0 ? 'cave' : 'etage', nom: etage < 0 ? 'LA CAVE' : etage > 1 ? 'LE DEUXIÈME ÉTAGE' : 'L’ÉTAGE', rect: N.rect, noir: etage < 0, maison: true, de: B.rect });

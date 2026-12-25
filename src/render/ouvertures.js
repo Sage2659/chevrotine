@@ -27,17 +27,18 @@ export function createOuvertures() {
     sync(state, dt) {
       if (state.map !== map) { map = state.map; vives.clear(); for (const b of map.interieurs || []) b.vue = 0; }
       if (!map.interieurs || !map.interieurs.length || !state.casse) { regarder(0); for (const j of jours) j.k = 0; return; }
-      const p = state.player, T = map.tile, ici = p.toit ? null : chezQui(map, p.x, p.y), dansRue = !p.toit && !p.marches && !p.grimpe && !ici;
+      const J = state.joueurs || [state.player], T = map.tile, chez = J.map(p => (p.toit ? null : chezQui(map, p.x, p.y))), ici = chez.find(b => b) || null;
       for (const o of vives.values()) o.but = 0;
+      J.forEach((p, j) => { const lui = chez[j], dansRue = !p.toit && !p.marches && !p.grimpe && !lui;
       const voir = (b, dedans, poids) => tour(b, (k, dx, dy) => {
         const x = (k % map.cols + .5) * T, y = (Math.floor(k / map.cols) + .5) * T, but = poids(p.x - x, p.y - y, dx, dy); if (but <= 0) return;
-        let o = vives.get(k); if (!o || o.dedans !== dedans) vives.set(k, o = { x, y, dx, dy, b, dedans, but, k: 0 }); o.but = but;
+        let o = vives.get(k); if (!o || o.dedans !== dedans) vives.set(k, o = { x, y, dx, dy, b, dedans, but, k: 0 }); o.but = Math.max(o.but, but);
       });
-      if (ici && !ici.parent) voir(ici, true, (x, y) => doux((PORTEE - Math.hypot(x, y) / T) / 4));
+      if (lui && !lui.parent) voir(lui, true, (x, y) => doux((PORTEE - Math.hypot(x, y) / T) / 4));
       else if (dansRue) for (const b of map.interieurs) {
-        const [c0, r0, c1, r1] = b.rect; if (b.masse || p.x < (c0 - LOIN) * T || p.y < (r0 - LOIN) * T || p.x > (c1 + LOIN) * T || p.y > (r1 + LOIN) * T) continue;
+        const [c0, r0, c1, r1] = b.rect; if (b.masse || chez.includes(b) || p.x < (c0 - LOIN) * T || p.y < (r0 - LOIN) * T || p.x > (c1 + LOIN) * T || p.y > (r1 + LOIN) * T) continue;
         voir(b, false, (x, y, dx, dy) => { const d = Math.hypot(x, y) || 1; return doux((LOIN - d / T) / (LOIN - PRES)) * doux(d < T ? 1 : (x * dx + y * dy) / d / FACE); });
-      }
+      } });
       // les plus nettes d'abord ; les autres se referment
       fait = [...vives.values()].sort((a, b) => b.but - a.but || b.k - a.k); let n = 0; for (const o of fait) if (++n > (o.dedans ? JOURS : REGARDS)) o.but = 0;
       for (const b of map.interieurs) b.vue = 0; for (const j of jours) j.k = 0; let nj = 0, nr = 0;
@@ -46,7 +47,7 @@ export function createOuvertures() {
       for (const o of fait) {
         if (o.k < .01) continue;
         if (o.dedans) { if (o.b === ici && nj < JOURS) { const j = jours[nj++]; j.x = o.x + o.dx * AVANT * T; j.y = o.y + o.dy * AVANT * T; j.k = o.k; } continue; }
-        if (o.b === ici) continue; o.b.vue = Math.max(o.b.vue, o.k);
+        if (chez.includes(o.b)) continue; o.b.vue = Math.max(o.b.vue, o.k);
         if (nr < REGARDS) regards[nr++].set(o.x - o.dx * RECUL * T, 18, o.y - o.dy * RECUL * T, RAYON * doux(o.k));
       }
       regarder(nr);

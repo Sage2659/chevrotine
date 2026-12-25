@@ -16,6 +16,7 @@ import { carAtXY } from './cars.js';
 import { createChien } from './chien.js';
 import { bruit, SOINS, sonner } from './rogue.js';
 import { renfortType } from './especes.js';
+import { centre } from './coop.js';
 
 export const CHAUFFE_S = 90, RAYON_FERRY = 13;       // s ; cases autour du ferry où il faut rester
 export const VAGUES = [[1, 12], [21, 18], [42, 26], [63, 36]], ENTRE_VAGUES = 22, VAGUE_SUIVANTE = 14, VIVANTS_SIEGE = 80;   // [s, zombies] ; ensuite, une petite toutes les ENTRE_VAGUES s
@@ -123,15 +124,16 @@ export function demarrer(state, c) {
   sonner(state, c.x, c.y, -1, { t: CHAUFFE_S, metres: FERRY_M, pas: 4, moteur: true });
 }
 // Cases entre le héros et le ferry (0 : à bord).
-export function ecartFerry(state) {
-  const { map, player: p } = state, T = map.tile, [c0, r0, c1, r1] = map.ferry;
-  return Math.hypot(Math.max(c0 - p.x / T, 0, p.x / T - c1), Math.max(r0 - p.y / T, 0, p.y / T - r1));
+export function ecartFerry(state) {                  // à deux : il suffit que l'un reste à bord
+  const { map } = state, T = map.tile, [c0, r0, c1, r1] = map.ferry;
+  const J = state.joueurs || [state.player];
+  return Math.min(...J.filter(p => !p.aTerre || J.length < 2).map(p => Math.hypot(Math.max(c0 - p.x / T, 0, p.x / T - c1), Math.max(r0 - p.y / T, 0, p.y / T - r1))));
 }
 // Un point du parc à conteneurs, hors de l'écran et relié au héros : ils viennent toujours du même côté du rempart. null : aucun, ou pas
 // de siège. game.js s'en sert pour tous les arrivants, et pour ceux qu'il rapproche.
 export function pointAssaut(state) {
   if (!state.rogue || !state.rogue.siege || state.rogue.siege.etat === 'calme') return null;
-  const { map, rng, player: p } = state, max = distancePerdu(state) - 60, T = map.tile, [c0, r0, c1, r1] = map.assaut;
+  const { map, rng } = state, p = centre(state), max = distancePerdu(state) - 60, T = map.tile, [c0, r0, c1, r1] = map.assaut;
   for (let t = 0; t < 70; t++) { const c = Math.floor(c0 + rng() * (c1 - c0)), r = Math.floor(r0 + rng() * (r1 - r0)), k = r * map.cols + c; if (state.field[k] < Infinity && !isSolid(map, k) && Math.hypot((c + .5) * T - p.x, (r + .5) * T - p.y) < max && !surEcran(state, (c + .5) * T, (r + .5) * T)) return [(c + .5) * T, (r + .5) * T]; }
   return null;
 }

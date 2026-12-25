@@ -80,7 +80,7 @@ export function createBoutique(parent = document.body, opts = {}) {
       if (voulue !== sorte) {
         if (!voulue) { cacher(); return; }
         sorte = voulue; signature = ''; cles = []; demandes = []; racine.hidden = false; manette.oublier(); liste.scrollTop = 0;
-        const [t, sous] = !state.rogue.abri ? AMBULANT : TITRES[sorte]; titre.textContent = t; ecrire(sous); choix = '';
+        const [t, sous] = !state.rogue.abri ? AMBULANT : TITRES[sorte]; titre.textContent = t + (state.joueurs && state.joueurs.length > 1 ? ` · J${(state.player.n || 0) + 1}` : ''); ecrire(sous); choix = '';
         aide.textContent = opts.tactile ? '' : '↑↓ choisir · E, Entrée ou A acheter · Échap ou B fermer';
         remplir(state); choix = cles[0]; marquer(); appel('surOuvrir'); return;
       }

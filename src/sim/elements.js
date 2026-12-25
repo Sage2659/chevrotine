@@ -18,6 +18,7 @@ import { graine, HAIE } from './chantier.js';
 import { lineClear, hurtEnemy, hurtPlayer } from './game.js';
 import { bruit, sonner } from './rogue.js';
 import { hauteurToit } from './couvert.js';
+import { incarner, plusProche } from './coop.js';
 import { intriguer } from './furtif.js';
 import { allumer } from './flammes.js';
 import { poserBaril } from './siege.js';
@@ -41,7 +42,7 @@ const de = (state, c) => state.elements && state.elements.liste[c.el];
 export function refusElement(state, c) { const e = c.sorte === 'element' && de(state, c), d = e && DEFS[e.sorte]; return d && d.refus ? d.refus(state, e, c) || '' : ''; }
 export function utiliserElement(state, c) {
   const e = de(state, c), d = e && DEFS[e.sorte]; if (!d || !d.utiliser) { c.fouille = true; return; }
-  if (!d.repete) c.fouille = true; d.utiliser(state, e, c);
+  if (!d.repete) c.fouille = true; e.qui = state.player.n || 0; d.utiliser(state, e, c);
 }
 export function entendreElements(state, ev) {
   if (!state.elements) return;
@@ -50,22 +51,27 @@ export function entendreElements(state, ev) {
 }
 
 export function updateElements(state, dt) {
-  const E = state.elements, p = state.player; if (!E) return;
-  p.eclaire = p.eclaire > 0 ? p.eclaire - 1 : 0;
+  const E = state.elements, lui = state.player; if (!E) return;
+  for (const p of state.joueurs) p.eclaire = p.eclaire > 0 ? p.eclaire - 1 : 0;
   for (const e of state.enemies) e.freine = 1;
-  for (const e of E.liste) { const d = DEFS[e.sorte]; if (d.maj) d.maj(state, e, dt); }
+  for (const e of E.liste) { const d = DEFS[e.sorte]; if (d.maj) { incarner(state, celuiDe(state, e)); d.maj(state, e, dt); } } incarner(state, lui);
   if (state.impacts.length) { for (const q of state.flaques) if (q.sorte === 'essence' && q.feu < 0 && state.impacts.some(([x, y]) => Math.hypot(x - q.x, y - q.y) < q.r)) q.feu = .05; state.impacts.length = 0; }
   if (E.zones.length) {
     for (const z of E.zones) {
       z.t -= dt; if (z.sorte === 'filet' || z.sorte === 'lumiere') { const k = z.sorte === 'filet' ? .4 : .7; for (const e of state.enemies) if (!e.toit && Math.hypot(e.x - z.x, e.y - z.y) < z.r) e.freine = Math.min(e.freine, k); }
       else if (z.sorte === 'courant' && (z.coup = (z.coup || 0) - dt) <= 0) {
         z.coup = .5; for (const e of state.enemies.slice()) if (!e.toit && Math.hypot(e.x - z.x, e.y - z.y) < z.r + e.r * .5) { hurtEnemy(state, e, 24, 0, 0, 'fire'); e.stagger = Math.max(e.stagger, .6); e.lent = .1; }
-        if (!p.toit && Math.hypot(p.x - z.x, p.y - z.y) < z.r) hurtPlayer(state, 9, p);
+        for (const p of state.joueurs) if (!p.toit && Math.hypot(p.x - z.x, p.y - z.y) < z.r) hurtPlayer(state, 9, p);
       }
     }
     E.zones = E.zones.filter(z => z.t > 0);
   }
-  glisser(state, dt);
+  for (const p of state.joueurs) avancerHeros(state, p, dt); incarner(state, lui);
+}
+// Qui ça regarde : celui qui s'en sert en ce moment, sinon le plus proche (à deux).
+const celuiDe = (state, e) => state.joueurs.length < 2 ? state.player : state.joueurs.find(p => p.belier && p.belier.e === e || p.saut && p.n === e.qui) || (e.passe || e.leg !== undefined && !e.fini ? state.joueurs[e.qui || 0] : plusProche(state, e.x, e.y));
+function avancerHeros(state, p, dt) {
+  incarner(state, p); glisser(state, dt);
   if (p.propreT > 0) p.propreT -= dt; if (p.vuT > 0) p.vuT -= dt;
   if (p.saut) {
     const s = p.saut; s.t += dt; const k = Math.min(1, s.t / s.duree); p.x = s.x0 + (s.x1 - s.x0) * k; p.y = s.y0 + (s.y1 - s.y0) * k; p.sautZ = s.pont ? s.pont - hauteurToit(state.map, p.x, p.y) : Math.sin(k * Math.PI) * s.haut;   // pont : à hauteur constante

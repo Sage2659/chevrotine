@@ -88,7 +88,7 @@ export const mainsNues = (state, p = state.player) => !!state.rogue && p.weapon 
 
 // ---------- casiers et caisses cadenassés ----------
 export const CADENAS = { casierArmes: 'casier', caisseArmes: 'caisse' };
-export function ouvrir(state, c) { state.rogue.ouverture = { c, arme: c.arme }; state.events.push({ type: 'cadenas', x: c.x, y: c.y }); }
+export function ouvrir(state, c) { state.rogue.ouverture = { c, arme: c.arme }; state.rogue.qui = state.player.n || 0; state.events.push({ type: 'cadenas', x: c.x, y: c.y }); }
 export function conclure(state, garder) {
   const o = state.rogue.ouverture; if (!o) return null;
   const { c, arme } = o, p = state.player; state.rogue.ouverture = null; c.fouille = true;

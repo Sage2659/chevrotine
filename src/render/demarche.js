@@ -63,7 +63,7 @@ export function mesurer(scene, clip) {
   const o = clone(scene), m = new THREE.AnimationMixer(o), v = n => { const b = o.getObjectByName(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
   let r = null;
   if (clip && ['thigh', 'calf', 'foot', 'ball'].every(n => o.getObjectByName(n + '_l') && o.getObjectByName(n + '_r')) && o.getObjectByName('pelvis')) {
-    m.clipAction(clip).play(); m.update(0); o.updateMatrixWorld(true); r = { hanche: (v('thigh_l').y + v('thigh_r').y) / 2 };
+    m.clipAction(clip).play(); m.update(0); o.updateMatrixWorld(true); r = { hanche: (v('thigh_l').y + v('thigh_r').y) / 2, avant: (v('thigh_l').z + v('thigh_r').z) / 2 };   // avant : où sont ses hanches, devant ou derrière son point au sol
     for (const c of ['l', 'r']) {
       const h = v('thigh_' + c), g = v('calf_' + c), p = v('foot_' + c), b = v('ball_' + c), q = o.getObjectByName('foot_' + c).getWorldQuaternion(new THREE.Quaternion());
       q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(b.x - p.x, b.z - p.z)));
@@ -75,6 +75,7 @@ export function mesurer(scene, clip) {
 }
 
 const ECART = 3.4;                                 // demi-écart des deux pieds en marche
+const POUSSE = [1.6, 4], DEPASSE = .45;            // en avant, la foulée pousse derrière lui plus qu'elle ne va chercher devant (en marchant, en courant) ; part de l'élan du pied au-delà de son appui
 const REPOS = { l: { a: 5, g: 5.2, cap: 8 * DEG }, r: { a: -5.5, g: -5.4, cap: -32 * DEG } };          // à l'arrêt : pied gauche devant, comme un tireur
 const REPOS_BAS = { l: { a: 8, g: 5, cap: 4 * DEG }, r: { a: -8, g: -5, cap: -22 * DEG } };
 const GLISSADE = { l: { a: 9, g: 6, y: 0, assiette: 0, cap: 10 * DEG }, r: { a: 27, g: -4, y: 3, assiette: -.75, cap: -8 * DEG }, penche: .5 };
@@ -111,7 +112,7 @@ export function createDemarche(object3D, osDe, mesures) {
     oublier() { pret = false; glisse = 0; },
     avancer(dt, e) {
       const dist = Math.hypot(e.dx, e.dz), repos = e.accroupi || e.plie > 6 ? REPOS_BAS : REPOS;
-      ici = e; cap = e.cap;
+      cap = e.cap; { const h = mesures.avant * ech; ici = { x: e.x + h * Math.cos(cap), z: e.z + h * Math.sin(cap) }; }   // tout se compte depuis ses hanches, pas depuis son point au sol
       if (!pret || dist > SAUT) placerTout(repos);
       // la glissade (sim/glisse.js) : assis sur ses talons, une jambe tendue devant lui, l'autre repliée, le buste en arrière
       if (e.glisse) {
@@ -140,7 +141,7 @@ export function createDemarche(object3D, osDe, mesures) {
         }
         p = (p + dist / foul.L) % 1;
       }
-      const L = foul.L, D = foul.appui, force = mix(.65, 1, foul.course);
+      const L = foul.L, D = foul.appui, force = mix(.65, 1, foul.course), pousse = e.accroupi ? 0 : mix(...POUSSE, foul.course) * devant;
       for (const c of noms) {
         const f = pieds[c], cote = c === 'l' ? 1 : -1, y1 = f.y, as1 = f.assiette; let y = 0, as = 0, change = marche !== enMarche;
         if (marche) {
@@ -150,10 +151,10 @@ export function createDemarche(object3D, osDe, mesures) {
             if (!f.pose) f.pose = change = true;
           } else {                                   // en l'air : il quitte le sol et le retrouve à la vitesse du sol, sans glisser
             if (f.pose) decoller(f);
-            const u = (q - D) / (1 - D), u2 = u * u, u3 = u2 * u, h01 = 3 * u2 - 2 * u3, t = -L * (1 - D) * (u3 - 2 * u2 + u + u3 - u2), bout = L * D / 2;
+            const u = (q - D) / (1 - D), u2 = u * u, u3 = u2 * u, h01 = 3 * u2 - 2 * u3, t = -L * (1 - D) * (u3 - 2 * u2 + u + (u3 - u2) * DEPASSE), bout = L * D / 2;
             // deux lignes de pas de part et d'autre de la route : de côté, un pied passe devant l'autre
             const ba = -cote * ECART * ga * sens, bg = cote * ECART * Math.max(.25, Math.abs(av));
-            poser(f, mix(f.a0, av * bout + ba, h01) + av * t, mix(f.g0, ga * bout + bg, h01) + ga * t);
+            poser(f, mix(f.a0, av * bout + ba - pousse, h01) + av * t, mix(f.g0, ga * bout + bg, h01) + ga * t);
             const vers = borne(angle(Math.atan2(ga, av) + (sens < 0 ? Math.PI : 0)), -50 * DEG, 50 * DEG) * .7 + cote * 5 * DEG;
             f.cap = cap - mix(-f.cap0, vers, lisse(u, .1, .9));
             as = force * mix(PROFIL.airCote(u), PROFIL.airDevant(u), devant); y = foul.leve * Math.sin(Math.PI * Math.pow(u, .8));
@@ -169,7 +170,7 @@ export function createDemarche(object3D, osDe, mesures) {
         if (change) { f.dy = y1 - y; f.da = as1 - as; }
         const k = Math.exp(-22 * dt); f.dy *= k; f.da *= k; f.y = y + f.dy; f.assiette = as + f.da;
         if (f.pose) {                                // jamais plus loin que la jambe
-          const [a, g] = rel(f), d = Math.hypot(a, g); if (d > PORTEE) poser(f, a * PORTEE / d, g * PORTEE / d);
+          const [a, g] = rel(f), d = Math.hypot(a, g), max = PORTEE + pousse; if (d > max) poser(f, a * max / d, g * max / d);
         }
       }
       if (!marche && noms.every(c => pieds[c].pose)) {   // un pied à la fois, le plus mal placé d'abord

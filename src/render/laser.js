@@ -19,6 +19,7 @@ import { arrete } from '../sim/couvert.js';
 import { BARREL_R } from '../sim/game.js';
 import { carAtXY } from '../sim/cars.js';
 import { ECART_DUAL, laserAllume, PORTEES_LASER } from '../sim/weapons.js';
+import { incarner } from '../sim/coop.js';
 import { hauteurBati } from './buildingMesh.js';
 import { HAUT_DEFAUT, RACCORD } from './projectiles.js';
 
@@ -119,7 +120,7 @@ export function createLaser(scene) {
   const matPoint = new THREE.MeshBasicMaterial({ color: 0xff8a80, polygonOffset: true, polygonOffsetUnits: -DEVANT * 2800 }), matLueur = new THREE.SpriteMaterial({ map: lueur(), color: ROUGE, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const cube = new THREE.BoxGeometry(POINT, POINT, POINT);
   const objet = (o, nom, ordre) => { o.name = nom; o.visible = false; o.frustumCulled = false; o.renderOrder = ordre; scene.add(o); return o; };
-  const traits = [0, 1].map(() => {
+  const traits = [0, 1, 2, 3].map(() => {            // deux par héros : une par main
     const l = objet(new THREE.Sprite(matLueur), 'laser:lueur', 2); l.scale.set(LUEUR, LUEUR, 1);
     return { t: objet(new THREE.Mesh(arrete, matTrait), 'laser', 1), h: objet(new THREE.Mesh(arrete, matHalo), 'laser:halo', 1), p: objet(new THREE.Mesh(cube, matPoint), 'laser:point', 0), l };
   });
@@ -146,10 +147,16 @@ export function createLaser(scene) {
   }
 
   return {
-    update(state, heros, visible) {
-      const oui = visible && laserAllume(state) && !state.player.porte, deux = oui && !!WEAPONS[state.player.weapon].dual;
-      if (oui) tracer(traits[0], state, heros, 0, deux ? ECART_DUAL : 0); else cacher(traits[0]);
-      if (deux) tracer(traits[1], state, heros, 1, -ECART_DUAL); else cacher(traits[1]);
+    // heros2 : le personnage du héros 2 (coop).
+    update(state, heros, visible, heros2 = null) {
+      const J = state.joueurs || [state.player], lui = state.player; if (J.length < 2) { cacher(traits[2]); cacher(traits[3]); }
+      for (const p of J) {
+        if (J.length > 1) incarner(state, p); const k = J.length > 1 ? p.n * 2 : 0, perso = k ? heros2 : heros;
+        const oui = visible && !p.aTerre && laserAllume(state) && !p.porte, deux = oui && !!WEAPONS[p.weapon].dual;
+        if (oui) tracer(traits[k], state, perso, 0, deux ? ECART_DUAL : 0); else cacher(traits[k]);
+        if (deux) tracer(traits[k + 1], state, perso, 1, -ECART_DUAL); else cacher(traits[k + 1]);
+      }
+      if (J.length > 1) incarner(state, lui);
     },
     reset() { traits.forEach(cacher); },
   };

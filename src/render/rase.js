@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { BORD_CARTE, PAS, SOUS, caches, relief } from './buildingMesh.js';
 import { zoneEn } from '../sim/zones.js';
+import { centre } from '../sim/coop.js';
 import { AUTRE, MAX_RASES, PLAN_N, uRase } from './occlusion.js';
 
 export const PORTEE = 9;
@@ -56,7 +57,7 @@ export function createRase(scene) {
   const _m = new THREE.Matrix4(), _c = new THREE.Color(); let map = null, attente = 0;
 
   // Quelqu'un ou quelque chose sur ce toit : l'immeuble reste debout, sinon ils flotteraient.
-  const occupe = (state, t) => map.perche || state.player.toit === t.id || state.enemies.some(e => !e.dead && e.toit === t.id) || (map.elements || []).some(e => !e.fini && (e.toit === t.id || (e.toits && e.toits.some(q => q === t.id || q.id === t.id))));
+  const occupe = (state, t) => map.perche || (state.joueurs || [state.player]).some(p => p.toit === t.id) || state.enemies.some(e => !e.dead && e.toit === t.id) || (map.elements || []).some(e => !e.fini && (e.toit === t.id || (e.toits && e.toits.some(q => q === t.id || q.id === t.id))));
 
   function fermer() {
     for (const cle of etats.keys()) if (cle.rect) cle.rase = false;
@@ -91,17 +92,17 @@ export function createRase(scene) {
     }
   }
   function regarder(state) {
-    const p = state.player, c = p.x / map.tile, r = p.y / map.tile, P = plan(map), nb = p.toit ? new Map() : cachent(map, p.x, p.y);
-    const boite = cle => (cle === GRAND ? map.magasin : cle.rect || P.boites.get(cle));
+    const P = plan(map), boite = cle => (cle === GRAND ? map.magasin : cle.rect || P.boites.get(cle)); for (const e of etats.values()) e.voulu = false;
+    for (const p of state.joueurs || [state.player]) {                 // à deux : ce qui cache l'un ou l'autre
+    const c = p.x / map.tile, r = p.y / map.tile, nb = p.toit ? new Map() : cachent(map, p.x, p.y);
     if (!p.toit && !(map.zones && zoneEn(map, p.x, p.y))) masquantes(P, p.x, p.y, p.z0 || 0, cle => nb.set(cle, ENTRE));   // une maison devant lui s'efface toujours : un trou dans son toit montrerait ce qu'elle contient
-    for (const e of etats.values()) e.voulu = false;
     for (const [cle, n] of nb) {
       const e = etats.get(cle), t = P.toits.get(cle);
       if (n < (e ? RESTE : ENTRE) || deFace(boite(cle), c, r) || (t && occupe(state, t))) continue;
       if (e) { e.voulu = true; e.t = GARDE; } else etats.set(cle, { k: 0, voulu: true, t: GARDE });
-    }
+    } }
     // on ne laisse personne en l'air ; sur un toit, il voit déjà par-dessus : tout revient
-    for (const [cle, e] of etats) { const t = P.toits.get(cle); if (p.toit || (t && occupe(state, t))) e.t = 0; }
+    for (const [cle, e] of etats) { const t = P.toits.get(cle); if ((state.joueurs || [state.player]).every(p => p.toit) || (t && occupe(state, t))) e.t = 0; }
   }
 
   return {
@@ -123,7 +124,7 @@ export function createRase(scene) {
         if (!but && !e.k) etats.delete(cle);
       }
       if (map.rase) caches.add(GRAND); else caches.delete(GRAND);
-      uRase.uNbRases.value = dernier; if (change) dessiner(state.player.x, state.player.y);
+      uRase.uNbRases.value = dernier; if (change) { const o = centre(state); dessiner(o.x, o.y); }
     },
   };
 }

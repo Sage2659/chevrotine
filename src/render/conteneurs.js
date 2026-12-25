@@ -13,6 +13,7 @@ import { battant, gout } from './meubles.js';
 import { createButins, iconeDe } from './butins.js';
 import { RARETES } from '../sim/inventaire.js';
 import { memeNiveau } from '../sim/couvert.js';
+import { duRogue } from '../sim/coop.js';
 import { isSolid } from '../sim/arena.js';
 import { chezQui, tousNiveaux } from '../sim/interieurs.js';
 
@@ -143,10 +144,12 @@ export function createConteneurs(scene) {
     const q = liste.find(c => c.sorte === 'glaciere');
     if (q) { const groupe = new THREE.Group(), m = buildWeaponModel('glaciere'); m.position.set(-13 * CUBE_ARME, 14 * CUBE_ARME, 0); groupe.add(m); groupe.rotation.y = .5; m.traverse(o => { o.castShadow = true; }); g.add(groupe); glaciere = { c: q, groupe }; }
   }
+  const heros = state => state.joueurs || [state.player];
   function briller(state) {
-    const p = state.player, r = state.rogue; let n = 0;
-    if (r && !r.abri && !p.porte) for (const c of liste) {
-      if (c.fouille || c.discret || c.hors || n >= ECLATS || !memeNiveau(c, p)) continue; const b = maisons.size && chez(state.map, c); if (b && b.masse) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d > ECLAT_M) continue;
+    const J = heros(state).filter(p => !p.porte), r = state.rogue; let n = 0;
+    if (r && !r.abri && J.length) for (const c of liste) {
+      if (c.fouille || c.discret || c.hors || n >= ECLATS) continue; let d = Infinity; for (const p of J) if (memeNiveau(c, p)) d = Math.min(d, Math.hypot(c.x - p.x, c.y - p.y));
+      if (d > ECLAT_M) continue; const b = maisons.size && chez(state.map, c); if (b && b.masse) continue;
       const f = Math.max(0, Math.sin(t * 2.3 + c.id * 1.7)) ** 3, k = Math.min(1, (ECLAT_M - d) / 60) * (.35 + .65 * f), h = (c.z || 0) + (HAUT_ECLAT[c.sorte] || (c.meuble ? 60 : 44)); if (k < .05) continue;
       let x = c.x, y = c.y; const q = c.sorte === 'voiture' && poses[c.voiture]; if (q) { x = q.x - Math.cos(q.ang) * (q.L / 2 - 6); y = q.y - Math.sin(q.ang) * (q.L / 2 - 6); }
       eclats.setMatrixAt(n, _m.compose(_p.set(x + 14, h + 9, y + 14), face, _s.setScalar(9 + 13 * f))); eclats.setColorAt(n, _c.set(c.arme ? RARETES[c.sorte === 'arme' ? c.arme.rarete || 0 : 3].couleur : '#ffe9b0').multiplyScalar(k)); n++;
@@ -159,8 +162,8 @@ export function createConteneurs(scene) {
       if (!state.conteneurs) { if (liste) vider(); return; }
       if (liste !== state.conteneurs) construire(state); t += dt;
       const retourne = !!(state.map.plan && state.map.plan.retourne); while (faits < liste.length) ajouter(liste[faits++], state, retourne);   // une arme posée s'ajoute en cours de partie
-      if (glaciere) { const c = glaciere.c, porte = state.player.porte === c; glaciere.groupe.visible = !porte; glaciere.groupe.position.set(c.x, 0, c.y); }   // par terre ; portée, elle est dans ses mains (actors.js)
-      const ici = chez(state.map, state.player); for (const [b, q] of maisons) q.visible = b.parent ? b === ici : !b.masse;   // un étage : rien que celui où il est
+      if (glaciere) { const c = glaciere.c, porte = heros(state).some(p => p.porte === c); glaciere.groupe.visible = !porte; glaciere.groupe.position.set(c.x, 0, c.y); }   // par terre ; portée, elle est dans ses mains (actors.js)
+      const ici = heros(state).map(p => chez(state.map, p)); for (const [b, q] of maisons) q.visible = b.parent ? ici.includes(b) : !b.masse;   // un étage : rien que celui où il est
       for (const o of objets) {
         if (o.tourne) { o.groupe.visible = !o.c.fouille; o.tourne.rotation.y = t * 1.1 + o.c.id; o.tourne.position.y = 17 + 2 * Math.sin(t * 2 + o.c.id); continue; }
         if (o.fouille !== o.c.fouille) {
@@ -174,7 +177,7 @@ export function createConteneurs(scene) {
       }
       rayons = rayons.filter(q => { q.t += dt; const u = q.t / RAYON_S; if (u >= 1) { q.m.removeFromParent(); q.m.geometry.dispose(); q.m.material.dispose(); return false; } const h = 95 * (1 - (1 - Math.min(1, u * 4)) ** 2); q.m.scale.set(q.L * 2.3, h, 1); q.m.position.y = q.y + h / 2; q.m.material.opacity = (1 - u) ** 1.4 * .9; return true; });
       voler(state);
-      butins.sync(state.player, dt);
+      butins.sync(heros(state), dt);
       briller(state);
     },
     reset: vider,
@@ -187,15 +190,16 @@ export function createLampe(scene) {
   scene.add(l, l.target);
   let force = 0;
   return {
-    // La lampe éclaire plus fort quand il fait noir.
-    sync(state, dt) {
-      const p = state.player, allumee = !!(state.rogue && p.lampe && !state.over);
-      const nuit = !state.rogue ? 0 : state.rogue.noir ? 1 : Math.max(0, Math.min(1, (state.rogue.heure - 18.5) / 2.5));
+    montrer(oui) { l.visible = oui; },               // celle du héros 2 n'existe qu'à deux : une lumière de moins à calculer
+    // La lampe éclaire plus fort quand il fait noir. n : le numéro du héros.
+    sync(state, dt, n = 0) {
+      const p = (state.joueurs && state.joueurs[n]) || state.player, noir = state.rogue && duRogue(state, p, 'noir'), allumee = !!(state.rogue && p.lampe && !p.aTerre && !state.over);
+      const nuit = !state.rogue ? 0 : noir ? 1 : Math.max(0, Math.min(1, (state.rogue.heure - 18.5) / 2.5));
       force += ((allumee ? 2.2 + 4 * nuit : 0) - force) * Math.min(1, dt * 12);
       l.intensity = force;
       const c = Math.cos(p.angle), s = Math.sin(p.angle), h = (p.accroupi ? 130 : 150) + (p.z0 || 0);
       l.position.set(p.x - c * 80, h, p.y - s * 80);   // d'un peu derrière et plus haut que la tête : le faisceau part de ses pieds et le détache du noir
-      const loin = state.rogue && state.rogue.noir ? 215 : 170; l.target.position.set(p.x + c * loin, (p.z0 || 0) + 6, p.y + s * loin);   // dans le noir, elle porte plus loin
+      const loin = noir ? 215 : 170; l.target.position.set(p.x + c * loin, (p.z0 || 0) + 6, p.y + s * loin);   // dans le noir, elle porte plus loin
     },
   };
 }

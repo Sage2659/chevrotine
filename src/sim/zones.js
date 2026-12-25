@@ -8,6 +8,7 @@
 import { computeField, fieldStep } from './field.js';
 import { forcer } from './casse.js';
 import { suivreMarches } from './marches.js';
+import { entrainer } from './coop.js';
 
 export const TRAQUE_S = 16, ENTRE_DEUX_S = .9;       // s : temps qu'ont les zombies pour suivre ; entre deux dans l'escalier
 export const PLANCHER = .6;                          // part du bruit qui passe d’un étage à la rue
@@ -46,7 +47,7 @@ export function franchir(state, c) {
   const p = state.player, r = state.rogue, { map } = state, T = map.tile;
   (r.pistes = r.pistes || {})[c.zone] = r.traque = { zone: c.zone, x: c.x, y: c.y, vers: c.vers.slice(), c, t: TRAQUE_S, libreA: state.time + (c.pente ? .2 : 1.2), champ: computeField(map, Math.floor((c.pied ? c.pied[0] : p.x) / T), Math.floor((c.pied ? c.pied[1] : p.y) / T), { max: map.fieldMax }) };
   delete r.pistes[c.versZone];
-  [p.x, p.y] = c.vers;
+  [p.x, p.y] = c.vers; entrainer(state, p, c.vers);
   state.events.push({ type: 'passage', x: p.x, y: p.y, haut: !!c.haut });
 }
 

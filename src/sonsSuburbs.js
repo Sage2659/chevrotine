@@ -28,6 +28,7 @@ export function sonsBrefs(events, state) {
     case 'tirPillard': ajouter(e.weapon, attenuation(distance(p, e), PORTEE.tir) * .8); break;   // leurs armes : les sons du héros, selon la distance
     case 'alerte': case 'intrigue': if (e.humain) { if (e.type === 'alerte') ajouter('refermer', attenuation(distance(p, e), PORTEE.arme)); break; }   // un humain arme son fusil, il ne grogne pas
       ajouter(e.type, attenuation(distance(p, e), PORTEE[e.type])); break;
+    case 'meute': ajouter('nerveux', .8); break;   // directeur.js : on les entend avant de les voir
     case 'nerveux': case 'horde': case 'nuit': case 'casse': case 'lampe': ajouter(e.type); break;
     case 'objectif': ajouter(state.map.id === 'suburbs' ? 'cles' : state.map.id === 'downtown' ? 'refermer' : state.map.id === 'port' ? 'depart' : 'portiere'); break;
     case 'prise': case 'pose': ajouter('refermer', .7); break;

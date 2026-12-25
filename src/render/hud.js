@@ -124,7 +124,7 @@ export function texteVague(state) {
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
     const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    if (r.rang) return [state.map.nom || 'SUBURBS', `${state.map.morceau.nom} · ${r.rang}/${RANGS}${r.essaim ? '' : r.special === 'maudit' ? ' · le temps file' : ' · avant la horde'}`, r.essaim ? `HORDE · ${state.enemies.reduce((n, e) => n + (e.horde ? 1 : 0), 0)}` : minutes(Math.ceil(resteS(state)))];   // troisième : le chrono, en grand sous le titre
+    if (r.rang) return [state.map.nom || 'SUBURBS', `${state.map.morceau.entier ? '' : `${state.map.morceau.nom} · ${r.rang}/${RANGS}`}${r.essaim ? '' : `${state.map.morceau.entier ? '' : ' · '}${r.special === 'maudit' ? 'le temps file' : 'avant la horde'}`}`, r.essaim ? `HORDE · ${state.enemies.reduce((n, e) => n + (e.horde ? 1 : 0), 0)}` : minutes(Math.ceil(resteS(state)))];   // troisième : le chrono, en grand sous le titre
     if (r.siege && r.siege.etat !== 'calme') return ['LE SIÈGE', etape(state).texte];   // port
     return [state.map.nom || 'SUBURBS', etape(state).texte];
   }
@@ -298,6 +298,7 @@ export function createHud(root, opts = {}) {
     const J = state.joueurs || [state.player], coop = J.length > 1;
     sante.classList.toggle('coop', coop); sante.classList.toggle('terre', coop && !!J[0].aTerre);   // après faibleSante, qui refait className
     poser('j2', j2.style, coop ? 'block' : 'none', 'display');
+    poser('filJ2', fil.style, coop ? '112px' : '', 'bottom');   // les ramassages, au-dessus du bloc du héros 2
     if (!coop) return;
     const q = J[1], r = Math.max(0, Math.min(1, q.hp / 100)), w = WEAPONS[q.weapon], a = q.arsenal[q.weapon];
     poser('pv2', pv2, Math.max(0, Math.ceil(q.hp))); poser('jauge2', jauge2.style, `${Math.round(r * 100)}%`, 'width');
@@ -305,7 +306,7 @@ export function createHud(root, opts = {}) {
     poser('end2', jaugeEnd2.style, `${Math.round(en * 100)}%`, 'width');
     poser('terre2', j2, q.aTerre ? 'hud-bloc hud-j2 coop terre' : 'hud-bloc hud-j2 coop', 'className');
     poser('nom2', nom2, w.name.toUpperCase()); poser('mun2', mun2, texteMunitions(w, a).join(''));
-    poser('gren2', gren2, `${q.grenades || 0} gren.`);
+    poser('gren2', gren2, `${q.grenades || 0} gren.${state.rogue && q.soins ? ` · soins ${Object.values(q.soins).reduce((a, b) => a + b, 0)}` : ''}`);
   }
   function majSoins(state) {
     const s = state.rogue && state.player.soins;

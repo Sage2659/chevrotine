@@ -2,7 +2,7 @@
 //   materiau.userData.grain (avant percer) : nuance par cube, pour les boîtes unies de decor.js ; userData.pied : hauteur qui reste entière (PIED)
 //   percer(materiau) → le même matériau, qui s'efface (à appeler avant le premier rendu ; accepte InstancedMesh ; se combine
 //                      avec un onBeforeCompile déjà posé ; sans effet la deuxième fois). Les ombres portées restent entières.
-//   placerTrou(x, y, z0, zoom)  position du joueur [unités], hauteur sous ses pieds, zoom de la caméra. Une fois par image.
+//   placerTrou(x, y, z0, zoom, n)  position du joueur n [unités], hauteur sous ses pieds, zoom de la caméra. Une fois par image.
 //   suivreCaches(ennemis, x, y, cache, zoom, dt)  petits trous des ennemis, une fois par image ; cache(x, y, z) → vrai si
 //                      ce point est caché à la caméra. Chaque trou s'ouvre et se ferme en DUREE secondes. N'alloue rien.
 //   regards, regarder(n)  aperçus d'une pièce par une ouverture (ouvertures.js) : les n premiers sont ouverts ; x, hauteur, y, rayon [u].
@@ -19,15 +19,15 @@ import * as THREE from 'three';
 export const RAYON_TROU = 110, RAYON_ENNEMI = 50, MAX_CACHES = 8, REGARDS = 3, PORTEE_CACHES = 500;
 const TORSE = 32, RAMPANT = 12, PIED = 13, MARGE = 4, DUREE = .25, COTE = 70, DESSUS = 10;   // COTE : un pan de mur s'arrête de s'ouvrir à cette distance derrière lui ; DESSUS : un toit, dès celle-ci
 const PERCHE = 130;                                  // sur un toit (triple-deckers) : ce qui est sous ses pieds reste entier
-// x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Le premier est celui du joueur, puis les aperçus, puis les ennemis.
-const MAX_TROUS = 1 + REGARDS + MAX_CACHES, trous = Array.from({ length: MAX_TROUS }, () => new THREE.Vector4());
+// x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Les premiers sont ceux des deux joueurs (coop), puis les aperçus, puis les ennemis.
+const HEROS = 2, MAX_TROUS = HEROS + REGARDS + MAX_CACHES, trous = Array.from({ length: MAX_TROUS }, () => new THREE.Vector4());
 const uTrous = { value: trous }, uNbTrous = { value: 1 };   // uNbTrous : rang du dernier trou ouvert + 1
-export const regards = trous.slice(1, 1 + REGARDS), trousEnnemis = trous.slice(1 + REGARDS);
+export const regards = trous.slice(HEROS, HEROS + REGARDS), trousEnnemis = trous.slice(HEROS + REGARDS);
 let nbRegards = 0, nbEnnemis = 0;
-const compter = () => { uNbTrous.value = nbEnnemis ? 1 + REGARDS + nbEnnemis : 1 + nbRegards; };
+const compter = () => { uNbTrous.value = nbEnnemis ? HEROS + REGARDS + nbEnnemis : nbRegards ? HEROS + nbRegards : trous[1].w > 0 ? 2 : 1; };
 export function regarder(n) { nbRegards = n; for (let i = n; i < REGARDS; i++) regards[i].w = 0; compter(); }
 
-export function placerTrou(x, y, z0 = 0, zoom = 1) { trous[0].set(x, TORSE + z0, y, RAYON_TROU / zoom); }
+export function placerTrou(x, y, z0 = 0, zoom = 1, n = 0) { trous[n].set(x, TORSE + z0, y, RAYON_TROU / zoom); if (n) compter(); }   // n : 0 ou 1, le numéro du héros
 
 // qui occupe chaque trou, son ouverture (0…1), et les ennemis retenus à cette image (distances croissantes)
 const qui = new Array(MAX_CACHES).fill(null), ouvert = new Float32Array(MAX_CACHES), choix = new Array(MAX_CACHES).fill(null), dist = new Float32Array(MAX_CACHES);

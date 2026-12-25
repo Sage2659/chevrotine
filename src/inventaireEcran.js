@@ -64,7 +64,7 @@ export function createInventaireEcran(parent = document.body, opts = {}) {
     butin.append(ligne('Grenades', `${p.grenades || 0} / ${GRENADES_MAX}`)); if (r.montre) butin.append(ligne('Montre', texteHeure(r.heure))); if (r.cles && !state.map.issue) butin.append(ligne('De quoi partir', 'oui'));
     const pris = el('div', 'i-bonus'), Q = r.progres; for (const id in Q ? Q.bonus : {}) pris.append(el('span', '', pixels(BONUS[id].icone, 26), el('b', '', BONUS[id].nom + (Q.bonus[id] > 1 ? ` ${Q.bonus[id]}` : '')), BONUS[id].texte));
     const poser = el('button', 'm-bouton', 'POSER L’ARME'), fermer = el('button', 'm-bouton fort', 'FERMER'); poser.dataset.geste = 'poser'; fermer.dataset.geste = 'retour';
-    panneau.replaceChildren(el('div', 'i-tete', el('h2', '', 'SAC À DOS'), el('b', '', `${p.dollars || 0} $`)), armes, pris.childNodes.length ? pris : '', el('div', 'i-sac', soins, butin), el('div', 'i-bas', el('span', '', opts.tactile ? 'Touchez une arme pour la prendre en main' : 'E prendre en main, se soigner · X poser · I fermer'), el('div', '', poser, fermer)));
+    panneau.replaceChildren(el('div', 'i-tete', el('h2', '', 'SAC À DOS' + (state.joueurs && state.joueurs.length > 1 ? ` · J${(state.player.n || 0) + 1}` : '')), el('b', '', `${p.dollars || 0} $`)), armes, pris.childNodes.length ? pris : '', el('div', 'i-sac', soins, butin), el('div', 'i-bas', el('span', '', opts.tactile ? 'Touchez une arme pour la prendre en main' : 'E prendre en main, se soigner · X poser · I fermer'), el('div', '', poser, fermer)));
     panneau.scrollTop = haut; marquer();
   }
   function bouger(a) {

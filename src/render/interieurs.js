@@ -20,8 +20,8 @@ const HAUTS = new Set(Object.values(JETONS).filter(q => q[2]).map(q => q[0])), O
 const MESSAGES = [['HELP US', '#8a1f18'], ['NOT TODAY', '#1d1e21'], ['ALIVE INSIDE', '#8a1f18'], ['GO AWAY', '#1d1e21'], ['GOD LEFT', '#8a1f18']];
 
 export function createInterieurs(scene) {
-  let g = null, map = null, liste = [], t = 0, sombre = 0, ouvert = null;
-  function retirer() { if (g) detruire(scene, g); g = map = ouvert = null; liste = []; sombre = 0; }
+  let g = null, map = null, liste = [], t = 0, sombre = 0, chezLui = 0, ouvert = null;   // à deux : sombre, quand les deux sont dans la même maison ; chezLui, dès que l'un y est
+  function retirer() { if (g) detruire(scene, g); g = map = ouvert = null; liste = []; sombre = chezLui = 0; }
 
   function sols(b, I, S) {
     const [c0, r0, c1, r1] = b.rect;
@@ -192,22 +192,22 @@ export function createInterieurs(scene) {
       return [o.coque, o.interieur, o.lot, o.jour].flatMap((m, i) => (m ? effacerBoites(m, p[0][i], p[1][i], o.HH) : []));
     },
     sync(state, dt) {
-      if (!g || state.map !== map) { sombre = 0; return; }
-      const p = state.player, ici = p.toit ? null : chezQui(map, p.x, p.y); t += dt;   // sur le toit d'une boutique, il n'est pas dedans
-      sombre += ((ici ? 1 : 0) - sombre) * (dt ? Math.min(1, dt * 6) : 1);
+      if (!g || state.map !== map) { sombre = chezLui = 0; return; }
+      const J = state.joueurs || [state.player], chez = J.map(p => (p.toit ? null : chezQui(map, p.x, p.y))), ici = chez.find(b => b) || null, la = b => chez.includes(b); t += dt;   // sur le toit d'une boutique, il n'est pas dedans
+      sombre += ((ici && chez.every(b => b === ici) ? 1 : 0) - sombre) * (dt ? Math.min(1, dt * 6) : 1); chezLui += ((ici ? 1 : 0) - chezLui) * (dt ? Math.min(1, dt * 6) : 1);
       const feu = .8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7);
       const h = state.rogue ? state.rogue.heure : 13, clarte = .06 + .94 * Math.max(0, Math.min(1, (h - 5.5) / 2, (20.5 - h) / 2.5));   // le jour aux carreaux
       for (const o of liste) {
         const noir = sansLumiere(o.b); if (o.jour) o.jour.material.color.setScalar(noir ? Math.min(clarte, .1) : clarte);   // sans courant : ses fenêtres sont bouchées
-        if (o.b.parent) { o.G.visible = o.b === ici; if (o.b === ici) { if (ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; } if (o.flammes) o.flammes.material.color.setScalar(feu); } continue; }   // un étage : rien que celui où il est
-        const but = o.b === ici || o.b.rase || o.b.dedale || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici && !o.b.dedale; o.coque.visible = !(o.dalle.visible = o.b.masse);
-        o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.jour) o.jour.visible = o.interieur.visible; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
+        if (o.b.parent) { o.G.visible = la(o.b); if (o.b === ici) { if (ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; } if (o.flammes) o.flammes.material.color.setScalar(feu); } continue; }   // un étage : rien que celui où il est
+        const but = la(o.b) || o.b.rase || o.b.dedale || chez.some(b => b && devant(o.b, b)) ? 0 : 1; o.b.masse = !but && !la(o.b) && !o.b.dedale; o.coque.visible = !(o.dalle.visible = o.b.masse);
+        o.interieur.visible = !o.b.masse && J.some(p => Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES); if (o.jour) o.jour.visible = o.interieur.visible; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
         if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
-        if (o !== ouvert) eclaircir(o, noir && o.b.dedale ? DU_DEHORS : 1 + Math.max(o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));
+        if (o !== ouvert) eclaircir(o, noir && o.b.dedale && !la(o.b) ? DU_DEHORS : 1 + Math.max(la(o.b) ? CLAIR : 0, o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));
         if (o.k === but) continue;
         o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.b.ferme = o.k; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
       }
-      if (ouvert) eclaircir(ouvert, sansLumiere(ouvert.b) ? (ouvert.b.dedale ? DU_DEHORS + (1 - DU_DEHORS) * sombre : 1) : 1 + (ouvert.b.etage < 0 ? 0 : Math.max(CLAIR * sombre, APERCU * (ouvert.b.vue || 0))));
+      if (ouvert) eclaircir(ouvert, sansLumiere(ouvert.b) ? (ouvert.b.dedale ? DU_DEHORS + (1 - DU_DEHORS) * chezLui : 1) : 1 + (ouvert.b.etage < 0 ? 0 : Math.max(CLAIR * chezLui, APERCU * (ouvert.b.vue || 0))));
     },
   };
 }

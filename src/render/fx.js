@@ -24,6 +24,7 @@ import { HAUT_DEFAUT } from './projectiles.js';
 import { BALAYAGE_S, DEPART_S } from './characters.js';
 import { CAR_COLORS } from '../sim/city.js';
 import { poseVoitures } from './cityProps.js';
+import { centre } from '../sim/coop.js';
 
 export const MAX_DECALS = 500;
 const MAX_TRACES = 1000;
@@ -586,7 +587,7 @@ export function createFx(scene, opts = {}) {
 
   // Feux du décor (sim/chaos.js) : braseros, citerne, épaves qui fument encore. Rien hors de l'écran, sauf les hautes fumées.
   function feuxDuDecor(state, dt) {
-    const p = state.player;
+    const p = centre(state);
     for (const f of state.map.feux) {
       const dx = f.x - p.x, dy = f.y - p.y; if (Math.abs(dx - dy) * Math.SQRT1_2 > state.vueL / 2 + 100 || Math.abs(dx + dy) * Math.SQRT1_2 / 2 > state.vueH / 2 + 220) continue;
       const large = f.f > 1 ? 34 : f.f > .6 ? 15 : 7;
@@ -613,7 +614,7 @@ export function createFx(scene, opts = {}) {
 
   // Débits d'après ancien:737-745, plus fournis : les cubes sont plus petits que les anciens ronds. Rien hors de l'écran.
   function brulerVoitures(state, dt) {
-    const l = state.cars, p = state.player, poses = poseVoitures(state.map);
+    const l = state.cars, p = centre(state), poses = poseVoitures(state.map);
     for (let i = 0; i < l.length; i++) {
       const v = l[i];
       if (v.wreck ? !(v.burnT > 0) : v.hp >= v.max * .5) continue;

@@ -29,8 +29,8 @@ export function createCityMesh(scene, map, view) {
   const T = map.tile, nx = Math.ceil(map.cols / CASES), ny = Math.ceil(map.rows / CASES), { renderer } = view;
   const g = new THREE.Group(); g.name = 'ville'; scene.add(g);
   const lumieres = createLights(scene, view.quality), noms = createStreetNames(map), R = relief(map), tampon = tampons();
-  const ecriture = createEcriture(), cache = (x, y, z) => { const chez = chezQui(map, x, y); return (!chez || chez === chezHeros) && masque(map, x, y, z); };   // jamais de trou sur ce qui est enfermé dans une maison où il n'est pas
-  let chezHeros = null;
+  const ecriture = createEcriture(), cache = (x, y, z) => { const chez = chezQui(map, x, y); return (!chez || chez === chezHeros || chez === chezAutre) && masque(map, x, y, z); };   // jamais de trou sur ce qui est enfermé dans une maison où il n'est pas
+  let chezHeros = null, chezAutre = null;
   g.add(noms);
 
   // le mur qui ferme la carte passe-t-il par là ? (downtown.js : il n'est pas au bord de la grille)
@@ -141,14 +141,19 @@ export function createCityMesh(scene, map, view) {
     p.mesh = null;
   }
 
-  let trou = 0, large = 1;                                      // ouverture du trou du héros : seulement quand quelque chose le cache
+  const trou = [0, 0], large = [1, 1];                          // ouverture du trou de chaque héros : seulement quand quelque chose le cache
+  const percerPour = (n, x, y, z0, dt) => {
+    trou[n] += ((devantHeros(map, x, y, z0) ? 1 : 0) - trou[n]) * (pos ? Math.min(1, dt * 9) : 1); large[n] += ((chezQui(map, x, y) ? 1.9 : 1) - large[n]) * Math.min(1, dt * 6); placerTrou(x, y, z0, trou[n] < .03 ? Infinity : view.camera.zoom / (trou[n] * large[n]), n);   // dans une maison, il voit toute sa pièce par-dessus celle d'en face
+  };
   const api = {
     lumieres,                                        // ambiance du jour et de la nuit (mode roguelite : lights.js, regler)
-    update(x, y, z0 = 0, ennemis = AUCUN, dt = 1 / 60, voitures = map.cars) {
+    // autre : le héros 2 (coop) ; la ville se construit alors autour du milieu des deux.
+    update(x, y, z0 = 0, ennemis = AUCUN, dt = 1 / 60, voitures = map.cars, autre = null) {
       const [w, h] = view.visibleSize(), pt = Math.ceil(Math.hypot(w / 2, h) / 100) * 100;   // ombres jusqu'aux coins de l'écran
       if (pt !== portee) lumieres.setPortee(portee = pt);
-      lumieres.follow(x, y); trou += ((devantHeros(map, x, y, z0) ? 1 : 0) - trou) * (pos ? Math.min(1, dt * 9) : 1); large += ((chezQui(map, x, y) ? 1.9 : 1) - large) * Math.min(1, dt * 6); placerTrou(x, y, z0, trou < .03 ? Infinity : view.camera.zoom / (trou * large));   // dans une maison, il voit toute sa pièce par-dessus celle d'en face
-      chezHeros = chezQui(map, x, y); suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
+      percerPour(0, x, y, z0, dt); chezHeros = chezQui(map, x, y); chezAutre = autre && chezQui(map, autre.x, autre.y);
+      if (autre) { percerPour(1, autre.x, autre.y, autre.z0 || 0, dt); x = (x + autre.x) / 2; y = (y + autre.y) / 2; } else if (trou[1]) { trou[1] = 0; placerTrou(0, 0, 0, Infinity, 1); }
+      lumieres.follow(x, y); suivreCaches(ennemis, x, y, cache, view.camera.zoom, dt);
       const debut = !pos, saut = debut || Math.hypot(x - pos[0], y - pos[1]) > SAUT;
       pos = [x, y];
       if (saut) avancer(x, y, Infinity, Infinity, debut ? MARGE : 0); else etat.msMax = Math.max(etat.msMax, avancer(x, y, BUDGET_MS, MAX_PAR_IMAGE));

@@ -3,6 +3,7 @@
 //   dessiner(rng, theme, l, p, e, s) → { g (jetons de plans.js, une ligne par rangée), pieces [[genre, c, r, l, p, nom]], salles [{ c, r, l, p, sorte, nom, travee }], cols (murs entre les travées) }
 // Le bâtiment est coupé en travées, de gauche à droite : des couloirs étroits entre deux rangées de petites pièces, trois pièces empilées, une grande salle. Tout communique, par deux chemins au moins presque partout ; un meuble ne bouche jamais un passage.
 import { PAVE, SOL } from './atelier.js';
+import { GENRES } from './detours.js';
 
 const VOISINS = [[1, 0], [-1, 0], [0, 1], [0, -1]], OUVRE = 2;        // OUVRE : cases d'un passage sur le grand chemin
 
@@ -111,12 +112,11 @@ function interieur({ nom, theme, enseigne, repere, couleur, l = 54, p = 18, dang
   return { nom, w, h, e, s: e, danger, repere, dedans: true, batir(L) {
     L.sol(sol, 0, 0, w, h); L.bord('muret', { e, s: e }); const v = p >> 1, D = dessiner(L.rng, theme, l, p, v, v), b = L.grand({ c: COUR, r: 1, l: l + 2, p: p + 2, plan: { id: theme, taille: [l, p], pour: [], porte: null, arriere: null, portes: [['W', v - 1], ['W', v], ['E', v - 1], ['E', v]], niveaux: { 0: { g: D.g, pieces: D.pieces } } }, enseigne, couleur });
     L.arbres([[1, 2], [w - 2, 2], [1, h - 3], [w - 2, h - 3]]); L.lampe(1, e - 4); L.lampe(w - 2, e + 4);
-    // de quoi tenir, jamais dans les meubles : des caisses de munitions en vue, un soin, une arme au fond d'une pièce à l'écart
+    // de quoi tenir, jamais dans les meubles : quelques munitions en chemin, et deux pièces de butin parmi celles qu'on peut ne pas ouvrir, l'une avant le milieu, l'autre après
     const pris = [], place = (q, bord = 1) => { for (let n = 0; n < 60; n++) { const c = q.c + bord + Math.floor(L.rng() * Math.max(1, q.l - 2 * bord)), r = q.r + bord + Math.floor(L.rng() * Math.max(1, q.p - 2 * bord)), bon = [[0, 0], ...VOISINS].every(([i, j]) => D.g[r + j] && D.g[r + j][c + i] === '..') && !pris.some(([a, d]) => Math.abs(a - c) + Math.abs(d - r) < 3); if (bon) { pris.push([c, r]); return [COUR + 1 + c, 2 + r]; } } return null; };
-    const S = D.salles, n = Math.max(...S.map(q => q.travee)), poser = (f, q, plus) => { const o = place(q); if (o) f(...o, plus); }, dedans = { dedans: true }, petites = S.filter(q => !q.axe);
-    S.forEach((q, i) => { if (q.sorte === 'couloir') return; if (i % 2 === 0 || q.p === p) poser(L.munitions, q, dedans); if (q.travee && L.si(.35)) poser((c, r) => L.baril(c, r), q); });
-    for (const t of [Math.round(n * .35), Math.round(n * .75)]) { const q = S.filter(o => o.travee === t); if (q.length) poser(L.soin, L.unDe(q), dedans); }
-    for (const q of L.melange(petites).slice(0, 2)) poser((c, r) => L.arme(c, r, 1, dedans), q); poser((c, r) => L.arme(c, r, 2, dedans), petites.length > 2 ? L.unDe(petites.slice(-2)) : S[S.length - 1]);
+    const S = D.salles, n = Math.max(...S.map(q => q.travee)), poser = (f, q, plus) => { const o = place(q); if (o) f(...o, plus); }, dedans = { dedans: true };
+    S.forEach((q, i) => { if (q.sorte === 'couloir') return; if (i % 3 === 0 || q.p === p) poser(L.munitions, q, dedans); if (q.travee && L.si(.35)) poser((c, r) => L.baril(c, r), q); });
+    const genres = L.melange(['armes', L.unDe(['soins', 'reserve', 'planque'])]); [q => q.travee <= n / 2, q => q.travee > n / 2].forEach((ici, k) => { const l = L.melange(S.map((q, i) => i).filter(i => !S[i].axe && ici(S[i]))), G = GENRES[genres[k]]; for (const i of l) if (L.garnir(b, G.lot(L), b.pieces[i].rect, G.nom)) break; });
     return b;
   } };
 }

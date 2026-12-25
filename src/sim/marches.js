@@ -26,6 +26,7 @@ function engager(state, o, c) {
 }
 export function aborder(state, p, mx, my) {
   const ml = Math.hypot(mx, my), q = p.palier; if (!ml) { p.palier = null; return false; }
+  if (q === true) { p.palier = [mx / ml, my / ml]; return false; }   // amené là par l'autre héros (coop.js)
   if (q) { if ((mx * q[0] + my * q[1]) / ml > ELAN) return false; p.palier = null; }   // il vient d'arriver, la même direction toujours tenue : il ne repart pas dans l'autre sens
   for (const c of escaliers(state)) {
     if (c.hors || Math.abs(c.x - p.x) > 120 || Math.abs(c.y - p.y) > 120) continue;

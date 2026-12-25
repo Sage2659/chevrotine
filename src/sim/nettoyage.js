@@ -7,6 +7,7 @@
 // Événements : concentration { debut }, figure { nom, x, y }, zone { nom, fin (la dernière du morceau), x, y, cartouches }.
 import { capacite, portee, reserve } from './inventaire.js';
 import { lancerRalenti } from './ralenti.js';
+import { chacun } from './coop.js';
 
 // lent : vitesse du monde ; heros : le sien, en plus ; duree : s réelles d'une jauge pleine ; parMort, parFigure, repos (/s) : ce qui la remplit ; entree : s pour ralentir.
 export const FOCUS = { lent: .3, heros: 1.7, duree: 3.6, parMort: .1, parFigure: .07, repos: .035, entree: .12, mini: .08 };
@@ -23,9 +24,9 @@ const actif = state => state.rogue && !state.rogue.abri && state.rogue.style;
 export function initNettoyage(state) {
   const { map, rogue: r } = state, T = map.tile, l = []; r.style = nouveauStyle(); r.bilan = null;
   if (!map.abri) {
-    const m = map.morceau, ici = q => !m || !map.morceaux || (q.bande === undefined ? true : q.bande === m.id);
+    const m = map.morceau, ici = q => !m || !map.morceaux || (m.entier || q.bande === undefined || q.bande === m.id);
     for (const q of (map.plan && map.plan.lieux && map.plan.places) || []) if (ici(q)) {
-      const b = q.dedans ? map.interieurs.find(b => b.rect[0] >= q.rect[0] && b.rect[1] >= q.rect[1] && b.rect[2] <= q.rect[2] && b.rect[3] <= q.rect[3] && b.dedale) : null;
+      const b = q.dedans ? map.interieurs.find(b => b.rect[0] >= q.rect[0] && b.rect[1] >= q.rect[1] && b.rect[2] <= q.rect[2] && b.rect[3] <= q.rect[3] && b.dedale && !b.butin) : null;
       if (b) for (const p of b.pieces) l.push({ nom: p.nom || q.nom, rect: p.rect, piece: true }); l.push({ nom: q.nom, rect: q.rect });
     }
     if (!l.length) l.push({ nom: (m && m.nom) || map.nom, rect: m ? m.rect : [0, 0, map.cols, map.rows] });
@@ -40,7 +41,7 @@ export function initNettoyage(state) {
 
 // ---------- le ralenti ----------
 export function concentrer(state, input, dt) {
-  const q = actif(state); if (!q) return dt; const r = state.rogue, veut = input && (input.joueurs ? input.joueurs[0] : input);
+  const q = actif(state); if (!q) return dt; const r = state.rogue, veut = input && (input.joueurs ? { ralentir: input.joueurs.some(c => c && c.ralentir) } : input);   // à deux, l'un ou l'autre
   const bloque = r.passage || r.choix || r.boutique || r.ouverture || state.ralentiT >= 0 || state.over;
   if (veut && veut.ralentir && !bloque) { const avant = q.lent; q.lent = !q.lent && q.jauge > FOCUS.mini; if (q.lent !== avant) state.events.push({ type: 'concentration', debut: q.lent }); else if (!avant) state.events.push({ type: 'essouffle' }); }
   if (q.lent) { q.jauge = Math.max(0, q.jauge - dt / FOCUS.duree); if (q.jauge <= 0 || bloque) { q.lent = false; state.events.push({ type: 'concentration', debut: false }); } }
@@ -59,7 +60,7 @@ export function figure(state, nom, x = state.player.x, y = state.player.y) {
 export function noterEsquive(state) { const q = actif(state); if (q) q.esquiveT = state.time; }
 export const noterDegats = (state, dmg) => { const q = actif(state); if (q) q.degats += dmg; };
 export function compterStyle(state, e) {
-  const q = actif(state), r = state.rogue, p = state.player; if (!q || e.cause === 'morsure') return;
+  const q = actif(state), r = state.rogue, p = state.joueurs[e.j || 0] || state.player; if (!q || e.cause === 'morsure') return;
   q.chaine++; q.meilleur = Math.max(q.meilleur, q.chaine); q.mult = Math.min(STYLE.multMax, 1 + Math.floor(q.chaine / STYLE.parMult)); q.points += STYLE.mort * q.mult; q.jauge = Math.min(1, q.jauge + FOCUS.parMort);
   const v = q.volee && state.time - q.volee.t < STYLE.doubleS ? q.volee : (q.volee = { n: 0 }); v.t = state.time; v.n++;
   if (v.n === 2) figure(state, 'double', e.x, e.y); else if (v.n === 3) figure(state, 'triple', e.x, e.y); else if (v.n === 5) figure(state, 'carnage', e.x, e.y);
@@ -69,7 +70,8 @@ export function compterStyle(state, e) {
   if (state.time - q.esquiveT < 1.2) { q.esquiveT = -9; figure(state, 'contre', e.x, e.y); }
   // la zone
   const z = r.zones[r.zoneDe.get(e.id)]; if (!z) return; r.zoneDe.delete(e.id); z.reste--; r.tues++; if (z.reste > 0 || z.fait) return;
-  z.fait = true; r.zonesFaites++; const fin = r.zones.every(o => o.fait || !o.total), a = reserve(state, 'epaule'), n = Math.min(PLEIN.cartouches, Math.max(0, capacite(portee(state, 'epaule') || 'double') - a.ammo)); a.ammo += n;
+  z.fait = true; r.zonesFaites++; const fin = r.zones.every(o => o.fait || !o.total); let n = 0;
+  chacun(state, () => { const a = reserve(state, 'epaule'), m = Math.min(PLEIN.cartouches, Math.max(0, capacite(portee(state, 'epaule') || 'double') - a.ammo)); a.ammo += m; n = Math.max(n, m); });
   q.jauge = Math.min(1, q.jauge + PLEIN.jauge); if (z.total >= 3 || fin) state.events.push({ type: 'zone', nom: z.nom, piece: !!z.piece, fin, x: e.x, y: e.y, cartouches: n });
   if (fin && r.aTuer >= 6 && !state.over && state.ralentiT < 0) lancerRalenti(state, { x: e.x, y: e.y, z0: e.z0 || 0, cause: e.cause, sx: p.x, sy: p.y, j: 0 });   // le dernier : la caméra va le voir (killcam.js)
 }
@@ -78,9 +80,9 @@ export function updateNettoyage(state, dt, appeler) {
   const q = actif(state), r = state.rogue; if (!q) return; if (q.chaine && !(r.progres.elan > 0)) { q.chaine = 0; q.mult = 1; }
   if (q.montre.length) q.montre = q.montre.filter(o => state.time - o.t < STYLE.montre);
   if ((q.appelT = (q.appelT || 0) - dt) > 0) return; q.appelT = 1;
-  const p = state.player, c = p.x / state.map.tile, l = p.y / state.map.tile;
+  const T = state.map.tile, la = ([a, b, d, f]) => state.joueurs.find(({ x, y, aTerre }) => !aTerre && x >= a * T && x < d * T && y >= b * T && y < f * T);
   r.zones.forEach((z, n) => {
-    if (z.fait || z.reste > PLEIN.ameute || z.total < 5 || !(c >= z.rect[0] && c < z.rect[2] && l >= z.rect[1] && l < z.rect[3])) return;
+    const p = !z.fait && z.reste <= PLEIN.ameute && z.total >= 5 && la(z.rect); if (!p) return;
     for (const e of state.enemies) if (r.zoneDe.get(e.id) === n && e.etat === 'calme') appeler(state, e, p.x, p.y);
   });
 }

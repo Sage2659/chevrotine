@@ -113,14 +113,14 @@ const DESSINS = {
 const HALOS = { reverbere: [230, '#ffc46a', .55], kiosque: [230, '#ffcf8a', .4], matStade: [260, '#fff2cf', .4], clocher: [170, '#ffcf8a', .35], enseigneGeante: [270, '#ffb27a', .45], neonMotel: [250, '#ff6a9a', .5], auventStation: [330, '#fff0c8', .5], grueTour: [240, '#ffe6b0', .4], horloge: [240, '#ffe6b0', .45], statue: [220, '#ffcf8a', .4], clocheEglise: [180, '#ffb86a', .4], miradorArmee: [260, '#fff2cf', .5], miradorPolice: [230, '#fff2cf', .45], phare: [280, '#fff0b8', .5], cabineFerry: [240, '#ffe2a0', .35], chateauEau: [190, '#ff8a6a', .3], portiquePort: [280, '#ffe6b0', .4], kiosqueJournaux: [140, '#ffe2a0', .35] };
 
 export function createLieux(scene) {
-  let g = null, map = null, tr = false, t = 0, gyros = [], film = [], faisceau = null, seuils = [], haut = [], texHalo = null, eau = [], sombre = 0;
+  let g = null, map = null, tr = false, t = 0, gyros = [], film = [], faisceau = null, haut = [], texHalo = null, eau = [], sombre = 0;
   const _m = new THREE.Matrix4();
   let corps = [];                                    // ceux qui tombent dans une fouille : ils rapetissent en s'enfonçant
   function tomber(state) {
     const l = state.engloutis || []; if (!l.length && !corps.length) return; while (corps.length < Math.min(6, l.length)) { const o = new THREE.Group(); semer(o, [[-9, -6, -7, 18, 14, 14, '#6a6458'], [8, -5, -6, 24, 9, 5, '#3f4650'], [8, -5, 2, 24, 9, 5, '#3f4650'], [-20, -5, -5, 11, 11, 10, '#8a9a78'], [-6, -2, -20, 7, 6, 14, '#8a9a78'], [-6, -2, 7, 7, 6, 14, '#8a9a78']], { ombre: false }); g.add(o); corps.push(o); }
     corps.forEach((o, i) => { const q = l[i]; o.visible = !!q; if (!q) return; const k = Math.min(1, q.t / .6), s = 1 - .8 * k; o.position.set(q.x + q.ux * (12 + 40 * k), 22 * (1 - k) + 4, q.y + q.uy * (12 + 40 * k)); o.scale.setScalar(s); o.rotation.set(k * 5, Math.atan2(-q.uy, q.ux), k * 2); });
   }
-  function retirer() { corps = []; if (g) viderPort(scene, g); g = map = faisceau = null; gyros = []; film = []; seuils = []; haut = []; eau = []; sombre = 0; }
+  function retirer() { corps = []; if (g) viderPort(scene, g); g = map = faisceau = null; gyros = []; film = []; haut = []; eau = []; sombre = 0; }
   function halo() {
     if (texHalo) return texHalo; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), q = c.createRadialGradient(64, 64, 2, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,.9)'); q.addColorStop(.45, 'rgba(255,255,255,.35)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(cv);
@@ -156,21 +156,6 @@ export function createLieux(scene) {
     };
   }
 
-  // Ce qui tombe en travers d'un passage : l'image d'un groupe, au-dessus de ses cases, qui descend d'un coup.
-  function fermeture(e, i) {
-    const s = map.plan.seuils[e.rang]; if (!s || !s.cases.length) return null; const cs = s.cases.map(k => [k % map.cols, Math.floor(k / map.cols)]), c0 = Math.min(...cs.map(q => q[0])), c1 = Math.max(...cs.map(q => q[0])) + 1, r0 = Math.min(...cs.map(q => q[1])), r1 = Math.max(...cs.map(q => q[1])) + 1, enX = c1 - c0 > r1 - r0, l = (enX ? c1 - c0 : r1 - r0) * T, o = new THREE.Group(), B = [];
-    const m = (a, y, b, w, h, d, c) => B.push(enX ? [a, y, b, w, h, d, c] : [b, y, a, d, h, w, c]);   // a : le long de l'ouverture ; b : en travers
-    if (s.par === 'tronc') { m(-14, 6, 10, l + 28, 26, 26, '#4a3624'); m(-20, 10, 14, 8, 18, 18, '#c9a878'); for (let j = 0; j < 9; j++) m(4 + j * l / 9, 16 + (j * 11) % 26, 2 + (j * 17) % 30, 20, 16, 18, FEUILLE[j % 3]); }
-    else if (s.par === 'planches') { for (let j = 0; j < 4; j++) m(-4, 8 + j * 16, 18 + j % 2 * 5, l + 8, 10, 4, j % 2 ? BOIS_3 : BOIS); for (const a of [4, l - 10]) m(a, 0, 16, 6, 68, 5, BOIS_2); m(l * .3, 0, 26, l * .5, 26, 16, BOIS_2); }
-    else if (s.par === 'armoire') { m(2, 0, 6, l - 4, 76, 26, '#5b422b'); m(5, 6, 32, l / 2 - 6, 64, 1.4, '#6e5236'); m(l / 2 + 1, 6, 32, l / 2 - 6, 64, 1.4, '#6e5236'); }
-    else if (s.par === 'toles') { m(0, 0, 6, l, 46, 34, '#c99a2b'); m(-3, 20, 4, l + 6, 6, 38, NOIR); m(8, 46, 10, l - 22, 20, 26, NOIR_2); m(l - 30, 40, 0, 26, 30, 12, '#8a6a24'); }
-    else if (s.par === 'rideau') { for (let y = 0; y < 80; y += 8) m(0, y, 18, l, 7, 5, y % 16 ? ACIER : '#7c8489'); m(l / 2 - 9, 6, 23, 18, 5, 3, JAUNE); }
-    else for (let j = 0; j < 12; j++) { const a = alea(j, i) * (c1 - c0) * T, b = alea(j, i, 5) * (r1 - r0) * T; B.push([a, 1.5, b, 34, 3, 9, j % 2 ? BOIS_3 : BOIS_2]); }   // la passerelle : ses planches flottent
-    semer(o, B); o.position.set(c0 * T, 0, r0 * T); o.visible = false; g.add(o);
-    let pont = null; if (s.par === 'effondre') { pont = new THREE.Mesh(new THREE.PlaneGeometry((c1 - c0) * T, (r1 - r0) * T).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#24424e' })); pont.position.set((c0 + c1) / 2 * T, 1.1, (r0 + r1) / 2 * T); pont.visible = false; g.add(pont); }
-    return { e: i, o, pont, h: s.par === 'effondre' ? 0 : s.par === 'rideau' ? 76 : 150 };
-  }
-
   function construire(m) {
     const P = m.plan, lots = new Map(), murs = new Map(), lum = new Map(), hauts = [], ecrans = []; map = m; tr = P.retourne; g = new THREE.Group(); g.name = 'lieux'; scene.add(g); texHalo = null; texHalo = halo();
     const lot = (c, r, dans = lots) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!dans.has(k)) dans.set(k, []); return dans.get(k); };
@@ -192,7 +177,6 @@ export function createLieux(scene) {
     if (P.piles.length) poserPiles(g, tr, P.piles); if (P.police.length) gyros = gyrophares(g, m, P.police);
     { const q = P.objets.find(o => o.sorte === 'phare'); if (q) { faisceau = new THREE.Group(); const x = (q.c + 1.5) * T, z = (q.r + 1.5) * T, geo = new THREE.CylinderGeometry(80, 7, 760, 14, 6, true).rotateZ(-Math.PI / 2).translate(390, 0, 0), pos = geo.attributes.position, teinte = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i++) teinte.fill((1 - Math.max(0, Math.min(1, (pos.getX(i) - 10) / 760))) ** 1.4, i * 3, i * 3 + 3); geo.setAttribute('color', new THREE.BufferAttribute(teinte, 3));   // il s'éteint avec la distance
         const c = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff0b8', vertexColors: true, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); faisceau.add(c); faisceau.position.set(tr ? z : x, 249, tr ? x : z); g.add(faisceau); } }
-    (m.elements || []).forEach((e, i) => { if (e.sorte === 'seuil') { const q = fermeture(e, i); if (q) seuils.push(q); } });
   }
 
   return {
@@ -203,7 +187,6 @@ export function createLieux(scene) {
       if (r && map.zones[r.zone] && map.zones[r.zone].id.startsWith('metro')) sombre += (1 - sombre) * Math.min(1, dt * 3); else sombre = Math.max(0, sombre - dt * 3);
       for (const f of film) f(t); tomber(state);
       if (faisceau) faisceau.rotation.y = t * .5; for (const q of eau) q.material.opacity = .5 + .05 * Math.sin(t * 1.6);
-      const liste = state.elements && state.elements.liste; if (liste) for (const q of seuils) { const e = liste[q.e]; q.o.visible = !!(e && e.ferme); if (q.pont) q.pont.visible = q.o.visible; if (q.o.visible) { const k = Math.min(1, e.t || 0); q.o.position.y = q.h * (1 - k * k); } }
     },
   };
 }

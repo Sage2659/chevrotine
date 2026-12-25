@@ -13,6 +13,7 @@ import { garnir } from './boutiques.js';
 import { suivre } from './base.js';
 import { emporterProgres, reprendreProgres } from './progres.js';
 import { rendreCouteau } from './inventaire.js';
+import { REANIME_PV, duRogue } from './coop.js';
 
 export const QUARTIERS = 5;                          // cartes d'une partie ; un abri entre deux
 export const HEURE_ABRI = 20.2;                      // on y arrive au crépuscule, on en repart à l'aube
@@ -97,7 +98,7 @@ export function invite(state, c) {
 
 // Le feu, une fois le geste fini.
 export function servir(state, c) {
-  const p = state.player; c.fouille = true; p.hp = Math.min(100, p.hp + FEU_SOIN);
+  const p = state.player; c.fouille = true; for (const q of state.joueurs) q.hp = Math.min(100, q.hp + FEU_SOIN);   // à deux, chacun s'y réchauffe
   state.events.push({ type: 'pickup', x: p.x, y: p.y, textes: [`+${FEU_SOIN} santé`] });
 }
 
@@ -112,23 +113,29 @@ export function reparer(state, id) {
 
 // ---------- d'une carte à l'autre ----------
 const ARME = ['unlocked', 'horsJeu', 'ammo', 'mag', 'usure', 'cassee', 'plus'];
+// Ce que chacun a sur lui ; tombé, l'autre l'a tiré jusque-là : il se relève à la carte suivante.
+function portrait(state, p) {
+  const r = state.rogue, arsenal = {}; for (const id in p.arsenal) { arsenal[id] = {}; for (const k of ARME) arsenal[id][k] = p.arsenal[id][k]; }
+  return { arsenal, arme: p.weapon, hp: p.aTerre ? 100 * REANIME_PV : p.hp, soins: { ...p.soins }, grenades: p.grenades, lampe: p.lampe && !(duRogue(state, p, 'lampeAuto') && !r.nuit), laser: p.laser.niveau };
+}
 export function emporter(state) {
-  const p = state.player, r = state.rogue, arsenal = {};
-  for (const id in state.arsenal) { arsenal[id] = {}; for (const k of ARME) arsenal[id][k] = state.arsenal[id][k]; }
-  const suite = !!r.passage && r.passage.morceau !== undefined;   // le morceau d'à côté : la même carte, la même horloge
+  const p = state.player, r = state.rogue, suite = !!r.passage && r.passage.morceau !== undefined;   // le morceau d'à côté : la même carte, la même horloge
   return {
-    quartier: r.quartier + (r.abri ? 1 : 0), rang: suite ? r.rang + 1 : 1, t: suite ? r.t : 0, pris: suite ? r.pris : [], chien: r.chien, arsenal, arme: p.weapon, hp: p.hp, soins: { ...p.soins }, dollars: p.dollars, grenades: p.grenades, lampe: p.lampe && !(r.lampeAuto && !r.nuit), laser: state.laser.niveau,
+    quartier: r.quartier + (r.abri ? 1 : 0), rang: suite ? r.rang + 1 : 1, t: suite ? r.t : 0, pris: suite ? r.pris : [], chien: r.chien, ...portrait(state, p), dollars: p.dollars, j2: state.joueurs.length > 1 ? portrait(state, state.joueurs[1]) : null,
     montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + (suite ? 0 : r.t), sac: { ...p.sac }, base: r.base, progres: emporterProgres(state), speciaux: r.speciaux, bilan: r.bilan,
   };
 }
-export function reprendre(state, s) {
-  const p = state.player, r = state.rogue;
+// Le héros en cours reprend ce qu'il avait (à deux, le héros 2 après son arrivée : restart.js).
+export function rhabiller(state, s) {
   for (const id in s.arsenal) Object.assign(state.arsenal[id], s.arsenal[id]); if (!state.arsenal.couteau.unlocked) rendreCouteau(state);   // lancé et laissé derrière lui : il en a un autre
-  Object.assign(p, { weapon: s.arme, hp: s.hp, soins: { ...s.soins }, dollars: s.dollars, grenades: s.grenades, lampe: s.lampe });
+  Object.assign(state.player, { weapon: s.arme, hp: s.hp, soins: { ...s.soins }, grenades: s.grenades, lampe: s.lampe }); state.laser.niveau = s.laser || 0;
+}
+export function reprendre(state, s) {
+  const p = state.player, r = state.rogue; rhabiller(state, s); p.dollars = s.dollars;
   Object.assign(r, { quartier: s.quartier, montre: s.montre, executions: s.executions, duree: s.duree });
   if (s.t) r.t = s.t; if (s.pris && s.pris.length) r.pris = [...s.pris, ...r.pris];
   if (s.sac) Object.assign(p.sac, s.sac); if (s.base) suivre(state, s.base); r.rapporte = s.rapporte || null;
   reprendreProgres(state, s.progres); if (s.speciaux) r.speciaux = [...s.speciaux]; if (r.abri) r.bilan = s.bilan || null;
-  state.kills = s.tues; state.laser.niveau = s.laser || 0;
+  state.kills = s.tues;
   if (r.abri) garnir(state);
 }

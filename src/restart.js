@@ -1,11 +1,11 @@
 // Nouvelle partie sans recharger la page : remplace le contenu de l'état de simulation (même
 // objet, donc les modules qui le tiennent le voient) et remet à zéro tout ce qui l'affiche.
 //   nouvellePartie(state, map, modules), sur n'importe quelle carte.
-import { createGame } from './sim/game.js';
+import { collideWalls, createGame } from './sim/game.js';
 import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
 import { WEAPON_LIST } from './sim/config.js';
 import { ajouterJoueur2, incarner } from './sim/coop.js';
-import { reprendre } from './sim/abri.js';
+import { reprendre, rhabiller } from './sim/abri.js';
 import { suivreDesLeDepart } from './sim/siege.js';
 import { equiper } from './sim/base.js';
 import { donner } from './sim/rogue.js';
@@ -27,9 +27,10 @@ export function nouvellePartie(state, map, { coop = false, dev = null, suite = n
   hud.reset(); overlay.reset();            // bannières et textes flottants
   audio.reset();                           // délais entre sons (muet ou non : gardé)
   if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);   // arme de mêlée tirée au sort, en main (roguelite : le couteau, rogue.js)
-  if (coop) {                              // le héros 2 tire la sienne au sort lui aussi
+  if (coop) {                              // le héros 2 tire la sienne au sort lui aussi ; aventure : il part équipé comme le premier, ou reprend ce qu'il avait
     incarner(state, ajouterJoueur2(state));
-    armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]);
+    if (!state.rogue) armeDepart(state, ARMES_DEPART[Math.floor(Math.random() * ARMES_DEPART.length)]); else if (suite && suite.j2) rhabiller(state, suite.j2);
+    collideWalls(map, state.player);
     incarner(state, state.joueurs[0]);
   }
   if (dev && dev.actif) state.dev = { zombies: dev.zombies, types: dev.types && dev.types.length ? [...dev.types] : null };
