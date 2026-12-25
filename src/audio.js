@@ -54,11 +54,16 @@ export function createAudio(opts = {}) {
   // Chargés une fois, en arrière-plan ; un contexte sans décodage (tests) n'en charge aucun.
   const lisible = () => opts.fichiers !== false && typeof ctx.decodeAudioData === 'function' && typeof fetch === 'function';
   const telecharger = f => fetch((opts.sons || DOSSIER) + f).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  // Un paquet n'est utilisable qu'entier : « combat » passe seul d'abord, « base » attend qu'il soit là (ou qu'il ait échoué).
+  function paquet(n) {
+    if (!paquets.has(n)) paquets.set(n, (n === 'base' ? paquet('combat').catch(() => {}) : Promise.resolve()).then(() => telecharger(`fx/${n}.mp3`)).then(lirePaquet));
+    return paquets.get(n);
+  }
   // Un fichier seul, ou un morceau de paquet (« fx/… »), lu une seule fois.
   function octets(f) {
     if (!f.startsWith('fx/')) return telecharger(f);
-    const n = paquetDe(f); if (!paquets.has(n)) paquets.set(n, telecharger(`fx/${n}.mp3`).then(lirePaquet));
-    return paquets.get(n).then(p => { const o = p[f.slice(3)]; if (!o) throw new Error('absent du paquet ' + n); return o.slice(0); });   // une copie : le décodage vide la sienne
+    const n = paquetDe(f);
+    return paquet(n).then(p => { const o = p[f.slice(3)]; if (!o) throw new Error('absent du paquet ' + n); return o.slice(0); });   // une copie : le décodage vide la sienne
   }
   // Sons brefs : une seule voie, deux fois moins de mémoire.
   function mono(a) {

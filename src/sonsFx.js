@@ -72,8 +72,15 @@ export const FX_TENUS = {
   ...Object.fromEntries(['banlieue', 'stripmall', 'triple', 'centre', 'port', 'hopital', 'interieur', 'arene', 'bressuire', 'refuge', 'cave'].map(n => ['amb-' + n, [f('amb-' + n, 1, 2), FOND, 19]])),
   grillons: [f('ambiance-nuit', 1, 2, 3), FOND * 1.3, 19], alarme: [[...f('alarme-b', 1, 2), ...f('alarme-c', 2)], .13, 6.5], bandage: [[...f('bandage-b', 1, 2), ...f('bandage-c', 2)], .05, 2.1], voitureFeu: [f('voiture-feu', 1, 2), .05, 19],
 };
+// Ce qui s'entend au combat, dans son propre paquet, chargé avant « base » (audio.js) : armes, coups, gore, zombies, grenades.
+const COMBAT = ['pistol', 'dual', 'double', 'shotgun', 'autoshotgun', 'empty', 'cartouches', 'chargeurSorti', 'rechargement', 'culasse', 'doubleOuvrir', 'doubleFermer', 'arme', 'douille', 'douilleRouge',
+  'impactBeton', 'impactBois', 'hit', 'tirVoiture', 'hache', 'coupPied', 'crosse', 'lancerArme', 'armePlantee', 'bat', 'barre', 'katana', 'couteau', 'pied', 'choc', 'contondant', 'tranche', 'os', 'armeMetal', 'coupSaute',
+  'tete', 'splat', 'jetSang', 'membre', 'corps', 'morceauxSol', 'rale', 'raleGeant', 'cri', 'kill', 'alerte', 'douleur', 'morsure', 'rampant', 'coureur', 'pasGeant', 'spit', 'releve', 'acide', 'jetGeant',
+  'goupille', 'tombe', 'boom'];
+const AU_COMBAT = new Set(COMBAT.flatMap(n => FX[n][0]));
 // Paquet où se trouve un fichier « fx/nom-1 ».
 export function paquetDe(fichier) {
+  if (AU_COMBAT.has(fichier)) return 'combat';
   const nom = fichier.slice(3).replace(/-\d+$/, '');
   return nom.startsWith('amb-') || nom === 'voiture-feu' ? nom : nom.startsWith('alarme') ? 'alarme' : nom === 'ambiance-nuit' ? 'amb-nuit' : 'base';
 }
