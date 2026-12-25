@@ -98,7 +98,7 @@ const MODELES = {
       b(1, 4, 10, 7, NOIR, 6), b(2, 3, 17, 4, ACIER, 4), b(1, 5, 20, 2, NOIR, 6)],
     muzzle: [0, 3, 22], grip2: [0, 0, 13],
   },
-  // ---------- mode duel : le mur des armes (sim/duel.js) ----------
+  // ---------- mode duel : l’établi (sim/duel.js) ----------
   m1911: {                                         // pistolet d'acier bruni, plaquettes de bois
     boites: [b(-4, 5, -1, 3, NOIR), b(-4, 4, -.5, 2, BOIS, 2.6), b(1, 1, -2, 9, METAL), b(2, 2, -3, 11, '#4a525d'), b(3, 1, -3, 11, METAL), b(1, 1, -4, 1, METAL),
       b(-1, 1, 2, 3, METAL), b(0, 1, 4, 1, METAL), b(4, 1, 7, 1, NOIR), b(4, 1, -3, 1, NOIR)],

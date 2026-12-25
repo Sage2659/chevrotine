@@ -3,6 +3,7 @@
 //   nomsDuel(state) → [nom du joueur 1, nom de l'autre], selon que l'adversaire est joué par l'ordinateur ou non.
 import { WEAPONS } from '../sim/config.js';
 import { DUEL } from '../sim/duel.js';
+import { aAchever, BAROUD } from '../sim/duelCorps.js';
 import { profilArme } from './weaponModels.js';
 import { COULEURS_DUEL } from './duel.js';
 
@@ -52,12 +53,12 @@ export function createDuelHud(parent = document.body, { invite = () => 'E' } = {
       for (const l of lignes.slice()) { l.t += dt; if (l.t > FIL_S) { l.d.remove(); lignes.splice(lignes.indexOf(l), 1); } else if (l.t > FIL_S - .6) l.d.style.opacity = 0; }
       const p = state.joueurs[0];
       state.joueurs.forEach((q, n) => {
-        const i = invites[n], oui = !!q.stand && !q.aTerre && !state.over && !(n && D.bot) && D.attente <= 0; if (change('i' + n, oui)) i.d.hidden = !oui; if (!oui) return;
+        const v = !state.over && !(n && D.bot) && aAchever(state, q), i = invites[n], oui = (!!v || !!q.stand) && !q.aTerre && !q.agonie && !state.over && !(n && D.bot) && D.attente <= 0; if (change('i' + n, oui)) i.d.hidden = !oui; if (!oui) return;
         const [x, y] = view.groundToScreen(q.x, q.y, 100); i.d.style.left = `${Math.round(x)}px`; i.d.style.top = `${Math.round(y)}px`;
-        if (change('t' + n, q.stand + invite(q))) { i.k.textContent = invite(q); i.t.textContent = WEAPONS[q.stand].name; }
+        const quoi = v ? 'Achever' : WEAPONS[q.stand].name; if (change('t' + n, quoi + invite(q))) { i.k.textContent = invite(q); i.t.textContent = quoi; }
       });
-      const m = p.aTerre && !state.over && D.finT < 0; if (change('mort', m)) mort.hidden = !m;
-      if (m) { if (change('mortT', 1)) mortTexte.textContent = 'De retour dans un instant'; mortJauge.style.setProperty('--f', `${Math.round((1 - p.retourT / DUEL.retour) * 100)}%`); }
+      const m = (p.aTerre || !!p.agonie) && !state.over && D.finT < 0; if (change('mort', m)) mort.hidden = !m;
+      if (m) { const t = p.agonie ? 'Vous êtes à terre : rampez' : 'De retour dans un instant'; if (change('mortT', t)) mortTexte.textContent = t; mortJauge.style.setProperty('--f', `${Math.round((p.agonie ? p.agonie.t / BAROUD.duree : 1 - p.retourT / DUEL.retour) * 100)}%`); }
       const la = p.arsenal.couteau.unlocked; if (change('lame', la)) { lame.className = la ? 'd-lame' : 'd-lame sans'; lameTexte.textContent = la ? 'COUTEAU' : 'COUTEAU LANCÉ'; }
     },
     reset() { fil.textContent = ''; lignes = []; },

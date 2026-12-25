@@ -8,7 +8,7 @@
 //                              du canon (character.muzzleWorld) ou null (capsules de secours) ;
 //   trait(b, out)              remplit out { x0, y0, x1, y1, h } : le trajet de la balle pendant l'image, de l'arrière (0) à
 //                              l'avant (1) ; false si elle n'est pas encore sortie du canon, ou si elle s'arrête là où
-//                              l'image d'avant la montrait déjà ;
+//                              l'image d'avant la montrait déjà. Seul le bout du trajet est dessiné (PART_TRAIT) ;
 //   reset(), count().
 import { isWall } from '../sim/arena.js';
 
@@ -19,7 +19,8 @@ export const hauteurVisee = state => HAUT_DEFAUT + (state.player.z0 || 0);
 export const RACCORD = 160;                         // unités de trajet
 const HAUT_PILLARD = 44, HAUT_CIBLE = 40;            // canon d'un pillard, poitrine visée
 const PAS_MAX = .06;                                // s simulées au plus dans une image
-const LONG_MIN = 14;                                // unités : au ralenti ou à bout portant, un trait plus court ne se verrait pas
+const LONG_MIN = 10.5;                              // unités : au ralenti ou à bout portant, un trait plus court ne se verrait pas
+export const PART_TRAIT = .34;                             // part du trajet de l'image qui est dessinée, à l'avant : les balles vont plus vite, leur trait est plus court
 
 export function createProjectiles() {
   const suivis = new Map(), libres = [];
@@ -83,10 +84,10 @@ export function createProjectiles() {
     trait(b, out) {
       const s = suivis.get(b), finie = !(b.life > 0);
       if (!s || s.montree || (s.loin <= 0 && !finie)) return false;
-      out.x1 = s.x; out.y1 = s.y; out.x0 = s.x0; out.y0 = s.y0;
+      out.x1 = s.x; out.y1 = s.y; out.x0 = s.x + (s.x0 - s.x) * PART_TRAIT; out.y0 = s.y + (s.y0 - s.y) * PART_TRAIT;
       out.h = s.pente ? s.h + (s.h1 - s.h) * Math.min(1, Math.hypot(s.x - s.ox, s.y - s.oy) / s.pente) : s.h;
       const recule = finie ? LONG_MIN : Math.min(LONG_MIN, s.loin);     // jamais derrière le canon, sauf tir à bout portant
-      if (s.loin <= 0 || Math.hypot(s.x - s.x0, s.y - s.y0) < recule) { out.x0 = s.x - s.ux * recule; out.y0 = s.y - s.uy * recule; }
+      if (s.loin <= 0 || Math.hypot(s.x - s.x0, s.y - s.y0) * PART_TRAIT < recule) { out.x0 = s.x - s.ux * recule; out.y0 = s.y - s.uy * recule; }
       return true;
     },
     reset() { image++; suivis.forEach(nettoyer); },

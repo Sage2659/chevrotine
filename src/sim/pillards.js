@@ -23,8 +23,8 @@ export const CRI_P = 16;                             // m : l'alerte de l'un pr�
 export const OUBLI_S = 11, FUITE = .35;              // s sans voir le héros avant d'abandonner ; part de santé où il s'enfuit
 // Armes : dégâts et plombs d'un tir, ouverture, coups d'une salve, s pour viser, portée utile [u], bruit [m].
 export const ARMES_P = {
-  pistol: { dmg: 8, n: 1, ouv: .055, salve: 3, pas: .2, vise: .75, portee: 430, vitesse: 860 },
-  shotgun: { dmg: 6, n: 5, ouv: .13, salve: 1, pas: .3, vise: .95, portee: 260, vitesse: 800 },
+  pistol: { dmg: 8, n: 1, ouv: .055, salve: 3, pas: .2, vise: .75, portee: 430, vitesse: 1800 },
+  shotgun: { dmg: 6, n: 5, ouv: .13, salve: 1, pas: .3, vise: .95, portee: 260, vitesse: 1600 },
 };
 export const LEVE_S = 6, PART_LEVE = .5;   // s avant qu'un mordu se relève ; chance
 const ecart = (a, b) => { const d = (a - b) % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };

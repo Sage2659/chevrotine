@@ -18,6 +18,7 @@ import { victime } from './sim/weapons.js';
 
 export const RAYON = 52, SEUIL_TIR = .35, SEUIL_GLISSE = .2;       // px de course du stick ; fraction de la course
 const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad, unités
+const RAFALE = 200;                                // ms entre deux coups d'un pistolet, doigt posé
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
 const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER', glaciere: 'PRENDRE', arme: 'PRENDRE', casierArmes: 'OUVRIR', caisseArmes: 'OUVRIR', voiture: 'COFFRE' };
@@ -68,7 +69,7 @@ const CSS = `
   .t-crosse { right: 134px; bottom: 264px; } .t-jeter { right: 156px; bottom: 206px; } .t-tuer { right: 188px; bottom: 264px; background: rgba(176,34,24,.9) !important; border-color: #ff8d84 !important; }
   .t-grenade.vide { opacity: .4; } .t-grenade.long { font-size: 10px !important; }
   #tactile .t-laser.allume { color: #ff8d84; border-color: #ff4a3d; }
-  #tactile .t-r { display: none; } #tactile.rogue .t-r:not([hidden]) { display: block; }
+  #tactile .t-r { display: none; } #tactile.rogue .t-r:not([hidden]), #tactile .t-baisser { display: block; }
   .t-r { width: 52px; height: 52px; font-size: 9px !important; line-height: 1.15 !important; } .t-r b { display: block; font-size: 16px; }
   .t-baisser { left: 12px; bottom: 186px; } .t-soin { left: 70px; bottom: 186px; } .t-lampe { left: 12px; bottom: 244px; } .t-carte { left: 70px; bottom: 244px; } .t-sac { left: 128px; bottom: 244px; }
   .t-ralentir { left: 128px; bottom: 186px; }
@@ -166,12 +167,12 @@ export function createTactile(racine, opts = {}) {
     agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = port ? port.bref : c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
     jeter.hidden = !melee; tuer.hidden = !saisi;
     nbSoins.textContent = n; soin.classList.toggle('vide', !n);
-    baisser.classList.toggle('allume', !!p.accroupi); ralentir.classList.toggle('allume', !!(r.style && r.style.lent)); lampe.classList.toggle('allume', !!p.lampe);
+    ralentir.classList.toggle('allume', !!(r.style && r.style.lent)); lampe.classList.toggle('allume', !!p.lampe);
   }
 
   const relacher = () => { lacher(gauche); lacher(droite); demandes.clear(); for (let i = 0; i < pad.buttons.length; i++) appui(i, false); };
   relacher();
-  let vuRecharge = null, vuLaser = null, vuGrenades = null, vuRogue = null, reelle = false;
+  let vuRecharge = null, vuLaser = null, vuGrenades = null, vuRogue = null, vuBas = null, reelle = false;
   return {
     api: {
       getGamepads() {
@@ -191,6 +192,7 @@ export function createTactile(racine, opts = {}) {
       if (l !== vuLaser) { vuLaser = l; laser.hidden = !l; laser.classList.toggle('allume', l === 2); }
       const S = state.player.specials && state.player.specials[0], lame = !!state.duel, g = lame ? +state.player.arsenal.couteau.unlocked : S ? S.n : state.player.grenades || 0, cleG = (lame ? 'lame' : S ? S.id : '') + g;   // duel : ce bouton lance le couteau
       if (cleG !== vuGrenades) { vuGrenades = cleG; grenade.firstChild.textContent = lame ? 'LAME' : S ? SPECIALS[S.id].bref : 'GREN.'; grenade.classList.toggle('long', !!S); nbGrenades.textContent = g; grenade.classList.toggle('vide', !g); }
+      const bas = !!state.player.accroupi; if (bas !== vuBas) { vuBas = bas; baisser.classList.toggle('allume', bas); }
       majRogue(state);
     },
     viser(state, cmd) {
@@ -200,6 +202,7 @@ export function createTactile(racine, opts = {}) {
       const w = WEAPONS[state.player.weapon], e = cibleAidee(state, cmd.aimX, cmd.aimY, proche, proche && state.rogue && (w.type === 'melee' || state.player.porte) ? (state.player.porte ? PIED.portee : w.reach + ELAN_MELEE) : undefined);
       if (e) { cmd.aimX = e.x; cmd.aimY = e.y; }
       if (proche) cmd.fire = !!e;
+      if (w.semi && cmd.fire) cmd.fire = performance.now() % RAFALE < RAFALE / 2;   // au doigt, un pistolet tire coup par coup, tout seul
     },
   };
 }

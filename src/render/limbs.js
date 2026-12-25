@@ -35,7 +35,7 @@ const perdu = (flags, part) => (part === 'head' ? flags.headless === true : flag
 
 const _pertes = { armL: true, armR: true, legL: true, legR: true, headless: false };
 export function lossesOf(o) {
-  const bras = !!(ETYPES[o.type] && ETYPES[o.type].arms);
+  const bras = !o.type || !!(ETYPES[o.type] && ETYPES[o.type].arms);   // sans type : un héros vivant
   _pertes.armL = !(bras && o.armL === false); _pertes.armR = !(bras && o.armR === false);
   _pertes.legL = o.legL !== false; _pertes.legR = o.legR !== false; _pertes.headless = o.headless === true;
   return _pertes;
@@ -136,21 +136,21 @@ function modeleVoxel(lp, role, variante = 0) {
   }
   return liste[variante];
 }
+function geoPartie(voxel, bones, part, nom) {
+  const g = voxel.userData.grille, sel = selection(g, bones, part), rouges = new Set();
+  contacts(g, sel, k => rouges.add(k));
+  if (!sel.includes(1)) return null;
+  const r = new THREE.Matrix4(), [axe, a] = COUCHER[part] || [null, 0];
+  if (axe) r['makeRotation' + axe](a);
+  const geo = mailler(g, sel, rouges, r), c = geo.boundingBox.getCenter(new THREE.Vector3());
+  geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.name = 'morceau:' + nom;
+  return geo;
+}
 export function limbGeometry(loadedPack, role, part, variante = 0) {
   if (!PARTIES.includes(part)) throw new Error(`Partie inconnue : ${part}`);
   const m = modeleVoxel(loadedPack, role, variante);
   if (!m.voxel) return null;
-  if (m.parts[part] === undefined) {
-    const g = m.voxel.userData.grille, sel = selection(g, m.bones, part), rouges = new Set();
-    contacts(g, sel, k => rouges.add(k));
-    if (!sel.includes(1)) return (m.parts[part] = null);
-    const r = new THREE.Matrix4(), [axe, a] = COUCHER[part] || [null, 0];
-    if (axe) r['makeRotation' + axe](a);
-    const geo = mailler(g, sel, rouges, r), c = geo.boundingBox.getCenter(new THREE.Vector3());
-    geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingBox(); geo.computeBoundingSphere();
-    geo.name = `morceau:${role}:${variante}:${part}`;
-    m.parts[part] = geo;
-  }
+  if (m.parts[part] === undefined) m.parts[part] = geoPartie(m.voxel, m.bones, part, `${role}:${variante}:${part}`);
   return m.parts[part];
 }
 
@@ -186,6 +186,7 @@ export function createGibs(scene) {
       const neufs = [];
       desc = {};
       for (const type in ETYPES) {
+        if (type === 'hero') continue;                // selon la tenue du joueur : heros()
         const lr = lp.roles[type];
         if (!lr) continue;
         desc[type] = lr.desc;
@@ -199,11 +200,20 @@ export function createGibs(scene) {
       vider(); lot('chunk', chair, 1);
       for (const n of neufs) lot(...n);
     },
+    // Morceaux des héros, à leur tenue : geometries (look.js : preparerLook) du héros 1, puis du 2. Remplace ceux de la tenue d'avant.
+    heros(lp, geometries) {
+      for (const [cle, L] of lots) if (cle.startsWith('hero:')) { L.m.removeFromParent(); L.m.dispose(); L.m.geometry.dispose(); lots.delete(cle); }
+      const lr = lp.roles.hero, m = modeleVoxel(lp, 'hero'); if (!m.bones) return;
+      geometries.forEach((g, j) => {
+        for (const p of NOMS) geometrieMoignon(g, m.bones, p);
+        for (const p of PARTIES) { const q = geoPartie(g, m.bones, p, `hero:${j}:${p}`); if (q) lot(`hero:${j}:${p}`, q, lr.desc.scale); }
+      });
+    },
     sync(state) {
       for (const L of lots.values()) L.m.count = 0;
       const gibs = state.gibs;
       if (gibs && lots.size) for (let i = 0; i < gibs.length; i++) {
-        const b = gibs[i], part = partieDe(b), k = desc[b.etype] && b.src !== undefined ? varianteDe(b.src, desc[b.etype]) : 0;
+        const b = gibs[i], part = partieDe(b), k = desc[b.etype] && b.src !== undefined ? varianteDe(b.src, desc[b.etype]) : b.etype === 'hero' ? b.src : 0;
         const L = lots.get(`${b.etype}:${k}:${part}`) || lots.get('chunk'), T = ETYPES[b.etype];
         const h = b.z + Math.max(0, 1 - b.age / CHUTE) * HAUTEUR[part] * (T ? T.scale : 1);
         _q.setFromAxisAngle(Y, -b.ang); _t.setFromAxisAngle(X, h * CULBUTE * (b.id % 2 ? 1 : -1)); _q.multiply(_t);

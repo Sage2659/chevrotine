@@ -50,7 +50,7 @@ const ONE_SHOT = { attack: true, hit: true, death: true, shoot: true };
 const LISSAGE = 10;                        // 1/s, lissage de la vitesse mesurée
 const ADOPTIONS = 2;                       // personnages créés par image pour des cadavres qui n'en ont pas
 const TIR_LENT = .21;                      // s entre deux coups : en dessous, Pistol_Shoot n'a pas le temps d'être joué
-const forceTir = w => w.heavy ? 1 : w.rate >= TIR_LENT ? .7 : .4;   // recul de l'arme, 0 à 1
+const forceTir = w => w.heavy ? 1 : w.semi && !w.dual || w.rate >= TIR_LENT ? .7 : .4;   // recul de l'arme, 0 à 1
 const TENUE_S = .06;                       // s au-delà de la cadence avant de revenir en garde : des coups enchaînés s'enchaînent aussi à l'image
 // Zombie au sol : bascule (rad), hauteur, recul du corps (tête au point simulé : elle atteint
 // les jambes sans les traverser). Sans clip `crawl`, la marche basculée à 80°.
@@ -108,6 +108,7 @@ export function createActors(scene, packId, opts = {}) {
     const avant2 = look2Pret;
     look2Pret = look && lp.roles.hero.desc.outfit ? preparerLook(lp, lookJoueur2(look)) : null;   // prêt avant la 1re partie à deux
     if (avant2) avant2.liberer();
+    if (lookPret && opts.voxel !== false) gibs.heros(lp, [lookPret.geometry, look2Pret.geometry]);   // ses morceaux, à sa tenue
   }
 
   // Un pillard : son arme en main, en joue tant qu'il est sur ses gardes, accroupi derrière son abri. tirs : ses coups de feu de l'image.
@@ -251,16 +252,31 @@ export function createActors(scene, packId, opts = {}) {
     if (e.type === 'swing') c.swing(e.side, w.arc * Math.PI / 180, w.rate + TENUE_S, e.incline || 0);
     if (e.type !== 'shot') return;
     // pistolets akimbo : côté du départ de la balle par rapport à l'axe de visée (droite du héros = +)
-    const gauche = !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;
+    const gauche = p.armR === false || !!w.dual && (e.y - p.y) * Math.cos(e.ang) - (e.x - p.x) * Math.sin(e.ang) < 0;
     c.kick(forceTir(w), gauche);
-    if (w.rate >= TIR_LENT) c.setUpperClip('shoot', { loop: false, fade: .04 });
+    if (w.semi && !w.dual || w.rate >= TIR_LENT) c.setUpperClip('shoot', { loop: false, fade: .04 });
   }
 
   // Un héros : p, celui de la simulation ; hero, son acteur ; j, son numéro (ses événements portent j, sauf le héros 1).
   function syncHero(state, dt, p = state.player, hero = api.heroActeur(0), j = 0) {
+    if (p.corps) {                                   // mort (sim/mortHeros.js) : son personnage devient son cadavre ; un autre, caché, attend son retour
+      if (!hero.parti) {
+        const k = p.corps !== 'eclate' && findCorpse(state, p.corps), vieux = hero.character;
+        remake(hero, false); hero.parti = true; hero.chute = false; hero.fondu = null; hero.v = 0; hero.bassin = null;
+        if (k && !corpses.has(k)) { vieux.holdWeapon(null); vieux.setFrontale(null); applyMissing(vieux, lossesOf(k)); corpses.add(k, vieux); } else vieux.dispose();
+      }
+      hero.character.object3D.visible = false; hero.x = p.x; hero.y = p.y; hero.character.object3D.position.set(p.x, p.z0 || 0, p.y); return;
+    }
+    if (hero.parti) { hero.parti = false; hero.character.object3D.visible = true; hero.x = p.x; hero.y = p.y; }
+    const sol = !!(p.chute || p.agonie);              // à terre : renversé (coop), ou il rampe (baroud d'honneur du duel)
+    if (sol) {
+      const c = hero.character; c.holdWeapon(null); c.setAiming(false); c.setUpperClip(null); c.setDemarche(null); c.setVrille(0); c.setPlie(0); c.setAccroupi(false); c.setExec(null); c.setReload(-1);
+      if (hero.bassin) hero.bassin.cap = undefined; animate(hero, p.x, p.y, p.z0, p.angle, 'crawl', dt, p); return;
+    }
     const c = hero.character, mien = e => (e.j || 0) === j, mort = !!p.aTerre || state.over && !(state.duel && state.duel.gagnant === p.n);   // à terre (coop) : comme mort
     const arsenal = p.arsenal || state.arsenal; hero.seuil = state.rogue ? SEUIL_COURSE_ROGUE : SEUIL_COURSE_HEROS;
-    c.holdWeapon(armeAffichee(state, p, j), state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
+    applyMissing(c, lossesOf(p)); const arme = armeAffichee(state, p, j), gauche = p.armR === false && (arme === 'pistol' || arme === 'm1911' || arme === 'deagle');   // bras droit perdu : le pistolet passe à gauche (celui de droite part avec la main)
+    c.holdWeapon(gauche ? 'dual' : arme, state.events.some(e => e.type === 'changeArme' && mien(e)));   // choisie par le joueur : il range l'autre d'abord
     c.setAiming(!mort);
     c.setRepos(!!p.repos && !p.porte);
     c.setPied(p.piedT >= 0 ? Math.min(1, p.piedT / PIED.duree) : -1); c.setCrosse(p.crosseT >= 0 ? Math.min(1, p.crosseT / CROSSE.duree) : -1);
@@ -296,7 +312,7 @@ export function createActors(scene, packId, opts = {}) {
     for (let i = 0, n = 0; i < state.corpses.length && n < ADOPTIONS; i++) {
       const c = state.corpses[i];
       if (corpses.has(c)) continue;
-      const ch = makeCharacter(c.type, c.type, pack, varianteDeId(c.id, c.type));
+      const ch = makeCharacter(c.type, c.type, pack, varianteDeId(c.id, c.type), c.heros && look ? lookJoueur2(look) : look);
       ch.object3D.position.set(c.x, c.z0 || 0, c.y);
       ch.object3D.rotation.y = Math.PI / 2 - (c.ang || 0);
       applyMissing(ch, lossesOf(c));
@@ -381,7 +397,7 @@ export function createActors(scene, packId, opts = {}) {
             let essai;
             try { essai = makeCharacter(r, r === 'hero' ? null : r, lp, v); }
             catch (e) { throw new Error(`Pack « ${id} » inutilisable (${r}${v ? ', variante ' + v : ''}) : ${e && e.message ? e.message : e}`); }
-            if (r !== 'hero') prechargerSilhouette(essai);   // rien à calculer à la première mort
+            prechargerSilhouette(essai);   // rien à calculer à la première mort
             essai.dispose();
           }
         }

@@ -17,7 +17,7 @@
 //     aussi vite malgré sa taille ; × 1 pour une explosion, qui pousse tout le corps : la carte n'a pas grandi, il doit
 //     retomber à la même distance qu'avant.
 import { ETYPES } from './config.js';
-import { solidCell } from './game.js';
+import { pleinEn } from './game.js';
 import { hauteurToit, toitEn } from './couvert.js';
 import { eclater } from './gibs.js';
 import { lancerJeu, tirerFils } from './marionnette.js';
@@ -154,7 +154,7 @@ export function clearRagdolls(state) { state.corpses.length = 0; toutEffacer(sta
 
 // ---------- murs ----------
 // Au-dessus d'un toit praticable (couvert.js), rien n'arrête un corps : il s'y pose, ou tombe dans la rue.
-const plein = (state, x, y, z) => solidCell(state.map, Math.floor(x / state.map.tile), Math.floor(y / state.map.tile)) && !(state.map.toits && z > hauteurToit(state.map, x, y) - 10 && toitEn(state.map, x, y));
+const plein = (state, x, y, z) => pleinEn(state.map, x, y) && !(state.map.toits && z > hauteurToit(state.map, x, y) - 10 && toitEn(state.map, x, y));
 const bloque = (state, x, y, m, z = 0) => plein(state, x - m, y, z) || plein(state, x + m, y, z) || plein(state, x, y - m, z) || plein(state, x, y + m, z);
 
 // ---------- vie d'un corps ----------
@@ -212,7 +212,7 @@ function corps(state, e, cause) {
     p.ox = p.x - Math.cos(a) * m * RD_PAS; p.oy = p.y - Math.sin(a) * m * RD_PAS; p.oz = p.z - vz * RD_PAS;
   });
   const c = {
-    id: e.id, type: e.type, x: e.x, y: e.y, ang, r: e.r, z0, deathT: 0,
+    id: e.id, type: e.type, heros: e.heros, x: e.x, y: e.y, ang, r: e.r, z0, deathT: 0,
     armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, crawl: !!e.crawl, cause, hitAng: e.hitAng, burnt: cause === 'fire' || e.burn > 0,
     H, pts, L, tronc: L[1] + L[4], settled: false, version: 0, still: 0, life: 0, box: new Int32Array(4), cuit: false,
   };

@@ -100,7 +100,7 @@ export function sonsAction(events, state) {
   const out = new Map(), ajouter = (nom, v = 1) => { if (v > .03 && v > (out.get(nom) || 0)) out.set(nom, Math.min(1, v)); };
   for (const e of events) switch (e.type) {
     case 'changeArme': ajouter('arme'); break;
-    case 'impact': ajouter(state && state.map && chezQui(state.map, e.x, e.y) ? 'impactBois' : 'impactBeton', .7 * baisse(state, e, PORTEE.impact)); break;
+    case 'impact': ajouter(e.bois || state && state.map && chezQui(state.map, e.x, e.y) ? 'impactBois' : 'impactBeton', .7 * baisse(state, e, PORTEE.impact)); break;
     case 'dismember': if (TETE.has(e.part)) ajouter('tete', baisse(state, e, PORTEE.coup)); else { ajouter('membre', baisse(state, e, PORTEE.coup)); ajouter('jetSang', .8 * baisse(state, e, PORTEE.corps)); } break;
     case 'hit': if (state && e.id >= 0 && e.etype !== 'brute' && !events.some(m => m.type === 'death' && m.id === e.id)) ajouter(e.etype === 'pillard' ? 'hurt' : 'douleur', .8 * baisse(state, e, PORTEE.coup)); break;
     case 'playerHurt': if (state && state.enemies.some(z => z.atkAnim > .25 && z.type !== 'brute' && z.type !== 'pillard' && loinDe(e, z) < 3)) ajouter('morsure'); break;   // atkAnim : il vient de frapper

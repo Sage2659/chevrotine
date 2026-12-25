@@ -40,7 +40,7 @@ const PISTOLET = { debut: 'chargeurSorti', charge: 'rechargement', ferme: 'culas
 const RECHARGE_DE = { pistol: PISTOLET, dual: PISTOLET, shotgun: { ferme: 'culasse' }, autoshotgun: { ferme: 'culasse' }, double: { debut: 'doubleOuvrir', ferme: 'doubleFermer' },
   m1911: PISTOLET, deagle: PISTOLET, spas: { ferme: 'culasse' }, verrou: PISTOLET, sniper: PISTOLET };
 // Mode duel (sim/duel.js) : le couteau lancé, le décompte ; les armes du mur prennent le son d'une autre (config.js : son).
-const SONS_DUEL = { jet: 'lancerArme', jetMur: 'armeMetal', jetSol: 'douille', jetTouche: 'armePlantee', lameReprise: 'arme', duelCompte: 'option', duelDepart: 'unlock' };
+const SONS_DUEL = { jet: 'lancerArme', jetMur: 'armeMetal', jetSol: 'douille', jetTouche: 'armePlantee', lameReprise: 'arme', duelCompte: 'option', duelDepart: 'unlock', contre: 'armeMetal', bris: 'casse' };
 const IMPACT_DE = { couteau: 'tranche', katana: 'tranche', pied: 'contondant', barre: 'contondant', hache: 'contondant' };   // coup porté : selon l'arme
 const MORCEAUX_S = .55;                             // s : les morceaux retombent
 const CHUTE_S = .4;                                 // s : un corps touche le sol après la mort

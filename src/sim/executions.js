@@ -29,6 +29,7 @@ import { killEnemy } from './game.js';
 import { spawnGib, loseHead } from './gibs.js';
 import { chuter } from './ragdoll.js';
 import { user } from './weapons.js';
+import { achever } from './duel.js';
 
 // duree : s où le héros est pris ; coups : instants où ils portent ; mort : instant où la victime est lâchée et meurt ;
 // dist : où il se place, du centre de la victime debout ou de la tête de celle qui est à terre ; sol : la victime est à terre.
@@ -77,7 +78,7 @@ const POING = [['pommeau', 'visage', 'culbute'], ['crosseSol', 'cognee']], EPAUL
 export const PAR_ARME = {
   couteau: [['egorge', 'rein', 'tempe'], ['plante', 'cloue']], katana: [['decapite', 'transperce', 'fauche'], ['plante', 'billot']], hache: [['fend', 'hachoir', 'jarret'], ['acheve', 'billot']],
   bat: [['matraque', 'homerun', 'uppercut'], ['golf', 'bouillie']], pied: [['crochete', 'croc', 'machoire'], ['arrache', 'bouillie']], barre: [['etrangle', 'embroche', 'jarret'], ['empale', 'bouillie']],
-  pistol: POING, dual: POING, double: EPAULE, shotgun: EPAULE, autoshotgun: EPAULE,
+  pistol: POING, dual: POING, m1911: POING, deagle: POING, double: EPAULE, shotgun: EPAULE, autoshotgun: EPAULE,
 };
 export const SURSAUT = .5;                           // s : alerté, il met ce temps à réagir ; on peut encore le saisir
 const GLISSE = 14;                                   // 1/s : il se met en place sans saut
@@ -92,7 +93,7 @@ export const executable = (state, e) => !!state.rogue && !e.dead && !e.tenu && !
 const tete = e => (e.chute ? e.chute.pts[0] : e);
 
 export function commencerExecution(state, e, arme) {
-  const p = state.player, vus = state.rogue.execVus || (state.rogue.execVus = {}), cle = arme + (aTerre(e) ? ' sol' : ''), genre = genreExecution(arme, e, vus[cle] || 0), G = GENRES[genre];
+  const p = state.player, M = state.rogue || state.duel, vus = M.execVus || (M.execVus = {}), cle = arme + (aTerre(e) ? ' sol' : ''), genre = genreExecution(arme, e, vus[cle] || 0), G = GENRES[genre];
   vus[cle] = (vus[cle] || 0) + 1;
   p.exec = { e, genre, t: 0, k: 0, arme, ang: Math.atan2(e.y - p.y, e.x - p.x) };
   p.execT = G.duree; p.soin = null; p.angle = p.exec.ang;
@@ -122,22 +123,23 @@ export function avancerExecution(state, p, dt) {
   const G = GENRES[x.genre], { e } = x;
   x.t += dt; p.execT = Math.max(0, G.duree - x.t);
   p.moving = false;
-  if (!e.dead) {
+  const mort = () => e.dead || x.fini;               // fini : un joueur achevé (duelCorps.js)
+  if (!mort()) {
     const t = tete(e), f = 1 - Math.exp(-GLISSE * dt);
     if (aTerre(e) && Math.hypot(t.x - p.x, t.y - p.y) > 4) x.ang = Math.atan2(t.y - p.y, t.x - p.x);
     const px = p.x, py = p.y, dist = !G.sol && aTerre(e) ? G.distSol ?? G.dist : G.dist;
     p.x += (t.x - Math.cos(x.ang) * dist - p.x) * f; p.y += (t.y - Math.sin(x.ang) * dist - p.y) * f;
     p.moving = dt > 0 && Math.hypot(p.x - px, p.y - py) / dt > 40;   // il fait les pas
-    if (!aTerre(e)) e.ang += Math.atan2(Math.sin(x.ang - e.ang), Math.cos(x.ang - e.ang)) * f;   // il lui tourne bien le dos
+    if (!aTerre(e) && !state.duel) e.ang += Math.atan2(Math.sin(x.ang - e.ang), Math.cos(x.ang - e.ang)) * f;   // il lui tourne bien le dos
   }
   p.angle = x.ang;
-  if (!e.dead) {
+  if (!mort()) {
     while (x.k < G.coups.length && x.t >= G.coups[x.k]) coup(state, x, G);
     if (x.t >= G.mort) {
       e.doux = !e.chute; e.mortMode = aTerre(e) ? null : 'genoux'; e.hitAng = x.ang;
-      killEnemy(state, e, WEAPONS[x.arme].cut ? 'blade' : 'melee', x.arme);
+      if (state.duel) { x.fini = true; achever(state, e, p, x.arme); } else killEnemy(state, e, WEAPONS[x.arme].cut ? 'blade' : 'melee', x.arme);
       e.enExec = null;
     }
   }
-  if (x.t >= G.duree || (e.dead && x.t < G.mort)) { p.exec = null; p.execT = 0; user(state, x.arme); }   // tué par autre chose : il est libre
+  if (x.t >= G.duree || (mort() && x.t < G.mort)) { p.exec = null; p.execT = 0; user(state, x.arme); }   // tué par autre chose : il est libre
 }

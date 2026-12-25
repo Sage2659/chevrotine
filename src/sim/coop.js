@@ -10,6 +10,7 @@
 // deux ; les armes, les soins et les grenades à chacun. Ce que state.rogue dit du héros en cours (PERSO : ce qu'il a devant lui, ce qu'il
 // fouille, où il est) suit incarner ; celui de l'autre attend dans p.ici. Qui passe un escalier entraîne l'autre (p.rejoint : où, dès qu'il a les mains libres).
 //   chacun(state, f(p)) : f pour chaque héros, incarné ; centre(state) : le milieu des deux ; duRogue(state, p, k) : state.rogue[k] vu par p
+import { redresser } from './mortHeros.js';
 import { createArsenal } from './weapons.js';
 import { GRENADES_DEPART } from './grenades.js';
 
@@ -66,7 +67,7 @@ export function entrainer(state, p, vers) { for (const q of state.joueurs) if (q
 export function rejoindre(state) {
   for (const q of state.joueurs) {
     if (!q.rejoint || q.exec || q.saut || q.belier) continue;
-    [q.x, q.y] = q.rejoint; q.rejoint = null;
+    redresser(state, q); [q.x, q.y] = q.rejoint; q.rejoint = null;
     Object.assign(q, { toit: 0, z0: 0, marches: null, grimpe: null, glisse: null, palier: true });   // palier : la direction tenue ne lui fait pas reprendre les marches (marches.js)
     if (q !== state.player && q.ici) Object.assign(q.ici, { fouille: null, pousse: null, proche: null });
   }
@@ -104,7 +105,7 @@ export function reanimer(state, dt, pvMax) {
     const aide = state.joueurs.some(q => !q.aTerre && Math.hypot(q.x - p.x, q.y - p.y) < REANIME_R + p.r + q.r);
     p.releve = aide ? p.releve + dt : Math.max(0, p.releve - dt * .5);
     if (p.releve >= REANIME_S) {
-      p.aTerre = false; p.releve = 0; p.hp = pvMax * REANIME_PV; p.lastHit = state.time;
+      redresser(state, p); p.aTerre = false; p.releve = 0; p.hp = pvMax * REANIME_PV; p.lastHit = state.time;
       state.events.push({ type: 'joueurReleve', x: p.x, y: p.y, n: p.n });
     }
   }

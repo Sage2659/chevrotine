@@ -7,7 +7,7 @@
 // anciens partent), et une explosion peut les relancer.
 // Événements : dismember { part, side, x, y, id, etype, ang, crawl, z0 }, gibBounce et goutte { x, y, z?, etype }.
 import { ETYPES } from './config.js';
-import { solidCell } from './game.js';
+import { pleinEn } from './game.js';
 import { hauteurToit, toitEn } from './couvert.js';
 
 export const MAX_GIBS = 60;
@@ -20,15 +20,16 @@ export function spawnGib(state, e, kind, power = 1, side = null) {
   const ecart = e.coupe ? .35 : 1.1;                // tranché : les morceaux partent dans le sens de la lame
   const a = base + rand(state, -ecart, ecart), s = rand(state, 50, 150) * power;
   state.gibs.push({
-    id: state.nextId++, src: e.id, kind, side, etype: e.type, burnt: e.burn > 0,
+    id: state.nextId++, src: e.type ? e.heros ?? e.id : e.n || 0, kind, side, etype: e.type || 'hero', burnt: e.burn > 0,
     x: e.x + rand(state, -4, 4), y: e.y + rand(state, -4, 4), z: 6 + (e.z0 || 0),
     vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(state, 80, 170) * Math.min(1.4, power),
     ang: rand(state, 0, TAU), va: rand(state, -14, 14), age: 0, rest: 0, pose: false,
   });
 }
 
-function evenement(state, e, part, side) {
-  state.events.push({ type: 'dismember', part, side, x: e.x, y: e.y, id: e.id, etype: e.type, ang: e.hitAng ?? e.ang, crawl: !!e.crawl, z0: e.z0 || 0 });
+// Un héros vivant (mortHeros.js) n'a pas de type : ses morceaux sont ceux de sa tenue (src : son numéro).
+export function signaler(state, e, part, side) {
+  state.events.push({ type: 'dismember', part, side, x: e.x, y: e.y, id: e.id, etype: e.type || 'hero', ang: e.hitAng ?? e.ang, crawl: !!e.crawl, z0: e.z0 || 0 });
 }
 
 export function loseArm(state, e, side) {
@@ -36,7 +37,7 @@ export function loseArm(state, e, side) {
   if (!e[cle]) return;
   e[cle] = false;
   spawnGib(state, e, 'arm', .8, side);
-  evenement(state, e, 'arm', side);
+  signaler(state, e, 'arm', side);
 }
 
 // Tête arrachée d'une balle : il continue d'avancer et de frapper.
@@ -44,7 +45,7 @@ export function loseHead(state, e) {
   if (e.headless) return;
   e.headless = true;
   spawnGib(state, e, 'head', 1);
-  evenement(state, e, 'head', null);
+  signaler(state, e, 'head', null);
 }
 
 // Le zombie continue en rampant ; une jambe restante aide un peu.
@@ -53,7 +54,7 @@ export function loseLeg(state, e, side) {
   if (!e[cle]) return;
   e[cle] = false;
   spawnGib(state, e, 'leg', .9, side);
-  evenement(state, e, 'leg', side);
+  signaler(state, e, 'leg', side);
   if (!e.crawl) { e.crawl = true; e.stagger = .6; e.lent = .25; e.auSol = 0; e.tombe = true; }   // tombe : game.js (tomberRampant)
   e.speed = ETYPES[e.type].speed * (e.legL || e.legR ? .42 : .32) * rand(state, .9, 1.1);
 }
@@ -152,7 +153,7 @@ export function blastGibs(state, x, y, radius) {
 
 export function updateGibs(state, dt) {
   const { map, events } = state;
-  const plein = (x, y, z) => solidCell(map, Math.floor(x / map.tile), Math.floor(y / map.tile)) && !(map.toits && toitEn(map, x, y) && z > hauteurToit(map, x, y) - 10);
+  const plein = (x, y, z) => pleinEn(map, x, y) && !(map.toits && toitEn(map, x, y) && z > hauteurToit(map, x, y) - 10);
   for (const b of state.gibs) {
     b.age += dt;
     if (b.pose) continue;

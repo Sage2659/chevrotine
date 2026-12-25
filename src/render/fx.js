@@ -20,6 +20,7 @@ import { WEAPONS, ETYPES } from '../sim/config.js';
 import { isWall } from '../sim/arena.js';
 import { createParticles } from './particles.js';
 import { voxelGroup, materiauVoxel, VOXEL_U } from './voxel.js';
+import { percer } from './occlusion.js';
 import { HAUT_DEFAUT } from './projectiles.js';
 import { BALAYAGE_S, DEPART_S } from './characters.js';
 import { CAR_COLORS } from '../sim/city.js';
@@ -28,7 +29,7 @@ import { centre } from '../sim/coop.js';
 
 export const MAX_DECALS = 500;
 const MAX_TRACES = 1000;
-const MAX_TRAINEES = 160, FIN_BALLE = 2, FIN_PLOMB = 1.1;   // unités : épaisseur des traînées
+const MAX_TRAINEES = 160, FIN_BALLE = 1.5, FIN_PLOMB = .82;   // unités : épaisseur des traînées
 const ARC_S = 0.3, ARC_PAS = 40, HAUT_ARC = 42, ARC_DEDANS = 24;   // coup de mêlée : durée, tranches de l'arc, hauteur, rayon intérieur
 const FEU_PAR_S = 45;                         // flammes/s d'un ennemi en feu
 const FLASH_S = 0.06, EXPL_LUM_S = 0.3, EXPL_BIG_S = 1.6, EXPL_SMALL_S = 1.1;
@@ -47,6 +48,12 @@ const AU_SOL = new Map([SANG, SANG_BRUTE, SANG_VERT].map(c => [c, c.clone().mult
 const GERBES = { bullet: [18, 130, 340, 95], heavy: [22, 150, 400, 115], melee: [9, 90, 230, 90], blade: [20, 120, 300, 120], explosion: [9, 90, 260, 150] };
 const MAX_GOUTTES = 150, MAX_GOUTTES_MELEE = 78, MAX_PAR_ENNEMI = 36, OUVERTURE_SANG = .34;   // par image, par ennemi et par image ; rad de part et d'autre
 const GROSSE = 3.6;                                // taille d'une goutte qui laisse une flaque
+// Trou de balle dans un mur : quelques gros pixels, noir au milieu, éclats clairs autour.
+function impactMur() {
+  const M = ['..o....', '.oxxo..', 'oxXXxo.', '.xXXXx.', '.oxXxo.', '..oxo..', '....o..'], cv = document.createElement('canvas'); cv.width = cv.height = 7;
+  const c = cv.getContext('2d'); M.forEach((l, y) => [...l].forEach((v, x) => { if (v !== '.') { c.fillStyle = { o: '#a9a49a', x: '#3a3632', X: '#0d0c0b' }[v]; c.fillRect(x, y, 1, 1); } }));
+  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 const MAX_ETINCELLES = 56;                          // par image, sur les murs
 const GRIS = C(0x9a9a98), SUIE = C(0x2c2a28);
 const DEBRIS = [C(0x2a2724), C(0x5a544c), C(0x7d8186)], METAL = [C(0x9aa0ad), C(0x626b77), C(0xf2c230)];
@@ -483,6 +490,29 @@ export function createFx(scene, opts = {}) {
     }
   }
 
+  // Impacts de balles : un trou dans la face du mur touché, à la hauteur du tir. MAX_TROUS au plus, les plus anciens sont repris ; un mur qui
+  // cède emporte les siens. Le contreplaqué du duel est percé pour de bon (scierieMesh.js) : pas de marque dessus.
+  const MAX_TROUS = 500, PAS_TROU = .4, LOIN_TROU = 14, BRIS_R = 46;
+  const trouMat = percer(new THREE.MeshLambertMaterial({ map: impactMur(), alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const trous = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), trouMat, MAX_TROUS), placeTrou = new Float32Array(MAX_TROUS * 2).fill(1e9);
+  trous.name = 'impacts'; trous.frustumCulled = false; trous.count = 0; scene.add(trous);
+  let trouSuivant = 0;
+  function marquer(e, haut) {
+    if (!carte || e.bois) return;
+    const c = Math.cos(e.ang) * PAS_TROU, s = Math.sin(e.ang) * PAS_TROU; let x = e.x, y = e.y, d = 0;
+    while (d < LOIN_TROU && !isWall(carte, x + c, y + s)) { x += c; y += s; d += PAS_TROU; }
+    if (d >= LOIN_TROU) return;
+    const mx = isWall(carte, x + c, y), my = isWall(carte, x, y + s), surX = mx === my ? Math.abs(c) > Math.abs(s) : mx;
+    if (surX) _n.set(-Math.sign(c), 0, 0); else _n.set(0, 0, -Math.sign(s));
+    const w = WEAPONS[e.arme], t = (w && w.pellets > 1 ? 4.6 : w && w.heavy ? 9 : 6.4) * entre(.85, 1.15);
+    _p.set(x + _n.x * .1, Math.max(6, haut + entre(-5, 5)), y + _n.z * .1); _q.setFromUnitVectors(_z, _n).multiply(_q2.setFromAxisAngle(_z, Math.floor(alea() * 4) * Math.PI / 2)); _s.set(t, t, 1);
+    trous.setMatrixAt(trouSuivant, _m.compose(_p, _q, _s)); placeTrou[trouSuivant * 2] = x; placeTrou[trouSuivant * 2 + 1] = y;
+    trouSuivant = (trouSuivant + 1) % MAX_TROUS; trous.count = Math.max(trous.count, trouSuivant || MAX_TROUS); trous.instanceMatrix.needsUpdate = true;
+  }
+  function oterTrous(x, y) {
+    for (let i = 0; i < trous.count; i++) if (Math.abs(placeTrou[i * 2] - x) < BRIS_R && Math.abs(placeTrou[i * 2 + 1] - y) < BRIS_R) { placeTrou[i * 2] = 1e9; trous.setMatrixAt(i, _m.makeScale(0, 0, 0)); trous.instanceMatrix.needsUpdate = true; }
+  }
+
   let secousse = 0, secT = 0, rnd = 12345, secoue = false;
   const chocs = [], CHOC_S = .42, CHOC_GEANT = 8;   // géant tué : la secousse vient quand son corps touche le sol (temps du monde)
   const _camSauve = new THREE.Vector3();
@@ -663,7 +693,9 @@ export function createFx(scene, opts = {}) {
         else if (e.type === 'glisse') gerbe('fumee', e.x, 5, e.y, 7, 20, 90, 26, .7, 8, GRIS, e.ang + Math.PI, .5);
         else if (e.type === 'faucher') { secouer(6); gerbe('fumee', e.x, 8, e.y, 4, 20, 80, 30, .6, 6, GRIS); }
         else if (e.type === 'coupPied') { if (e.hits > 0) secouer(6);
-        } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, e.h || (b ? b.y : HAUT_DEFAUT)); }
+        } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; const h = e.h || (b ? b.y : HAUT_DEFAUT); if (e.bois) gerbe('debris', e.x, h, e.y, 4, 30, 130, 80, .8, 1.8, MIETTES.bois, e.ang + Math.PI, .9); else { ricocher(e, h); marquer(e, h); } }
+        else if (e.type === 'contre') { gerbe('feu', e.x, 46, e.y, e.lames ? 12 : 22, 90, 340, 200, .35, 2.6, ETINCELLE); flash(e.x, 46, e.y, e.lames ? 22 : 34); allumer(lumTir, e.x, 50, e.y, 5, 150, FLASH_S); secouer(e.lames ? 3 : 7); }
+        else if (e.type === 'mortHeros') { if (e.eclate) { decal(decSang, e.x, e.y, 100, alea() * 6.28); eclabousser(e.x, 34, e.y, 20, 50, 230, 250, 3.2, SANG); } else if (e.cause !== 'griffe') eclabousser(e.x, 44, e.y, 10, 60, 260, 120, 2.8, SANG, e.ang, .5); }
         else if (e.type === 'hit') {
           gicler(e, part); sangAuMur(e);
           if (e.etype === 'brute') ecailler(e);   // le géant se défait voxel par voxel
@@ -712,7 +744,7 @@ export function createFx(scene, opts = {}) {
           gerbe('debris', e.x, 6, e.y, 14, 60, 230, 300, 2.2, 4, DEBRIS);
           secouer(13);
         } else if (e.type === 'carHit') { gerbe('feu', e.x, 26, e.y, 5, 40, 150, 90, .22, 2.6, ETINCELLE); gerbe('debris', e.x, 26, e.y, 2, 30, 90, 90, .8, 1.8, METAL); }
-        else if (e.type === 'bris') brisure(e);
+        else if (e.type === 'bris') { brisure(e); oterTrous(e.x, e.y); }
         // éléments des cartes (sim/elements.js)
         else if (e.type === 'choc' && !e.ballon) { gerbe('fumee', e.x, 6, e.y, e.doux ? 5 : 12, 20, 70, 24, .8, e.doux ? 6 : 10, GRIS); if (!e.doux) secouer(4); }
         else if (e.type === 'fracas') { gerbe('fumee', e.x, 8, e.y, 26, 50, 190, 50, 1.5, 18, GRIS); gerbe('debris', e.x, 8, e.y, 22, 60, 260, 240, 2, 4, METAL); secouer(14); }
@@ -796,7 +828,7 @@ export function createFx(scene, opts = {}) {
     // Arme de mêlée en main, à chaque image (main.js) : base (main) et bout, dans le monde. La traînée des coups les suit.
     suivreArme(base, bout) { armeVue.base.copy(base); armeVue.bout.copy(bout); armeVue.image = armeVue.connue = true; },
     reset() {
-      _m.makeScale(0, 0, 0); for (let i = 0; i < MAX_MURS; i++) murs.setMatrixAt(i, _m); murs.instanceMatrix.needsUpdate = true; murSuivant = nMurs = 0;
+      _m.makeScale(0, 0, 0); for (let i = 0; i < MAX_MURS; i++) murs.setMatrixAt(i, _m); murs.instanceMatrix.needsUpdate = true; murSuivant = nMurs = 0; trous.count = trouSuivant = 0; placeTrou.fill(1e9);
       echantillons.length = 0; trActif = 0; trainee.visible = false;
       for (const l of [bigs, smalls, flashs]) for (const p of l) { p.actif = false; p.s.visible = false; p.delay = 0; }
       for (const L of [lumTir, ...lumExpl]) { L.l.intensity = 0; L.max = 0; }

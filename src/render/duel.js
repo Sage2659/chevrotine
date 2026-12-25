@@ -15,9 +15,9 @@ export function createDuelRendu(scene) {
   return {
     sync(state, dt, autre = null) {
       const D = state.duel; g.visible = !!D; if (!D) return; t += dt;
-      const seul = D.bot && !state.over, montre = n => !n || !seul || D.vuT > 0; if (autre) autre.visible = montre(1);
+      const seul = D.bot && !state.over, montre = n => !n || !seul || D.vuT > 0; if (autre) autre.visible = montre(1) && !state.joueurs[1].corps;
       state.joueurs.forEach((p, n) => {
-        const la = !p.aTerre && !state.over && montre(n), b = bulles[n], s = p.stand && la && (!n || !D.bot) ? state.map.stands.find(q => q.id === p.stand) : null;
+        const la = !p.aTerre && !state.over && montre(n), b = bulles[n], s = p.stand && la && (!n || !D.bot) ? p.place : null;
         pieds[n].visible = la; pieds[n].position.set(p.x, 1.2, p.y);
         b.visible = la && p.protegeT > 0; b.position.set(p.x, 1.4, p.y); b.scale.setScalar(1 + .12 * Math.sin(t * 14));
         place[n].visible = !!s; if (s) { place[n].position.set(s.x, 1, s.y - 1); place[n].material.opacity = .28 + .14 * Math.sin(t * 6); }
