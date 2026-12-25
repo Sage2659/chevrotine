@@ -58,7 +58,7 @@ export function createDuelHud(parent = document.body, { invite = () => 'E' } = {
         const quoi = v ? 'Achever' : WEAPONS[q.stand].name; if (change('t' + n, quoi + invite(q))) { i.k.textContent = invite(q); i.t.textContent = quoi; }
       });
       const m = (p.aTerre || !!p.agonie) && !state.over && D.finT < 0; if (change('mort', m)) mort.hidden = !m;
-      if (m) { const t = p.agonie ? 'Vous êtes à terre : rampez' : 'De retour dans un instant'; if (change('mortT', t)) mortTexte.textContent = t; mortJauge.style.setProperty('--f', `${Math.round((p.agonie ? p.agonie.t / BAROUD.duree : 1 - p.retourT / DUEL.retour) * 100)}%`); }
+      if (m) { const t = p.agonie ? 'Vous êtes à terre : rampez' : ''; if (change('mortT', t)) mortTexte.textContent = t; mortJauge.style.setProperty('--f', `${Math.round((p.agonie ? p.agonie.t / BAROUD.duree : 1 - p.retourT / DUEL.retour) * 100)}%`); }
       const la = p.arsenal.couteau.unlocked, dit = p.lameSienne && p.lameAutre ? 'COUTEAU ×2' : la ? 'COUTEAU' : D.lames.some(l => l.prop === p.n) ? 'COUTEAU LANCÉ' : 'COUTEAU PRIS'; if (change('lame', dit)) { lame.className = la ? 'd-lame' : 'd-lame sans'; lameTexte.textContent = dit; }
     },
     reset() { fil.textContent = ''; lignes = []; },
