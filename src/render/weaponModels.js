@@ -1,4 +1,4 @@
-// Les onze armes du héros et ce qu'il porte à deux mains (glacière, propane, barricade), en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
+// Les onze armes du héros, la grenade et ce qu'il porte à deux mains (glacière, propane, barricade), en petits cubes (CUBE_ARME). Dessins originaux, sans marque.
 //
 // buildWeaponModel(id) → THREE.Group neuf, à accrocher où l'on veut ; géométries et matériau PARTAGÉS (cache par pièce),
 // jamais libérés. Unités de jeu (36 = 1 m) ; origine = creux de la main droite ; canon ou lame vers +Z, Y en haut, gauche du
@@ -60,6 +60,10 @@ const MODELES = {
   couteau: {                                       // petit couteau de chasse : manche noir, garde, lame courte, tranchant vers −Y
     boites: [b(-1, 2, -5, 6, NOIR), b(-1, 2, -5, 1, METAL), b(-2, 4, 1, 1, METAL, 3), b(-1, 2, 2, 8, ACIER, 1), b(-2, 1, 2, 7, BLANC, 1), b(0, 1, 10, 1, ACIER, 1)],
     muzzle: [0, 0, 11], grip2: null,
+  },
+  grenade: {                                       // grenade quadrillée, cuillère et goupille : celle que l'on voit voler (props.js)
+    boites: [b(-3, 7, -3, 6, '#5f7040', 6), b(-3.2, 7, -1, 2, '#46542f', 6.4), b(-1, 1, -3.2, 6.4, '#46542f', 6.4), b(2, 1, -3.2, 6.4, '#46542f', 6.4), b(4, 2, -1.5, 3, ACIER, 3), b(1, 5, 3, 1, ACIER, 2), b(5, 1, -3, 2, JAUNE, 1, 2)],
+    muzzle: [0, 0, 4], grip2: null,
   },
   glaciere: {                                      // pas une arme : la glacière de médicaments, une main à chaque poignée (sim/porter.js)
     boites: [b(-14, 14, -8, 16, ROUGE, 24, 13), b(-13, 2, -8.5, 17, '#a92a22', 24.5, 13), b(0, 3, -8.5, 17, BLANC, 25, 13), b(3, 1, -5, 10, CLAIR, 18, 13), b(-1, 2, -3, 6, METAL, 2, 0), b(-1, 2, -3, 6, METAL, 2, 26),

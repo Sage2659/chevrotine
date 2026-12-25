@@ -3,7 +3,9 @@
 //   state.grenades : grenades lancées { x, y, z (hauteur), x0, y0, tx, ty, t (s depuis le lancer), posee }.
 // Lancée vers le point visé (PORTEE_GRENADE au plus, arrêtée avant un mur), elle vole VOL_S puis reste au sol ; elle explose
 // MECHE_S après le lancer (explode de game.js : ennemis, barils, voitures, et le joueur s'il est trop près).
-// Événements : grenadeThrow { x, y, tx, ty }, grenadeVide { x, y } (plus rien en poche).
+// Elle se prend aussi en main, comme une arme (player.grenadeMain ; player.weapon garde l'arme rangée) : la gâchette ou le lancer la jette, une par appui ;
+// la dernière partie, il reprend son arme. enMain(p) → 'grenade' ou l'arme ; grenadePrete(p) : il a de quoi lancer ; tenirGrenade(state, input) → les commandes qui restent.
+// Événements : grenadeThrow { x, y, tx, ty, main }, grenadeVide { x, y } (plus rien en poche).
 import { hauteurToit, murPour } from './couvert.js';
 import { atterrir } from './elements.js';
 
@@ -14,6 +16,17 @@ export const PORTEE_GRENADE = 360, PORTEE_MIN = 60;               // unités
 export const RAYON_GRENADE = 140, DEGATS_GRENADE = 230;           // baril : 125 et 150
 export const CADENCE_GRENADE = .45;                               // s entre deux lancers
 const PAS = 6;
+
+export const grenadePrete = p => !!(p.specials && p.specials[0]) || p.grenades > 0;
+export const enMain = p => (p.grenadeMain ? 'grenade' : p.weapon);
+export function tenirGrenade(state, input) {
+  const p = state.player;
+  if ((input.fire || input.lancer) && !p.feuTenu && !(p.execT > 0) && !(p.piedT >= 0) && lancerGrenade(state, input.aimX ?? p.x, input.aimY ?? p.y)) {
+    p.feuTenu = true;                                // gâchette encore tenue : ni une deuxième grenade, ni un tir de l'arme reprise
+    if (!grenadePrete(p)) { p.grenadeMain = false; state.events.push({ type: 'changeArme', weapon: p.weapon }); }
+  }
+  return { ...input, fire: false, lancer: false };
+}
 
 // Lance une grenade vers (ax, ay). false : rien en poche, ou trop tôt après la précédente.
 export function lancerGrenade(state, ax, ay) {
@@ -30,7 +43,7 @@ export function lancerGrenade(state, ax, ay) {
   if (S) { if (--S.n <= 0) p.specials.shift(); } else p.grenades--;
   p.grenadeCd = CADENCE_GRENADE;
   state.grenades.push({ x: p.x, y: p.y, z: 20, x0: p.x, y0: p.y, z0: p.toit ? p.z0 : 0, z1: hauteurToit(state.map, tx, ty), tx, ty, t: 0, posee: false, special: S ? S.id : null });
-  state.events.push({ type: 'grenadeThrow', x: p.x, y: p.y, tx, ty });
+  state.events.push({ type: 'grenadeThrow', x: p.x, y: p.y, tx, ty, main: !!p.grenadeMain });
   return true;
 }
 

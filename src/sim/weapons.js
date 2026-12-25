@@ -19,6 +19,7 @@ import { hurtEnemy, igniteBarrel, knockbackSpeed } from './game.js';
 import { carAtXY } from './cars.js';
 import { commencerExecution, executable } from './executions.js';
 import { mainsNues } from './inventaire.js';
+import { enMain, grenadePrete } from './grenades.js';
 import { reglee } from './ameliorations.js';
 import { talent } from './base.js';
 import { cadenceProgres, coupDouble, renforcer, souffleProgres, usureProgres } from './progres.js';
@@ -57,17 +58,31 @@ export function armeDepart(state, id) {
 
 const utilisable = (state, id) => state.arsenal[id].unlocked && state.arsenal[id].ammo > 0;
 
+// La grenade compte pour une arme : id 'grenade' (grenades.js).
+export const prete = (state, id) => (id === 'grenade' ? grenadePrete(state.player) : !!WEAPONS[id] && utilisable(state, id));
 export function selectWeapon(state, id) {
-  if (WEAPONS[id] && utilisable(state, id) && state.player.weapon !== id) { state.player.weapon = id; state.events.push({ type: 'changeArme', weapon: id }); }
+  const p = state.player; if (!prete(state, id) || enMain(p) === id) return;
+  p.grenadeMain = id === 'grenade'; if (p.grenadeMain) p.feuTenu = true; else p.weapon = id;   // gâchette déjà tenue : elle ne part pas toute seule
+  state.events.push({ type: 'changeArme', weapon: id });
 }
 
-// dir : +1 suivante, −1 précédente ; saute les armes verrouillées ou vides.
+// dir : +1 suivante, −1 précédente ; saute les armes verrouillées ou vides. La grenade vient après la dernière.
+const TOUR = [...WEAPON_LIST.map(w => w.id), 'grenade'];
 export function cycleWeapon(state, dir) {
-  const n = WEAPON_LIST.length, cur = WEAPON_LIST.findIndex(w => w.id === state.player.weapon);
-  for (let k = 1; k <= n; k++) {
-    const w = WEAPON_LIST[(cur + dir * k + n * 2) % n];
-    if (utilisable(state, w.id)) { if (w.id !== state.player.weapon) state.events.push({ type: 'changeArme', weapon: w.id }); state.player.weapon = w.id; return; }
-  }
+  const n = TOUR.length, cur = TOUR.indexOf(enMain(state.player));
+  for (let k = 1; k < n; k++) { const id = TOUR[(cur + dir * k + n * 2) % n]; if (prete(state, id)) return selectWeapon(state, id); }
+}
+
+// Les deux dernières armes. suivreArme : une fois par pas, avant tout changement demandé ; player.armeAvant : celle d'avant ; l'arme changée
+// autrement (trouvée, lancée, cassée) range la grenade. echangerArme : reprend celle d'avant ; perdue ou vide, la suivante.
+export function suivreArme(state) {
+  const p = state.player, s = p.suiviArme || (p.suiviArme = { weapon: p.weapon, main: enMain(p) });
+  if (s.weapon !== p.weapon) { s.weapon = p.weapon; p.grenadeMain = false; }
+  const m = enMain(p); if (m !== s.main) { p.armeAvant = s.main; s.main = m; }
+}
+export function echangerArme(state) {
+  const p = state.player, a = p.armeAvant;
+  if (a && a !== enMain(p) && prete(state, a)) selectWeapon(state, a); else cycleWeapon(state, 1);
 }
 
 // ---------- recharge ----------
@@ -132,7 +147,7 @@ export function reglerLaser(state, basculer) {
 // Le trait est-il visible ? Pas en mêlée, ni canons ouverts, ni une fois la partie finie.
 export function laserAllume(state) {
   const { laser, player, arsenal, over } = state;
-  return laser.niveau > 0 && laser.actif && !over && WEAPONS[player.weapon].type !== 'melee' && !(arsenal[player.weapon].reloadT > 0);
+  return laser.niveau > 0 && laser.actif && !over && !player.grenadeMain && WEAPONS[player.weapon].type !== 'melee' && !(arsenal[player.weapon].reloadT > 0);
 }
 
 // ---------- tir ----------

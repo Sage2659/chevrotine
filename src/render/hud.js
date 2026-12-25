@@ -88,7 +88,7 @@ const STYLE = `
   .hud-case { box-sizing: border-box; border-bottom: 2px solid var(--rang, transparent); } .hud-case.vue { display: block; } .hud-case.courante { background: var(--hud-accent); } .hud-case.prochaine { background: rgba(255,255,255,.08); }
   .hud-case.vide:not(.courante) { background: rgba(232,71,59,.45); }
   .hud-grenades { display: flex; align-items: center; gap: 6px; padding-bottom: 14px; font-weight: 800; font-size: 18px; }
-  .hud-grenades.aucune { opacity: .45; }
+  .hud-grenades.aucune { opacity: .45; } .hud-grenades.en-main { color: var(--hud-accent); }
   .hud-etats { padding-bottom: 14px; font-weight: 800; font-size: 13px; color: #9fd8a8; }
   .hud-soins { display: none; padding-bottom: 14px; font-weight: 800; font-size: 15px; color: #9be39b; white-space: nowrap; }
   .hud-soins.vu { display: block; } .hud-soins.aucun { opacity: .45; }
@@ -194,7 +194,7 @@ export function createHud(root, opts = {}) {
   const cases = new Map(WEAPON_LIST.map(w => [w.id, el('hud-case', barre, 's')]));
   const grenades = el('hud-grenades', arme); el('hud-g', grenades, 'span'); const nbGrenades = texte('', grenades, 'b');
   const etats = el('hud-etats', arme); etats.style.display = 'none';   // roguelite : déguisé, sans odeur… (elements.js)
-  const soins = el('hud-soins', arme);              // roguelite : soins portés (H, Y)
+  const soins = el('hud-soins', arme);              // roguelite : soins portés (H, croix gauche)
 
   const ips = document.createElement('div'); ips.id = 'hud-ips'; document.body.appendChild(ips);
   const vignette = document.createElement('div'); vignette.id = 'hud-vignette'; document.body.appendChild(vignette);   // bords sombres, toujours là
@@ -281,15 +281,17 @@ export function createHud(root, opts = {}) {
     const id = state.player.weapon, w = WEAPONS[id], a = state.arsenal[id];
     const porte = state.player.porte ? state.player.porte.sorte : '';   // roguelite : ce qu'il porte à la place de l'arme (sim/porter.js)
     const nues = !porte && mainsNues(state);           // couteau lancé, rien d'autre (sim/jets.js)
-    if (change('arme', id + porte + nues + rareteDe(a))) {
-      nomArme.style.color = !porte && rareteDe(a) ? RARETES[rareteDe(a)].couleur : '';
+    const S = p => p.specials && p.specials[0], g = !porte && state.player.grenadeMain, spe = g && S(state.player);   // grenade prise en main (sim/grenades.js)
+    if (change('arme', id + porte + nues + rareteDe(a) + (g ? spe ? spe.id : 'grenade' : ''))) {
+      grenades.classList.toggle('en-main', !!g);
+      nomArme.style.color = !porte && !g && rareteDe(a) ? RARETES[rareteDe(a)].couleur : '';
       for (const c of cases.values()) c.classList.remove('courante');
-      if (!porte && !nues) cases.get(id).classList.add('courante');
-      nomArme.textContent = porte ? 'LES MAINS PRISES' : nues ? 'MAINS NUES' : w.name.toUpperCase();
+      if (!porte && !nues && !g) cases.get(id).classList.add('courante');
+      nomArme.textContent = porte ? 'LES MAINS PRISES' : g ? (spe ? SPECIALS[spe.id].nom.toUpperCase() : 'GRENADE') : nues ? 'MAINS NUES' : w.name.toUpperCase();
     }
-    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : nues ? ['PIEDS', ''] : texteMunitions(w, a);
+    const [gros, petit] = porte ? [PORTE_TITRE[porte], ''] : g ? [`×${spe ? spe.n : state.player.grenades}`, ''] : nues ? ['PIEDS', ''] : texteMunitions(w, a);
     if (change('mun', gros + '|' + petit)) { munGros.data = gros; munPetit.textContent = petit; }
-    poser('munVide', courante, porte || nues || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
+    poser('munVide', courante, porte || g || nues || a.ammo > 0 && !(a.usure <= usureMax(id, a) * .2) ? 'hud-courante' : 'hud-courante vide', 'className');
   }
 
   function majJ2(state) {
@@ -319,10 +321,10 @@ export function createHud(root, opts = {}) {
   }
 
   function majLaser(state) {
-    const { niveau, actif } = state.laser, pad = !!opts.manette && opts.manette(), vu = niveau > 0 && WEAPONS[state.player.weapon].type !== 'melee' && !state.player.porte;
+    const { niveau, actif } = state.laser, pad = !!opts.manette && opts.manette(), vu = niveau > 0 && WEAPONS[state.player.weapon].type !== 'melee' && !state.player.porte && !state.player.grenadeMain;
     poser('laserVu', laser.style, vu ? 'block' : 'none', 'display');
     if (!change('laser', niveau * 4 + actif * 2 + pad)) return;
-    laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'BOUTON B' : 'L'})`; laser.classList.toggle('eteint', !actif);
+    laser.textContent = actif ? `LASER · NIVEAU ${niveau}` : `LASER ÉTEINT (${pad ? 'CROIX →' : 'L'})`; laser.classList.toggle('eteint', !actif);
   }
 
   // Roguelite : ce qu'il vient de ramasser, en bas à gauche ; la même chose reprise aussitôt s'additionne.

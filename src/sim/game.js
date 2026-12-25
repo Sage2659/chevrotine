@@ -3,14 +3,14 @@
 import { WEAPONS, WEAPON_LIST, ETYPES, KB_MASS } from './config.js';
 import { isSolid, isWall } from './arena.js';
 import { createField, computeField, fieldStep } from './field.js';
-import { createArsenal, selectWeapon, cycleWeapon, fire, monterLaser, recharger, reglerLaser, tickWeapons, assassiner } from './weapons.js';
+import { createArsenal, selectWeapon, cycleWeapon, echangerArme, suivreArme, fire, monterLaser, recharger, reglerLaser, tickWeapons, assassiner } from './weapons.js';
 import { addScore, checkUnlocks, registerKill, updateCombo } from './score.js';
 import { rollLimbs, dismemberDead, blastGibs, updateGibs, loseLeg, loseHead } from './gibs.js';
 import { createTas, spawnRagdoll, updateRagdolls, pushRagdolls, groundAt, chuter, relever, mourirAuSol, seRelever, mourirEnMarionnette } from './ragdoll.js';
 import { DUREES } from './marionnette.js';
 import { arreterRalenti, avancerRalenti, lancerRalenti } from './ralenti.js';
 import { calmerVoitures, blastCars, carAtXY, createCars, damageCar, updateCars } from './cars.js';
-import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, updateGrenades } from './grenades.js';
+import { GRENADES_DEPART, GRENADES_MAX, lancerGrenade, ramasserGrenade, tenirGrenade, updateGrenades } from './grenades.js';
 import { createChien, updateChien } from './chien.js';
 import { geantLance, updateLancers } from './lancer.js';
 import { sursis } from './base.js';
@@ -558,16 +558,22 @@ function updatePlayer(state, input, dt) {
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
     p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
   if (input.achever && state.rogue && !state.rogue.abri && !state.rogue.passage && assassiner(state)) { tickWeapons(state, dt); return; }   // LT + RB : l'assassinat (executions.js) ; personne à saisir : un coup ordinaire
+  suivreArme(state);
+  if (p.feuTenu) { if (input.fire) input = { ...input, fire: false }; else p.feuTenu = false; }   // après une grenade : la gâchette doit être relâchée (grenades.js)
+  if (p.grenadeMain && (input.cac || input.achever || input.crosse) && WEAPONS[p.weapon].type === 'melee') selectWeapon(state, p.weapon);   // corps à corps : il reprend l'arme de mêlée
   if (input.cac || input.achever) input = { ...input, [p.porte ? 'pied' : WEAPONS[p.weapon].type === 'melee' ? 'fire' : 'crosse']: true };   // RB : l'arme de mêlée en main, sinon la crosse
   if (p.porte) { tickWeapons(state, dt); porter(state, state.rogue.passage || state.rogue.boutique ? {} : input, dt); actionsRogue(state, input, dt); return; }   // downtown : les deux mains prises
   if (input.weaponIndex >= 100 && input.weaponIndex < 104) { const id = portee(state, Object.keys(EMPLACEMENTS)[input.weaponIndex - 100]); if (id) selectWeapon(state, id); }   // roguelite : par emplacement
   else if (input.weaponIndex !== null && input.weaponIndex !== undefined && WEAPON_LIST[input.weaponIndex]) selectWeapon(state, WEAPON_LIST[input.weaponIndex].id);
+  if (input.arme) selectWeapon(state, input.arme);   // choisie dans la roue (render/roue.js)
   if (input.weaponStep) cycleWeapon(state, input.weaponStep);
-  if (input.reload && !(state.rogue && input.interagir && state.rogue.proche)) recharger(state);   // roguelite : X fouille s'il y a de quoi
+  if (input.echange) echangerArme(state);
+  if (input.reload && !p.grenadeMain && !(state.rogue && input.interagir && state.rogue.proche)) recharger(state);   // roguelite : X fouille s'il y a de quoi
   reglerLaser(state, input.laser);
   tickWeapons(state, dt);
   const range = state.rogue && (state.rogue.abri || state.rogue.passage);   // à l'abri, on ne tire pas
-  if (mainsNues(state)) input = { ...input, pied: input.pied || input.fire || input.crosse, fire: false, crosse: false };   // couteau lancé : il ne reste que les pieds
+  if (p.grenadeMain) input = range ? { ...input, fire: false, lancer: false } : tenirGrenade(state, input);
+  else if (mainsNues(state)) input = { ...input, pied: input.pied || input.fire || input.crosse, fire: false, crosse: false };   // couteau lancé : il ne reste que les pieds
   if (input.pied && !range && !(p.execT > 0)) coupDePied(state);
   if (input.crosse && !range && !(p.execT > 0) && !(p.piedT >= 0)) corpsACorps(state);
   if (input.lancer && !range && state.rogue) lancerArme(state);
@@ -881,10 +887,12 @@ function finirLesTirs(state, dt) {
 // ---------- pas de simulation ----------
 // dt : temps réel (s). Tout le monde simulé (héros compris) avance de dt × state.echelleTemps, réduite pendant le ralenti ; seule la
 // visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
+export const ROUE_LENT = .2;                         // vitesse du monde pendant que la roue des armes est ouverte
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
   if (state.rogue && (state.rogue.ouverture || state.rogue.choix || state.rogue.prime || state.rogue.boutique && !state.rogue.abri) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
   if (state.over) arreterRalenti(state); else { dt = avancerRalenti(state, dt); if (state.rogue && state.echelleTemps > 0) dt = concentrer(state, input, dt); }
+  if (input.roue && !input.joueurs) { dt *= ROUE_LENT; state.echelleTemps *= ROUE_LENT; }   // seul, le temps de choisir son arme
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
     state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;

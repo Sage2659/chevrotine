@@ -237,11 +237,13 @@ export function createActors(scene, packId, opts = {}) {
       const e = state.events[i];
       if ((e.j || 0) === j && (e.type === 'shot' || e.type === 'swing') && WEAPONS[e.weapon]) return e.weapon;
     }
+    if (p.grenadeMain && !p.exec) return 'grenade';
     return mainsNues(state, p) ? null : p.weapon;
   }
 
   // Réaction du héros à un événement de la simulation.
   function animerTir(c, e, p) {
+    if (e.type === 'grenadeThrow' && e.main) { c.swing(1, 1.4, .2); return; }
     const w = WEAPONS[e.weapon];
     if (!w) return;
     if (e.type === 'jet') { c.swing(1, e.weapon === 'couteau' ? 1.4 : 2.2, e.weapon === 'couteau' ? .2 : .3); return; }
@@ -265,7 +267,7 @@ export function createActors(scene, packId, opts = {}) {
     else {
       if (c.isUpperFree()) c.setUpperClip(c.hasClip(CLIP_VISEE) ? CLIP_VISEE : null);
       for (let i = 0; i < state.events.length; i++) if (mien(state.events[i])) animerTir(c, state.events[i], p);
-      const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal && !p.porte ? arsenal[p.weapon].reloadT : 0;
+      const w = WEAPONS[p.weapon], reste = w && w.mag && arsenal && !p.porte && !p.grenadeMain ? arsenal[p.weapon].reloadT : 0;
       c.setReload(reste > 0 ? 1 - reste / renforcer(state, reglee(w, arsenal[p.weapon])).reload : -1);
     }
     let anim = mort ? 'death' : p.moving ? 'run' : 'idle';

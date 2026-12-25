@@ -35,6 +35,7 @@ import { createActors } from './render/actors.js';
 import { createCapsules } from './render/capsules.js';
 import { createFx } from './render/fx.js';
 import { createKillcam } from './render/killcam.js';
+import { createRoue } from './render/roue.js';
 import { createProps } from './render/props.js';
 import { createChienRendu } from './render/chien.js';
 import { createProjectiles, hauteurVisee } from './render/projectiles.js';
@@ -179,6 +180,7 @@ try {
   });
   const pret = actors.ready.then(() => loadPack(PACK_DEFAUT)).then(lp => { pack = lp; modelesCivils(lp); })
     .catch(e => avis(`Modèles 3D non chargés : ${e.message}. Affichage simplifié (capsules) — le jeu continue.`, 0, 'error'));
+  const roues = ['milieu', 'gauche', 'droite'].map(place => createRoue(document.body, { place, son: nom => audio.play(nom) }));   // Y tenu : une seule, ou une par joueur
   const killcam = createKillcam(view.scene);
   const modules = { actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam };
 
@@ -201,7 +203,7 @@ try {
     },
     abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); prime.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
     surEtat(etat, avant) {
-      input.relacher(); input2.relacher();
+      input.relacher(); input2.relacher(); for (const r of roues) r.fermer();
       if (tactile) tactile.montrer(etat === 'play' && !panneauOuvert());
       hud.montrer(etat !== 'title' && etat !== 'load'); overlay.montrer(etat !== 'title' && etat !== 'load');
       if (etat === 'play') avisEl.style.display = modelesKO || !actors.isReady() ? avisEl.style.display : 'none';
@@ -353,7 +355,9 @@ try {
         entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
       }
       if (cmd.sac && state.rogue && !panneauOuvert()) inventaire.basculer(state);
-      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, ralentir: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
+      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, ralentir: false, weaponStep: 0, weaponIndex: null, echange: false, roue: false, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
+      if (state.over || J[0].porte || panneauOuvert()) for (const r of roues) r.fermer();
+      else if (J.length < 2) roues[0].lire(state, J[0], cmd); else J.forEach((j, i) => { if (j.aTerre) roues[i + 1].fermer(); else roues[i + 1].lire(state, j, entree.joueurs[i]); });
       enJoue = !!cmd.vise && !state.over && J.length < 2;
       if (cmd.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);

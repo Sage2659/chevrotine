@@ -288,7 +288,7 @@ export function createOverlay(canvas, opts = {}) {
         else if (e.type === 'waveEnd') banniere('VAGUE TERMINÉE', `Bonus +${e.bonus}`, VERT, 2.6);
         else if (e.type === 'laserNiveau') {
           const sous = e.niveau === 1 ? (state.laser.actif ? 'Obtenue' : 'Obtenue, mais éteinte') : `Niveau ${e.niveau} · porte plus loin, tirs plus serrés`;
-          banniere(e.niveau === 1 ? 'VISÉE LASER' : 'LASER AMÉLIORÉ', sous + (petit ? (state.laser.actif && e.niveau > 1 ? '' : ' · bouton LASER') : e.niveau === 1 ? ' · touche L ou bouton B' : state.laser.actif ? '' : ` · éteint (${opts.manette && opts.manette() ? 'bouton B' : 'touche L'})`), ROUGE, 3.4);
+          banniere(e.niveau === 1 ? 'VISÉE LASER' : 'LASER AMÉLIORÉ', sous + (petit ? (state.laser.actif && e.niveau > 1 ? '' : ' · bouton LASER') : e.niveau === 1 ? ' · touche L ou croix droite' : state.laser.actif ? '' : ` · éteint (${opts.manette && opts.manette() ? 'croix droite' : 'touche L'})`), ROUGE, 3.4);
         } else if (e.type === 'unlock') {
           banniere('NOUVELLE ARME', `${WEAPONS[e.weapon].name}  ·  ${petit ? 'dans la barre du bas' : `touche ${toucheArme(WEAPON_LIST.findIndex(w => w.id === e.weapon))}`}`, VERT, 3);
         }
