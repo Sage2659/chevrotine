@@ -8,6 +8,9 @@
 import { buildArena } from './sim/arena.js';
 import { buildScierie } from './sim/scierie.js';
 import { buildShoothouse } from './sim/shoothouse.js';
+import { buildGarage } from './sim/garage.js';
+import { buildMotel } from './sim/motel.js';
+import { buildTriage } from './sim/triage.js';
 import { buildCity } from './sim/city.js';
 import { buildSuburbs } from './sim/suburbs.js';
 import { buildStripmall } from './sim/stripmall.js';
@@ -20,6 +23,7 @@ import { semerElements } from './sim/elements.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createScierieMesh } from './render/scierieMesh.js';
 import { createShoothouseMesh } from './render/shoothouseMesh.js';
+import { DECORS_DUEL } from './render/duelDecors.js';
 import { createCityMesh } from './render/cityMesh.js';
 import { eclairerArene } from './render/lights.js';
 import { CONSTRUIRE } from './sim/lieux.js';
@@ -29,6 +33,7 @@ function mesureur() {
   const c = document.createElement('canvas').getContext('2d');
   return (texte, px) => { c.font = `700 ${px}px "Segoe UI",system-ui,sans-serif`; return c.measureText(texte).width; };
 }
+export const DUELS = { duel: buildScierie, stand: buildShoothouse, garage: buildGarage, motel: buildMotel, triage: buildTriage };   // les cartes du duel
 const cartes = {};
 function graineVoulue() {
   const g = parseInt(new URLSearchParams(location.search).get('graine'), 10);
@@ -39,7 +44,7 @@ const GENERATEURS = new URLSearchParams(location.search).get('anciens') ? { subu
 async function lireCarte(id, quartier) {
   if (GENERATEURS[id]) { const g = graineVoulue() + quartier - 1; return semerElements(semerChaos(GENERATEURS[id](g, mesureur(), quartier), g, quartier), g, quartier); }
   if (id === 'abri') return buildAbri();
-  if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : id === 'duel' ? buildScierie() : id === 'stand' ? buildShoothouse() : buildArena();
+  if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : DUELS[id] ? DUELS[id]() : buildArena();
   return cartes[id];
 }
 
@@ -62,7 +67,7 @@ export function createMonde(view) {
         api.liberer();
         const { scene } = view, avant = new Set(scene.children);
         try {
-          if (m.mode === 'duel') { const v = (voulu === 'stand' ? createShoothouseMesh : createScierieMesh)(scene, m, view); ville = v; oter = () => v.dispose(); }
+          if (m.mode === 'duel') { const v = voulu === 'stand' ? createShoothouseMesh(scene, m, view) : createScierieMesh(scene, m, view, DECORS_DUEL[voulu]); ville = v; oter = () => v.dispose(); }
           else if (voulu !== 'arena') { const v = createCityMesh(scene, m, view); ville = v; oter = () => v.dispose(); }
           else {
             const g = buildArenaMesh(m), l = eclairerArene(scene, m, view.quality); scene.add(g);

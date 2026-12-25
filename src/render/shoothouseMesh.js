@@ -1,14 +1,14 @@
 // Décor du mode duel (sim/shoothouse.js), en cubes : panneaux de contreplaqué, conteneurs, caisses, sacs de sable, grillage, mur des armes, sol peint.
-// createShoothouseMesh(scene, map, view) → { update(x, y, z0, ennemis, dt, voitures, autre), dispose() }, comme la ville (cityMesh.js) ; autre : l'adversaire.
-// Les cases de même sorte sont réunies en rectangles : un maillage par rectangle, une géométrie par taille. Tout s'efface devant un héros caché (occlusion.js).
+// createShoothouseMesh(scene, map, view) → { update(), dispose() }, comme la ville (cityMesh.js).
+// Les cases de même sorte sont réunies en rectangles : un maillage par rectangle, une géométrie par taille.
 import * as THREE from 'three';
 import { voxelGroup, materiauVoxelPerce } from './voxel.js';
 import { buildWeaponModel } from './weaponModels.js';
 import { eclairerArene } from './lights.js';
-import { fermerTrou, placerTrou } from './occlusion.js';
+import { fermerTrou } from './occlusion.js';
 
 const T = 40, HAUT = 60, K = 4, M = T / K, N = HAUT / K, BORD = 700;   // cube des murs, cubes par case et en hauteur, sol au-delà de l'enceinte
-const VERS_CAM = Math.sqrt(1.5);                    // au sol, en x et en y, par unité de hauteur vers la caméra
+
 const PLI = '#c79d63', PLI_B = '#b98d54', CADRE = '#80592f', CADRE_B = '#9a6f3e', BETON = '#8b8f94', BETON_B = '#777b80', NOIR = '#24262a', JAUNE = '#e8b62c', SABLE = '#b7a27a', SABLE_B = '#9f8b66';
 const TEINTES = [['#a8472f', '#8f3a26'], ['#2f6580', '#27566d'], ['#4f7350', '#426144']];   // conteneurs
 const bruit = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); };
@@ -133,20 +133,11 @@ export function createShoothouseMesh(scene, map, view) {
     const milieu = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); o.position.set(s.x - milieu.x, (i % 2 ? 24 : 42) - milieu.y, devant);
     o.traverse(m => { if (m.isMesh) m.material = mat; }); g.add(o);
   });
-  scene.add(g);
+  scene.add(g); fermerTrou();                         // en duel, un mur cache ce qui est derrière : aucun trou de visibilité
   const lumieres = eclairerArene(scene, map, view.quality);
 
-  // Un mur est-il entre ce héros et la caméra ? Le trou ne s'ouvre qu'alors.
-  const cache = (x, y) => {
-    for (let h = 8; h < HAUT; h += 6) { const c = Math.floor((x + h * VERS_CAM) / T), r = Math.floor((y + h * VERS_CAM) / T); if (c >= map.cols || r >= map.rows) return false; const t = map.grid[r * map.cols + c]; if (t === 18 || t === 21) return true; }
-    return false;
-  };
-  const trou = [0, 0], percer = (n, p, dt) => {
-    trou[n] += ((p && cache(p.x, p.y) ? 1 : 0) - trou[n]) * Math.min(1, dt * 9);
-    if (p) placerTrou(p.x, p.y, 0, trou[n] < .03 ? Infinity : view.camera.zoom / trou[n], n); else if (n) placerTrou(0, 0, 0, Infinity, 1);
-  };
   return {
-    update(x, y, z0 = 0, ennemis = null, dt = 1 / 60, voitures = null, autre = null) { percer(0, { x, y }, dt); percer(1, autre, dt); },
+    update() {},
     dispose() {
       scene.remove(g); for (const q of geos.values()) q.dispose();
       for (const m of [sol, autour]) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); }

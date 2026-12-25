@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { WEAPONS } from './sim/config.js';
 import { frameDt } from './frameDt.js';
 import { afficherPanne, createBoucle, createGarde } from './garde.js';
-import { createMonde } from './monde.js';
+import { createMonde, DUELS } from './monde.js';
 import { createRecords } from './records.js';
 import { createRefuge } from './refuge.js';
 import { createMenu, createPartie } from './menu.js';
@@ -90,7 +90,7 @@ const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get(
 const IMAGE = params.get('image') === '1' || QUALITE === 'haute' && params.get('image') !== '0';   // ombres et lumières de image.js : en qualité haute ; ?image=1 : avec le panneau de réglage, ?image=0 : sans
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
-const CARTE = ['city', 'arena', 'suburbs', 'duel', 'stand'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
+const CARTE = ['city', 'arena', 'suburbs', ...Object.keys(DUELS)].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
 const EN_L_AIR = Math.sqrt(1.5);                      // déplacement au sol, en x et en y, qui vaut à l'écran une unité de hauteur (caméra à 30°)
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const SPECIAL = params.get('special');              // ?special=marchand (convoi, maudit) : le premier quartier en est un (essais)
@@ -116,6 +116,7 @@ function erreur(msg) {
 }
 // Message non bloquant en haut de l'écran (le jeu continue). duree en ms, 0 = permanent.
 let avisMinuterie = 0;
+const CLE_CHOIX = 'chevrotineChoix', choixGarde = (() => { try { return JSON.parse(localStorage.getItem(CLE_CHOIX)) || {}; } catch { return {}; } })();   // le dernier mode lancé : { carte, aDeux }
 let coopVoulue = params.get('coop') === '1', seulePad = false;   // la prochaine partie : à deux (menu : 2 JOUEURS ; ?coop=1, essais) ; seulePad : une seule manette au départ : elle est au héros 2, le premier joue au clavier et à la souris
 const manettes = () => { try { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected !== false).length; } catch { return 0; } };
 // Coopération : grossissement qui garde les deux héros à l'écran, avec une marge (1 : la vue normale ; jamais moins de ZOOM_COOP_MIN).
@@ -247,7 +248,7 @@ try {
   const son = { lire: () => audio.muted, basculer() { audio.muted = !audio.muted; hud.setMuted(audio.muted); menu.majSon(); } };
   const menu = createMenu(document.getElementById('menu'), {
     refuge, surRefuge: nom => audio.play({ batir: 'unlock', recolte: 'pickup', refus: 'empty' }[nom] || 'option'),
-    partie, records, carte: CARTE, look, son, points, recharge, dev, tactile: TACTILE,
+    partie, records, carte: params.get('carte') ? CARTE : choixGarde.carte, aDeux: choixGarde.aDeux, surChoix: c => { try { localStorage.setItem(CLE_CHOIX, JSON.stringify(c)); } catch { /* stockage refusé */ } }, look, son, points, recharge, dev, tactile: TACTILE,
     coop: { choisir(oui) { coopVoulue = !!oui; }, manettes }, autoPause: !DIRECT, bilan: () => bilan,
     surApercu(l) { apercu = l; apercuNeuf = true; if (!l) studio.fermer(); },
     // chargement sans réponse : seule une nouvelle page redemande les fichiers
@@ -258,7 +259,7 @@ try {
   hud.montrer(false); overlay.montrer(false);
   if (params.get('base')) menu.allerBase();
   addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !input.roguelite) son.basculer(); });   // roguelite : M ouvre la carte
-  if (TACTILE) document.addEventListener('click', e => { if (e.target.closest('[data-action=jouer]')) pleinEcran(); }, true);
+  if (TACTILE) document.addEventListener('click', e => { if (e.target.closest('[data-action=jouer], [data-action=lancer]')) pleinEcran(); }, true);
   addEventListener('resize', () => { view.resize(); overlay.resize(); aRedessiner = true; });
 
   // ---------- image de jeu ----------

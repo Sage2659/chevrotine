@@ -75,15 +75,24 @@ export function createManetteMenu(api = globalThis.navigator) {
 // ---------- présentation ----------
 // en s : chute du héros avant l’écran de fin ; puis touches ignorées (joueur encore en train de tirer) ; attente avant de proposer de réessayer
 const DELAI_FIN = .9, GARDE = .4, DELAI_CHARGE = 15, DELAI_CHARGE_MOBILE = 60;
-// La première est l'aventure : grande carte du titre, choisie d'office ; les autres modes (mineur) tiennent en petit dessous, les cartes du duel sur leur propre ligne.
-// jouer : ce qui s'écrit sous JOUER, si ce n'est pas le nom de la carte.
-const CARTES = [
-  { id: 'suburbs', nom: 'SUBURBS', type: 'AVENTURE', detail: 'Des rues différentes à chaque partie · seul ou à deux', attente: 'Génération du quartier…' },
-  { id: 'city', mineur: true, nom: 'BRESSUIRE', type: 'VILLE', detail: 'Survie par vagues, en ville',attente: 'Construction des rues de Bressuire…' },
-  { id: 'arena', mineur: true, nom: 'ARÈNE', type: 'BUNKER', detail: 'Survie par vagues, en bunker',attente: 'Ouverture de l’arène…' },
-  { id: 'duel', mineur: true, duel: true, nom: 'LA SCIERIE', jouer: 'Duel à La Scierie', detail: 'Hangar d’entraînement', regle: 'Premier à 10', attente: 'Ouverture de la scierie…' },
-  { id: 'stand', mineur: true, duel: true, nom: 'LE STAND', jouer: 'Duel au Stand', detail: 'Champ de tir en plein air', regle: 'Premier à 10', attente: 'Ouverture du stand…' },
+// Les modes de jeu, choisis sur l'écran « modes » ; l'aventure d'office. seul : ce que dit le bouton d'un joueur. vignette : l'image du mode (assets/menu, des vues du jeu).
+const MODES = [
+  { id: 'aventure', nom: 'AVENTURE', vignette: 'suburbs', seul: 'SEUL', detail: 'Cinq quartiers à traverser jusqu’au ferry. Fouiller, se faufiler, tenir la nuit.' },
+  { id: 'survie', nom: 'SURVIE', vignette: 'arena', seul: 'SEUL', detail: 'Des vagues de zombies, toujours plus nombreuses. Tenir le plus longtemps possible.' },
+  { id: 'duel', nom: 'DUEL', vignette: 'duel', seul: 'CONTRE L’ORDINATEUR', detail: 'Un contre un, sans zombies. Le premier à dix l’emporte.' },
 ];
+// Les cartes de chaque mode. L'aventure n'en a qu'une, où elle commence : ses étapes sont montrées à la place. lieu : ce qui s'écrit au moment de lancer.
+const CARTES = [
+  { id: 'suburbs', mode: 'aventure', nom: 'SUBURBS', lieu: 'Aventure', attente: 'Génération du quartier…' },
+  { id: 'city', mode: 'survie', nom: 'BRESSUIRE', lieu: 'Survie à Bressuire', detail: 'La vraie ville, ses rues', attente: 'Construction des rues de Bressuire…' },
+  { id: 'arena', mode: 'survie', nom: 'ARÈNE', lieu: 'Survie dans l’arène', detail: 'Un bunker, quatre portes', attente: 'Ouverture de l’arène…' },
+  { id: 'garage', mode: 'duel', nom: 'LE GARAGE', lieu: 'Duel au Garage', detail: 'Toute petite, corps à corps', attente: 'Ouverture du garage…' },
+  { id: 'duel', mode: 'duel', nom: 'LA SCIERIE', lieu: 'Duel à La Scierie', detail: 'Moyenne, pièces et cloisons', attente: 'Ouverture de la scierie…' },
+  { id: 'motel', mode: 'duel', nom: 'LE MOTEL', lieu: 'Duel au Motel', detail: 'Moyenne, chambres et piscine', attente: 'Ouverture du motel…' },
+  { id: 'stand', mode: 'duel', nom: 'LE STAND', lieu: 'Duel au Stand', detail: 'Grande, trois couloirs', attente: 'Ouverture du stand…' },
+  { id: 'triage', mode: 'duel', nom: 'LE TRIAGE', lieu: 'Duel au Triage', detail: 'Grande, longues lignes de tir', attente: 'Ouverture de la gare…' },
+];
+const ETAPES = [['Suburbs', 'suburbs'], ['Strip mall', 'strip'], ['Triple-deckers', 'deckers'], ['Downtown', 'downtown'], ['Port', 'port']];   // nom, vignette
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['Clic droit'], 'Viser plus loin'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['Y'], 'Reprendre l’arme d’avant ; tenu : la roue des armes, grenade comprise'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['Espace', 'B'], 'Coup de pied : éloigne et jette à terre'], [['V'], 'Corps à corps : l’arme de mêlée en main, sinon la crosse'], [['C', 'Ctrl'], 'En courant : glisser au sol ; sinon s’accroupir'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
   ['Manette', [[['Stick G'], 'Se déplacer'], [['Stick D'], 'Viser'], [['RT'], 'Tirer, frapper'], [['LT'], 'Viser plus loin'], [['Y'], 'Reprendre l’arme d’avant'], [['Y tenu', 'Stick D'], 'Roue des armes, grenade comprise : relâcher prend l’arme montrée'], [['RB'], 'Corps à corps : l’arme de mêlée en main, sinon la crosse'], [['A'], 'Coup de pied : éloigne et jette à terre'], [['X'], 'Recharger'], [['Clic stick G'], 'En courant : glisser au sol ; sinon s’accroupir'], [['Croix →'], 'Visée laser'], [['Start'], 'Pause']]],
@@ -95,12 +104,7 @@ const COMMANDES_SUBURBS_TACTILES = ['Suburbs', [[['Bouton doré'], 'Fouiller, ac
 const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['PIED'], 'Coup de pied : éloigne et jette à terre'], [['SE BAISSER'], 'En courant : glisser au sol ; sinon s’accroupir'], [['CORPS'], 'Corps à corps, coup de crosse'], [['TUER'], 'Assassiner le zombie à portée'], [['LANCER'], 'Lancer l’arme en main'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
 const fichier = chemin => new URL('../assets/' + chemin, import.meta.url).href;
 const POLICE_TITRES = fichier('polices/Pixelta.ttf'), POLICE_TEXTE = fichier('polices/Rubik.ttf'), LOGO = fichier('logo/titre.png'), ZOMBIE = fichier('logo/zombie_intact.png');
-// Vignettes des cartes (dessins simples, 200 × 90) : rues et pâtés de maisons, point de départ ; bunker et ses quatre portes.
-const APERCUS = {
-  city: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#2a2523"/><g fill="#3c3532"><rect x="8" y="8" width="44" height="30"/><rect x="60" y="6" width="34" height="22"/><rect x="104" y="10" width="52" height="26"/><rect x="164" y="6" width="30" height="34"/><rect x="10" y="52" width="36" height="30"/><rect x="58" y="48" width="56" height="34"/><rect x="126" y="54" width="34" height="28"/><rect x="168" y="50" width="28" height="34"/></g><path d="M0 43h200M54 0v90M120 0v90M162 0v90" stroke="#4d4642" stroke-width="7"/><circle cx="118" cy="43" r="4" fill="#e8473b"/><circle cx="118" cy="43" r="9" fill="none" stroke="#e8473b" stroke-width="1.5" opacity=".6"/></svg>',
-  arena: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#1f2024"/><rect x="14" y="8" width="172" height="74" fill="none" stroke="#45464d" stroke-width="6"/><g fill="#3a3b42"><rect x="44" y="26" width="22" height="14"/><rect x="128" y="22" width="26" height="12"/><rect x="88" y="50" width="26" height="16"/><rect x="40" y="58" width="16" height="12"/><rect x="146" y="54" width="18" height="16"/></g><g fill="#e8473b"><rect x="94" y="5" width="12" height="6"/><rect x="94" y="79" width="12" height="6"/><rect x="11" y="40" width="6" height="10"/><rect x="183" y="40" width="6" height="10"/></g></svg>',
-  suburbs: '<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice"><rect width="200" height="90" fill="#3f5530"/><path d="M0 45h200M70 0v90M140 45v45" stroke="#8d8a82" stroke-width="13"/><path d="M0 45h200M70 0v90M140 45v45" stroke="#3a3d42" stroke-width="9"/><circle cx="140" cy="80" r="11" fill="#3a3d42"/><g fill="#a1714f"><rect x="14" y="10" width="20" height="16"/><rect x="40" y="8" width="16" height="18"/><rect x="90" y="10" width="22" height="16"/><rect x="120" y="8" width="18" height="18"/><rect x="160" y="12" width="20" height="14"/><rect x="16" y="60" width="20" height="16"/><rect x="92" y="62" width="18" height="16"/><rect x="164" y="58" width="18" height="16"/></g><g fill="#2f4a24"><circle cx="60" cy="70" r="6"/><circle cx="150" cy="22" r="6"/><circle cx="185" cy="80" r="5"/></g><circle cx="70" cy="45" r="4" fill="#e8473b"/><circle cx="70" cy="45" r="9" fill="none" stroke="#e8473b" stroke-width="1.5" opacity=".6"/></svg>',
-};
+const vignette = id => { const i = document.createElement('img'); i.src = fichier(`menu/${id}.jpg`); i.alt = ''; i.draggable = false; return i; };
 // En dessous de ce rapport largeur / hauteur, le personnage passe au-dessus du menu de personnalisation (studio.js : cadreLook).
 export const EMPILE = 4 / 3;
 const STYLE = `
@@ -113,31 +117,38 @@ const STYLE = `
   .menu button { font: inherit; color: inherit; }
   .menu p { margin: 0; }
   .menu :focus { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .m-titre { background: radial-gradient(ellipse 80% 90% at 70% 50%, rgba(12,8,8,.15), rgba(8,6,6,.86) 75%), linear-gradient(90deg, rgba(6,5,5,.94) 0%, rgba(6,5,5,.7) 38%, transparent 70%); }
+  .m-titre { background: linear-gradient(90deg, rgba(6,5,5,.95) 0%, rgba(6,5,5,.78) 34%, rgba(6,5,5,.12) 68%, rgba(6,5,5,.3) 100%); }
   .m-gauche { position: absolute; left: 4em; top: 3.2em; bottom: 3em; width: 27em; max-width: calc(100% - 5em); display: flex; flex-direction: column; }
   .m-logo { width: 25em; max-width: 100%; height: 5em; margin: 0; flex: none; font-size: 1em; color: transparent; overflow: hidden; background: var(--accent);
     -webkit-mask: url(${LOGO}) left center / contain no-repeat; mask: url(${LOGO}) left center / contain no-repeat; filter: drop-shadow(0 .2em 0 var(--accent-fonce)); }
   .m-sous { color: var(--doux); }
   .m-liste { display: flex; flex-direction: column; gap: .15em; margin: 2em 0 0; }
-  .m-mot { position: relative; display: flex; align-items: baseline; gap: .7em; padding: .28em 0 .28em 1.4em; border: 0; background: none; text-align: left; cursor: pointer;
+  .m-mot { position: relative; display: flex; align-items: baseline; gap: .7em; padding: .28em 0 .28em 1.4em; border: 0; background: none; text-align: left; white-space: nowrap; cursor: pointer;
     font: 2.15em/1 Pixelta, monospace !important; letter-spacing: .05em; color: rgba(244,236,228,.62) !important; transition: color .12s, padding .12s; }
   .m-mot small { font: 600 .36em Rubik, sans-serif; letter-spacing: .02em; color: var(--doux); opacity: 0; transition: opacity .12s; }
   .m-mot:focus, .m-mot:hover { outline: 0; color: #fff !important; padding-left: 1.9em; } .m-mot:focus small, .m-mot:hover small { opacity: 1; }
   .m-mot:focus::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; height: .5em; margin-top: -.3em; background: var(--accent); clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 25% 50%); }
   .m-mot.m-jouer { font-size: 3em !important; color: var(--accent) !important; } .m-mot.m-jouer:focus, .m-mot.m-jouer:hover { color: #ff6a5e !important; }
-  .m-cartes { position: absolute; right: 3.2em; bottom: 3.2em; width: clamp(20em, calc(100vw - 38em), 33em);   /* à droite du menu, sans le chevaucher */ }
-  .m-carte { display: block; width: 100%; padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
-  .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; }
-  .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent), 0 .6em 2em rgba(0,0,0,.6); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
-  .m-autres { display: flex; align-items: center; gap: .5em; margin-top: .9em; font-size: .86em; color: var(--doux); } .m-autres > span { flex: none; width: 8.6em; margin-right: .3em; } .m-autres + .m-autres { margin-top: .5em; }
-  .m-carte.m-mineure { flex: 1 1 0; min-width: 0; padding: .5em .8em; border-radius: .5em; background: rgba(18,16,18,.6); box-shadow: 0 0 0 1px var(--trait); opacity: .72; transition: opacity .12s; } .m-carte.m-mineure:hover, .m-carte.m-mineure:focus, .m-carte.m-mineure[aria-checked=true] { opacity: 1; }
-  .m-carte.m-mineure:focus { box-shadow: 0 0 0 2px #fff; } .m-carte.m-mineure[aria-checked=true] { box-shadow: 0 0 0 2px var(--accent); } .m-carte.m-mineure[aria-checked=true]:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px #fff; }
-  .m-carte.m-mineure b { padding: 0; font: 700 1em/1.3 Rubik, sans-serif; } .m-carte.m-mineure small { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .m-carte.m-mineure .m-record { margin: 0; }
-  .m-apercu { position: relative; height: 13em; background: #1c1d22; } .m-apercu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .m-apercu span { position: absolute; left: .7em; top: .6em; padding: .2em .6em; border-radius: 1em; background: rgba(0,0,0,.6); font-size: .72em; font-weight: 700; letter-spacing: .1em; }
-  .m-carte[aria-checked=true] .m-apercu span { background: var(--accent); color: #fff; }
-  .m-carte b { display: block; padding: .4em .45em 0; font: 2.7em/1.1 Pixelta, monospace; letter-spacing: .05em; color: var(--texte); }
-  .m-carte small { display: block; padding: 0 .9em; font-size: .86em; } .m-carte .m-record { padding-bottom: .8em; margin-top: .2em; } .m-record em { font-style: normal; font-weight: 700; color: var(--texte); }
+  /* choix du mode : trois grandes images ; dessous, les cartes du mode choisi ; en bas, à combien, et lancer */
+  .m-modes { flex-direction: column; justify-content: safe center; gap: 1.3em; padding: 2em 4em 3em; background: rgba(8,6,7,.9); overflow-y: auto; }
+  .m-modes > :not(.m-pied) { width: 100%; max-width: 78em; margin-inline: auto; box-sizing: border-box; flex: none; } .m-modes > h2:first-child { margin-block: 0; font: 3em/1 Pixelta, monospace; max-width: 26em; letter-spacing: .05em; color: var(--texte); }
+  .m-choix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2em; }
+  .m-carte { position: relative; display: block; min-width: 0; padding: 0; border: 0; border-radius: .6em; overflow: hidden; text-align: left; background: #151214; color: var(--doux); box-shadow: 0 0 0 1px var(--trait); cursor: pointer; }
+  .m-carte img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(.35) brightness(.5); transition: filter .15s, transform .25s; }
+  .m-carte:hover img, .m-carte:focus img { filter: saturate(.8) brightness(.8); } .m-carte[aria-checked=true] img { filter: none; } .m-mode[aria-checked=true] img { transform: scale(1.03); }
+  .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; } .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
+  .m-carte b { display: block; font: 700 1em/1.3 Rubik, sans-serif; color: var(--texte); } .m-carte small { display: block; font-size: .86em; }
+  .m-mode { height: 17.5em; } .m-mode > span { position: absolute; inset: auto 0 0; padding: 3.4em 1.2em 1em; background: linear-gradient(0deg, rgba(8,6,7,.96) 20%, rgba(8,6,7,.72) 62%, transparent); }
+  .m-mode b { font: 2.6em/1 Pixelta, monospace; letter-spacing: .05em; } .m-mode small { min-height: 2.7em; margin-top: .35em; font-size: .92em; color: #d8ccc6; } .m-mode[aria-checked=true] b { color: #ff6a5e; }
+  .m-lieux { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9em; min-height: 11.4em; } .m-lieux[hidden] { display: none; }
+  .m-lieu { display: flex; flex-direction: column; justify-content: flex-start; } .m-lieu img { flex: none; height: 7.2em; } .m-lieu > span { display: block; padding: .55em .8em .7em; } .m-record em { font-style: normal; font-weight: 700; color: var(--texte); }
+  /* l'aventure : ses cinq étapes, dans l'ordre ; rien à choisir, pas de cadre */
+  .m-etapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9em; min-height: 11.4em; margin-block: 0; padding: 0; list-style: none; counter-reset: etape; } .m-etapes[hidden] { display: none; }
+  .m-etapes li { counter-increment: etape; min-width: 0; } .m-etapes img { display: block; width: 100%; height: 8.4em; object-fit: cover; border-radius: .4em; } .m-etapes b { display: flex; align-items: center; gap: .55em; margin-top: .6em; }
+  .m-etapes b::before { content: counter(etape); flex: none; width: 1.7em; line-height: 1.7em; border-radius: 50%; text-align: center; background: var(--accent); color: #fff; font-size: .9em; }
+  .m-lancer { display: flex; align-items: center; gap: .7em; } .m-lancer .m-bouton { min-width: 11em; } .m-lancer .m-espace { flex: 1 1 0; } .m-lancer .fort { min-width: 15em; font-size: 1.25em; }
+  .m-joueurs { box-shadow: inset 0 0 0 1px var(--trait); } .m-joueurs[aria-checked=true] { background: rgba(232,71,59,.2); box-shadow: inset 0 0 0 2px var(--accent); } .m-joueurs:focus { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2px #fff; }
+  .m-modes .m-note { min-height: 1.4em; margin-block: -.5em 0; }
   .m-zombie { position: absolute; right: 4.5em; top: 3em; width: 5.5em; height: 7.4em; opacity: .9; background: url(${ZOMBIE}) center / contain no-repeat; image-rendering: pixelated; pointer-events: none; }
   .m-titre > .m-commandes { display: none; }
   .m-bouton { display: flex; align-items: center; justify-content: center; padding: .7em 1.1em; border: 0; border-radius: .5em; background: rgba(244,236,228,.06); box-shadow: inset 0 0 0 1px var(--trait); font-weight: 700 !important; letter-spacing: .06em; cursor: pointer; white-space: nowrap; }
@@ -179,12 +190,14 @@ const STYLE = `
   .m-erreur { margin-top: .9em; color: #ff8f82; }
   @media (max-aspect-ratio: 4/3) { .m-look { justify-content: center; align-items: flex-end; padding: 1em 1em 2.6em; } .m-look .m-panneau { padding: 1em 1.4em; } .m-look .m-option { margin: .35em -.6em; padding: .25em .6em; } }
   @media (max-aspect-ratio: 3/2) { .m-zombie { display: none; } }
-  @media (max-height: 520px) { .m-gauche { top: 1.4em; bottom: 1.4em; } .m-logo { height: 3.6em; } .m-liste { margin-top: .7em; gap: 0; } .m-mot { font-size: 1.6em !important; } .m-mot.m-jouer { font-size: 2.2em !important; } .m-cartes { bottom: 2.2em; width: 24em; } .m-apercu { height: 6.4em; } .m-carte:not(.m-mineure) b { font-size: 2em; } .m-zombie { display: none; } }
-  @media (max-aspect-ratio: 1/1) { .m-cartes { right: auto; left: 4em; bottom: 2.6em; width: min(30em, calc(100vw - 6em)); } .m-apercu { height: 5em; } .m-carte:not(.m-mineure) b { font-size: 2em; } }
+  @media (max-height: 520px) { .m-gauche { top: 1.4em; bottom: 1.4em; } .m-logo { height: 3.6em; } .m-liste { margin-top: .7em; gap: 0; } .m-mot { font-size: 1.6em !important; } .m-mot.m-jouer { font-size: 2.2em !important; } .m-zombie { display: none; } }
+  /* étroit : le texte des modes passe sous les titres, les cartes sur plusieurs lignes */
+  @media (max-aspect-ratio: 4/3) { .m-modes { justify-content: safe center; padding: 1.6em 1.6em 3em; } .m-lieux, .m-etapes { grid-template-columns: repeat(3, 1fr); } .m-etapes { min-height: 0; } .m-etapes img { height: 5em; } .m-lancer { flex-wrap: wrap; position: sticky; bottom: -3em; padding: .8em 0 1em; background: rgba(10,8,9,.94); } .m-modes > .m-pied.m-pied { position: static; width: 100%; } .m-lancer .m-bouton { flex: 1 1 9em; min-width: max-content; } .m-lancer .m-espace { display: none; } }
+  @media (max-aspect-ratio: 3/4) { .m-choix { grid-template-columns: 1fr; gap: .7em; } .m-mode { height: 8em; } .m-mode small { min-height: 0; } .m-lieux { grid-template-columns: repeat(2, 1fr); } }
   .doigt { font-size: 11.5px; touch-action: manipulation; } .doigt section { overflow-y: auto; }
   .doigt .m-gauche { left: 2.4em; top: 1.6em; bottom: 1.6em; width: 24em; } .doigt .m-liste { margin-top: .8em; } .doigt .m-mot { font-size: 2em !important; min-height: 40px; } .doigt .m-mot.m-jouer { font-size: 2.6em !important; }
-  .doigt .m-mot small { opacity: 1; } .doigt .m-cartes { right: 2em; bottom: 2em; width: min(26em, calc(100vw - 4.4em)); } .doigt .m-apercu { height: 6em; } .doigt .m-carte.m-mineure { min-height: 40px; } .doigt .m-zombie { display: none; }
-  @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .doigt .m-mot { font-size: 1.7em !important; white-space: nowrap; } .doigt .m-mot.m-jouer { font-size: 2.3em !important; } .doigt .m-mot:not(.m-jouer) small { display: none; } .doigt .m-cartes { width: clamp(20em, calc(100vw - 32em), 28em); } }   /* téléphone couché : les cartes ne recouvrent pas la liste */
+  .doigt .m-mot small { opacity: 1; } .doigt .m-zombie { display: none; } .doigt .m-modes { gap: .8em; padding: 1em 1.8em 2.4em; } .doigt .m-modes > h2:first-child { font-size: 2em; max-width: 39em; } .doigt .m-mode { height: 9em; } .doigt .m-mode small { min-height: 0; } .doigt .m-lieu img { height: 3.6em; } .doigt .m-etapes img { height: 5.6em; } .doigt .m-lieux, .doigt .m-etapes { min-height: 7.6em; }
+  @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .doigt .m-mot { font-size: 1.7em !important; white-space: nowrap; } .doigt .m-mot.m-jouer { font-size: 2.3em !important; } .doigt .m-mot:not(.m-jouer) small { display: none; } }   /* téléphone couché */
   .doigt .m-bouton { min-height: 44px; } .doigt .m-rangee > * { padding-left: .4em; padding-right: .4em; }
   .doigt .m-pied { left: 2.4em; right: 8px; bottom: 4px; font-size: 10px; position: fixed; } .doigt .m-centre, .doigt .m-look { padding: 10px 12px 26px; } .doigt .m-panneau { padding: 1.4em 1.8em; } .doigt .m-commandes dl { grid-template-columns: 9.5em auto; }
   .doigt .m-colonne { gap: .6em; margin-top: .9em; } .doigt .m-centre h2 { font-size: 2.4em; } .doigt .m-fin h2 { font-size: 3em; } .doigt .m-stats { margin-bottom: .7em; }
@@ -195,7 +208,7 @@ const nombre = v => Math.round(v).toLocaleString('fr-FR');
 
 export function createMenu(racine, opts) {
   const { partie, records, surApercu = () => {}, surLook = () => {}, surOption = () => {}, surRetour = () => {}, surSurvol = () => {}, surValider = () => {}, surReessayer = () => {}, bilan = () => ({}), son = { lire: () => false, basculer() {} }, points = { lire: () => false, basculer() {} }, recharge = { lire: () => false, basculer() {} }, dev = { lire: () => ({ actif: false, zombies: 50, armes: false }), changer() {} }, autoPause = true,
-    coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {} } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
+    coop = { choisir() {}, manettes: () => 0 }, refuge = null, surRefuge = () => {}, surChoix = () => {} } = opts;   // coop : partie à deux (choisir(oui)) ; manettes() : combien sont branchées
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, page = opts.page || document;
   if (!document.getElementById('menu-style')) { const s = document.createElement('style'); s.id = 'menu-style'; s.textContent = STYLE; document.head.appendChild(s); }
   racine.textContent = ''; racine.classList.add('menu'); racine.classList.toggle('doigt', !!opts.tactile);
@@ -221,25 +234,27 @@ export function createMenu(racine, opts) {
   const aide = () => { const n = el('span'); aides.push(n); return n; };
 
   // --- écrans : rangées d'éléments à parcourir ---
-  const cartes = CARTES.map(c => {
-    const rec = el('em'), textes = [el('b', {}, c.nom), el('small', {}, c.detail), c.regle ? el('small.m-record', {}, c.regle) : el('small.m-record', {}, 'Record ', rec)]; let n;
-    if (c.mineur) n = el('button.m-carte.m-mineure', { action: 'carte', carte: c.id }, ...textes);
-    else { const apercu = el('div.m-apercu'); apercu.innerHTML = APERCUS[c.id]; apercu.append(el('span', {}, c.type)); n = el('button.m-carte', { action: 'carte', carte: c.id }, apercu, ...textes); }
-    n.setAttribute('role', 'radio');
+  const radio = n => { n.setAttribute('role', 'radio'); return n; }, groupe = (n, nom) => { n.setAttribute('role', 'radiogroup'); n.setAttribute('aria-label', nom); return n; };
+  const modes = MODES.map(m => ({ ...m, n: radio(el('button.m-carte.m-mode', { action: 'mode', mode: m.id }, vignette(m.vignette), el('span', {}, el('b', {}, m.nom), el('small', {}, m.detail)))) }));
+  const cartes = CARTES.filter(c => c.detail).map(c => {
+    const rec = el('em'), n = radio(el('button.m-carte.m-lieu', { action: 'carte', carte: c.id }, vignette(c.id), el('span', {}, el('b', {}, c.nom), el('small', {}, c.detail), ...(c.mode === 'survie' ? [el('small.m-record', {}, 'Record ', rec)] : []))));
     return { ...c, n, rec };
   });
-  const groupe = el('div.m-cartes', {}, ...cartes.filter(c => !c.mineur).map(c => c.n), ...[['Autres modes', false], ['Duel, 1 contre 1', true]].map(([t, duel]) => el('div.m-autres', {}, el('span', {}, t), ...cartes.filter(c => c.mineur && !!c.duel === duel).map(c => c.n)))); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Mode de jeu');
+  const lieux = MODES.map(m => { const l = cartes.filter(c => c.mode === m.id); return { mode: m.id, n: l.length ? groupe(el('div.m-lieux', {}, ...l.map(c => c.n)), 'Carte') : el('ol.m-etapes', {}, ...ETAPES.map(([t, v]) => el('li', {}, vignette(v), el('b', {}, t)))) }; });
+  const joueursB = [1, 2].map(n => radio(el('button.m-bouton.m-joueurs', { action: 'joueurs', n }, n === 2 ? 'À DEUX' : ''))), lancerB = bouton('lancer', 'LANCER', '.fort'), retourModes = bouton('retour', 'RETOUR'), noteModes = el('p.m-note'); noteModes.setAttribute('role', 'alert');
+  const ecranModes = el('section.m-modes', { ecran: 'modes' }, el('h2', {}, 'CHOISIR UN MODE'), groupe(el('div.m-choix', {}, ...modes.map(m => m.n)), 'Mode de jeu'), ...lieux.map(l => l.n),
+    el('div.m-lancer', {}, ...joueursB, el('span.m-espace'), retourModes, lancerB), noteModes, el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
   const mot = (action, texte, detail, classe = '') => el('button.m-mot' + classe, { action }, texte, el('small', {}, detail));
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
   const sons = [mot('son', '', 'Couper ou remettre'), bouton('son', '')], erreurEl = el('p.m-erreur'); erreurEl.hidden = true; erreurEl.setAttribute('role', 'alert');
-  const jouer = mot('jouer', 'JOUER', 'Lancer la partie', '.m-jouer'), jouer2 = mot('jouer2', '2 JOUEURS', '');
+  const jouer = mot('modes', 'JOUER', 'Aventure, survie ou duel', '.m-jouer');
   const baseB = mot('base', 'LA BASE', 'Bâtir, récolter, partir mieux armé'); baseB.hidden = true;   // montrée une fois la base découverte
-  const secondaires = [baseB, jouer2, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
+  const secondaires = [baseB, mot('look', 'PERSONNAGE', 'Coupe, barbe, tenue'), mot('commandes', 'COMMANDES', 'Clavier, manette, écran'), sons[0], pointsB[0], rechargeB[0], mot('dev', 'DÉVELOPPEUR', 'Manche sur mesure')];
   const logo = el('h1.m-logo', {}, 'CHEVROTINE');
   const titre = el('section.m-titre', { ecran: 'title' },
     el('div.m-gauche', {}, logo, el('p.m-sous', {}, 'Cinq quartiers à traverser jusqu’au ferry'), el('div.m-liste', {}, jouer, ...secondaires), erreurEl),
-    groupe, el('div.m-zombie'), commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
+    el('div.m-zombie'), commandes(), el('div.m-pied', {}, aide(), el('span', {}, ATTRIBUTION)));
 
   const options = LOOK_OPTS.map(([cle, nom, valeurs]) => {
     const b = el('b'), pastille = valeurs[0][0].startsWith('#') ? el('i') : null, texte = document.createTextNode('');
@@ -282,7 +297,8 @@ export function createMenu(racine, opts) {
     for (const b of devTypes) { const oui = coches.includes(b.dataset.type); b.classList.toggle('choisi', oui); ecrire(b, (oui ? '☑ ' : '☐ ') + b.dataset.nom); }
   };
   const ecrans = {
-    title: { n: titre, rangs: [cartes.map(c => c.n), [jouer], ...secondaires.map(b => [b])], defaut: jouer }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
+    title: { n: titre, rangs: [[jouer], ...secondaires.map(b => [b])], defaut: jouer },
+    modes: { n: ecranModes, rangs: [modes.map(m => m.n), ...MODES.map(m => cartes.filter(c => c.mode === m.id).map(c => c.n)), [...joueursB, retourModes, lancerB]], defaut: modes[0].n }, look: { n: ecranLook, rangs: [...options.map(o => [o.n]), [valider, hasard, annuler]], defaut: options[0].n },
     commandes: { n: ecranCom, rangs: [[retourCom]], defaut: retourCom },
     dev: { n: ecranDev, rangs: [[devActif], [devMoins, devPlus], devPresets, devTypes, [devArmes], [devTemps], [retourDev]], defaut: devActif }, pause: { n: ecranPause, rangs: pause.map(b => [b]), defaut: pause[0] },
     over: { n: ecranFin, rangs: [fin], defaut: fin[0] }, load: { n: ecranCharge, rangs: [[reessayer]], defaut: reessayer },
@@ -290,16 +306,22 @@ export function createMenu(racine, opts) {
   const maison = refuge && createRefugeEcran(refuge, { tactile: opts.tactile, surSon: surRefuge }); if (maison) ecrans.base = { n: maison.n, rangs: [], defaut: maison.foyer() };
   for (const e of Object.values(ecrans)) racine.append(e.n);
 
-  let ecran, etat = 'title', carte = CARTES.some(c => c.id === opts.carte) ? opts.carte : 'suburbs', delai = 0, garde = 0, charge = 0, flecheNeuve = null;
+  let ecran, etat = 'title', carte = CARTES.some(c => c.id === opts.carte) ? opts.carte : 'suburbs', aDeux = !!opts.aDeux, delai = 0, garde = 0, charge = 0, flecheNeuve = null;
   let look = { ...LOOK_DEFAUT, ...opts.look }, essai = look, foyerAvant = null;
 
   // --- contenu ---
+  const derniere = {};                              // mode → sa dernière carte choisie, retrouvée en y revenant
+  const laCarte = () => CARTES.find(c => c.id === carte), cocher = (n, oui) => { n.setAttribute('aria-checked', String(oui)); n.tabIndex = oui ? 0 : -1; };
   function choisirCarte(id) {
-    carte = id;
-    for (const c of cartes) { c.n.setAttribute('aria-checked', String(c.id === id)); c.n.tabIndex = c.id === id ? 0 : -1; }
-    const c = CARTES.find(c => c.id === id), t = c.jouer || (c.mineur ? c.nom[0] + c.nom.slice(1).toLowerCase() : 'L’aventure'); jouer.lastChild.textContent = t; jouer2.lastChild.textContent = `${t}${c.duel ? ', ' : ' '}à deux`;   // ce qui va se lancer
+    carte = id; const { mode } = laCarte(); derniere[mode] = id; noteModes.textContent = '';
+    for (const c of cartes) cocher(c.n, c.id === id); for (const m of modes) cocher(m.n, m.id === mode);
+    for (const l of lieux) l.n.hidden = l.mode !== mode;
+    joueursB[0].textContent = MODES.find(m => m.id === mode).seul; joueursB.forEach((b, i) => cocher(b, aDeux === !!i));
   }
-  const autreCarte = (sens = 1) => { const i = CARTES.findIndex(c => c.id === carte); choisirCarte(CARTES[(i + sens + CARTES.length) % CARTES.length].id); };
+  const choisirMode = id => choisirCarte(derniere[id] || CARTES.find(c => c.mode === id).id);
+  const suivant = (l, i, sens) => l[(i + sens + l.length) % l.length];
+  const autreMode = sens => { choisirMode(suivant(MODES, MODES.findIndex(m => m.id === laCarte().mode), sens).id); modes.find(m => m.id === laCarte().mode).n.focus({ preventScroll: true }); };
+  const choisi = l => l.find(x => x.getAttribute('aria-checked') === 'true');
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };
   const majRecharge = () => { const t = recharge.lire() ? 'RECHARGE AUTO : OUI' : 'RECHARGE AUTO : NON'; for (const b of rechargeB) ecrire(b, t); };
   const majPoints = () => { const t = points.lire() ? 'POINTS : AFFICHÉS' : 'POINTS : MASQUÉS'; for (const b of pointsB) ecrire(b, t); };
@@ -307,7 +329,7 @@ export function createMenu(racine, opts) {
   function majAide(avecManette) {
     if (opts.tactile && !avecManette) { for (const n of aides) if (n.textContent) n.textContent = ''; return; }
     const t = avecManette ? 'Croix ou stick : choisir · A : valider · B : retour' : 'Flèches : choisir · Entrée : valider · Échap : retour';
-    aides.forEach((n, i) => { const x = avecManette && i === 0 ? t + ' · LB, RB : carte' : t; if (n.textContent !== x) n.textContent = x; });   // 0 : titre
+    aides.forEach((n, i) => { const x = avecManette && i === 0 ? t + ' · LB, RB : mode' : t; if (n.textContent !== x) n.textContent = x; });   // 0 : choix du mode
   }
   function majLook() {
     for (const o of options) { const v = o.valeurs.find(x => x[0] === essai[o.cle]); o.texte.data = v[1]; if (o.pastille) o.pastille.style.background = v[0]; }
@@ -338,17 +360,22 @@ export function createMenu(racine, opts) {
     ecran = nom; flecheNeuve = null; manette.oublier();
     racine.hidden = nom === null;
     for (const [k, e] of Object.entries(ecrans)) e.n.hidden = k !== nom;
-    if (nom === 'title') for (const c of cartes) c.rec.textContent = nombre(records.lire(c.id));
+    if (nom === 'modes') noteModes.textContent = ''; if (nom === 'modes') for (const c of cartes) c.rec.textContent = nombre(records.lire(c.id));
     if (nom === 'title' || nom === 'over') baseB.hidden = finBase.hidden = !(maison && refuge.ouverte());
     if (nom === 'base') maison.ouvrir();
     if (nom === 'look') { essai = look; majLook(); }
     if (nom === 'over') { majFin(); garde = GARDE; }
     if (nom === 'commandes') mentionCom.hidden = etat === 'pause';   // en pause, celle du HUD reste visible
     if (nom === 'load') { charge = 0; tard.hidden = true; attente.textContent = partie.suite ? partie.suite.attente : (CARTES.find(c => c.id === partie.carte) || CARTES[0]).attente; }
-    const f = nom && nom !== 'load' && (foyer || (nom === 'over' && !finBase.hidden && (bilan().rogue || {}).decouverte ? finBase : null) || (nom === 'base' ? maison.foyer() : ecrans[nom].defaut));
+    const f = nom && nom !== 'load' && (foyer || (nom === 'over' && !finBase.hidden && (bilan().rogue || {}).decouverte ? finBase : null) || (nom === 'base' ? maison.foyer() : nom === 'modes' ? choisi(modes.map(m => m.n)) : ecrans[nom].defaut));
     if (f) f.focus({ preventScroll: true }); else if (racine.contains(document.activeElement)) document.activeElement.blur();
   }
   const base = () => (etat === 'pause' ? 'pause' : 'title');
+  // La partie choisie : à deux, une manette suffit (au joueur 2, le premier garde le clavier et la souris) ; deux : une chacun.
+  function lancerChoix() {
+    if (aDeux && !coop.manettes()) { if (ecran !== 'modes') ouvrir('modes'); noteModes.textContent = 'Pour jouer à deux, branchez une manette et appuyez sur un de ses boutons : elle sera au joueur 2, le joueur 1 garde le clavier et la souris. Avec deux manettes, chacun la sienne.'; return; }
+    coop.choisir(aDeux); surChoix({ carte, aDeux }); lancer(carte);
+  }
   function lancer(id) { erreurEl.hidden = true; partie.startGame(id).catch(e => { api.avertir(`Impossible de lancer la partie : ${e.message}`); }); }
   function agir(n, clavier) {
     if (garde > 0) return;
@@ -356,12 +383,11 @@ export function createMenu(racine, opts) {
     if (a && !['retour', 'option', 'hasard'].includes(a)) surValider();
     if (ecran === 'base') { const r = maison.agir(n, clavier); if (r === 'partir') { coop.choisir(false); choisirCarte('suburbs'); lancer('suburbs'); } else if (r === 'quitter') ouvrir('title', baseB); return; }
     if (a === 'base') { if (etat !== 'title') partie.toMenu(); ouvrir('base'); return; }
-    if (a === 'carte') { choisirCarte(n.dataset.carte); if (clavier) lancer(carte); }
-    else if (a === 'jouer') { if (ecran !== 'over') coop.choisir(false); lancer(ecran === 'over' ? partie.carte : carte); }
-    else if (a === 'jouer2') {                      // à deux : une manette suffit (au joueur 2, le premier garde le clavier et la souris) ; deux : une chacun
-      if (!coop.manettes()) { api.avertir('Branchez une manette pour jouer à deux, puis appuyez sur un de ses boutons : elle sera au joueur 2, le joueur 1 garde le clavier et la souris. Avec deux manettes, chacun la sienne.'); return; }
-      coop.choisir(true); lancer(carte);
-    }
+    if (a === 'modes') { foyerAvant = n; ouvrir('modes'); }
+    else if (a === 'mode' || a === 'carte') { if (a === 'mode') choisirMode(n.dataset.mode); else choisirCarte(n.dataset.carte); if (clavier) lancerB.focus({ preventScroll: true }); }   // Entrée sur un mode ou une carte : prêt à lancer
+    else if (a === 'joueurs') { aDeux = n.dataset.n === '2'; choisirCarte(carte); if (clavier) lancerB.focus({ preventScroll: true }); }
+    else if (a === 'lancer') lancerChoix();
+    else if (a === 'jouer') lancer(partie.carte);   // rejouer
     else if (a === 'look' || a === 'commandes' || a === 'dev') { foyerAvant = n; ouvrir(a); if (a === 'dev') majDev(); }
     else if (a === 'devActif') { dev.changer({ actif: !dev.lire().actif }); majDev(); }
     else if (a === 'devZombies') { const z = dev.lire().zombies + Number(n.dataset.sens) * DEV_PAS; dev.changer({ zombies: Math.max(DEV_MIN, Math.min(DEV_MAX, z)), actif: true }); majDev(); }
@@ -392,22 +418,23 @@ export function createMenu(racine, opts) {
   function deplacer(dir) {
     if (ecran === 'base') { maison.bouger(dir); return; }
     const { defaut } = ecrans[ecran]; if (!defaut) return;
-    const rangs = ecrans[ecran].rangs.map(l => l.filter(x => !x.hidden)).filter(l => l.length);
+    const rangs = ecrans[ecran].rangs.map(l => l.filter(x => !x.hidden && !x.parentNode.hidden)).filter(l => l.length);
     let r = -1, c = -1;
     rangs.forEach((l, i) => { const j = l.indexOf(document.activeElement); if (j >= 0) { r = i; c = j; } });
     if (r < 0) { defaut.focus({ preventScroll: true }); return; }
     const n = rangs[r][c], pas = dir === 'droite' || dir === 'bas' ? 1 : -1;
     if (dir === 'haut' || dir === 'bas') {
       const l = rangs[(r + pas + rangs.length) % rangs.length];
-      (l.find(x => x.dataset.carte === carte) || l[Math.min(c, l.length - 1)]).focus({ preventScroll: true });
+      (ecran === 'modes' && l.includes(lancerB) ? lancerB : choisi(l) || l[Math.min(c, l.length - 1)]).focus({ preventScroll: ecran !== 'modes' });
     } else if (n.dataset.cle) changerOption(n.dataset.cle, pas);
-    else if (ecran === 'title' && r < 2) { autreCarte(pas); if (r === 0) cartes.find(x => x.id === carte).n.focus({ preventScroll: true }); }
+    else if (n.dataset.mode) autreMode(pas);
+    else if (n.dataset.carte) { const s = suivant(rangs[r], c, pas); choisirCarte(s.dataset.carte); s.focus({ preventScroll: true }); }
     else rangs[r][(c + pas + rangs[r].length) % rangs[r].length].focus({ preventScroll: true });
   }
   function retour() {
     if (garde > 0) return;
     if (ecran === 'base') { if (!maison.retour()) ouvrir('title', baseB); }
-    else if (ecran === 'look' || ecran === 'commandes') { surRetour(); ouvrir(base(), foyerAvant); }
+    else if (['look', 'commandes', 'modes'].includes(ecran)) { surRetour(); ouvrir(base(), foyerAvant); }
     else if (ecran === 'pause') partie.setPause(false);
     else if (ecran === 'over') partie.toMenu();
   }
@@ -422,6 +449,7 @@ export function createMenu(racine, opts) {
 
   // --- souris et clavier ---
   racine.addEventListener('click', e => { const n = e.target.closest('[data-action]'); if (n) agir(n, false); });
+  racine.addEventListener('dblclick', e => { if (ecran === 'modes' && e.target.closest('.m-lieu')) lancerChoix(); });   // double-clic sur une carte : on y va
   // le foyer va à l'élément cliqué, et reste où il est après un clic à côté
   racine.addEventListener('mousedown', e => { e.preventDefault(); const n = e.target.closest('.m-option, .m-bouton, .m-carte, .r-piece'); if (n) n.focus({ preventScroll: true }); });
   racine.addEventListener('mousemove', e => {        // seulement si la souris bouge vraiment : un écran qui s'ouvre dessous garde son foyer
@@ -471,8 +499,8 @@ export function createMenu(racine, opts) {
         majAide(true);
         if (a === 'ok') valide();
         else if (a === 'retour') retour();
-        else if (a === 'start') { if (ecran === 'pause') partie.setPause(false); else if (garde <= 0 && (ecran === 'title' || ecran === 'over')) lancer(ecran === 'over' ? partie.carte : carte); }
-        else if (a === 'lb' || a === 'rb') { if (ecran === 'title') autreCarte(a === 'lb' ? -1 : 1); }
+        else if (a === 'start') { if (ecran === 'pause') partie.setPause(false); else if (garde > 0) continue; else if (ecran === 'over') lancer(partie.carte); else if (ecran === 'title' || ecran === 'modes') lancerChoix(); }
+        else if (a === 'lb' || a === 'rb') { if (ecran === 'modes') autreMode(a === 'lb' ? -1 : 1); }
         else bouger(a);
       }
     },
