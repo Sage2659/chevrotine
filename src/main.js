@@ -18,7 +18,8 @@ import { QUARTIERS, emporter } from './sim/abri.js';
 import { RANGS, activer, premier } from './sim/morceaux.js';
 import { poids, sacVide } from './sim/base.js';
 import { createInput } from './sim/input.js';
-import { incarner } from './sim/coop.js';
+import { centre, incarner } from './sim/coop.js';
+import { createAmorti } from './render/amorti.js';
 import { zoneEn } from './sim/zones.js';
 import { createView } from './render/view.js';
 import { createChaos } from './render/chaos.js';
@@ -111,6 +112,8 @@ let coopVoulue = params.get('coop') === '1', seulePad = false;   // la prochaine
 const manettes = () => { try { return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected !== false).length; } catch { return 0; } };
 // Coopération : grossissement qui garde les deux héros à l'écran, avec une marge (1 : la vue normale ; jamais moins de ZOOM_COOP_MIN).
 const ZOOM_COOP_MIN = .62, MARGE_L = 130, MARGE_H = 150;
+// La caméra à deux : s pour rejoindre le milieu des héros, s pour son recul ; part de la secousse des tirs.
+const SUIVI_A_DEUX = .34, RECUL_VUE_S = .6, TIR_A_DEUX = .12;
 function zoomCoop2(view, a, b) {
   const [l, h] = view.visibleSize(), dx = b.x - a.x, dy = b.y - a.y;
   const sx = Math.abs(dx - dy) * Math.SQRT1_2, sy = Math.abs(dx + dy) * Math.SQRT1_2 / 2;   // écart à l'écran (sol écrasé 2:1)
@@ -253,12 +256,12 @@ try {
   // Mesure : temps (ms) synchronisation + effets + rendu, moyenne glissante.
   const _bouche = new Vector3(), _bouche2 = new Vector3(), _base = new Vector3(), _bout = new Vector3();
   const VISER = { avance: 85, zoom: .14, vite: 9 }; let mire = 0, mireX = 0, mireY = 0, enJoue = false;   // en visant (LT, clic droit) : la caméra s'avance de tant d'unités vers la visée et grossit un peu ; mire : 0 à 1
-  const visee2 = [0, 0, 0]; let zoomCoop = 1, sacDe = 0;      // coopération : point visé par le héros 2 ; recul de la caméra pour les montrer tous les deux
+  const visee2 = [0, 0, 0]; const zoomCoop = createAmorti(1); let sacDe = 0;      // coopération : point visé par le héros 2 ; recul de la caméra pour les montrer tous les deux
   const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0]; let viseeBornee = false;   // souris au-delà de VISEE_MAX : le viseur reste au bord   // visee : point visé, pour le viseur de la manette
   const ouEtait = [0, 0, 0]; let curseur = '', zoneCam;                       // zoneCam : la zone que montre la caméra (zones.js) ; de l'une à l'autre, elle saute
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
   function renderFrame(dt) {
-    const p = state.player, ville = monde.ville, dtMonde = dt * state.echelleTemps;
+    const p = state.player, ville = monde.ville, dtTir = dt * state.echelleTemps, dtMonde = dtTir * (state.tempo || 1);   // dtTir : les balles ne sont pas ralenties (config.js : TEMPO)
     const t0 = performance.now();
     if (actors.isReady() && !modelesKO) {
       try { actors.sync(state, dtMonde); }
@@ -272,13 +275,13 @@ try {
     let bouche = heros ? heros.muzzleWorld(_bouche) : null;   // null : aucune arme en main
     if (coop) { const h2 = actors.isReady() && !modelesKO ? actors.hero(1) : null; bouche = [bouche, h2 ? h2.muzzleWorld(_bouche2) : null]; }   // à deux : le canon de chacun
     if (heros && WEAPONS[state.player.weapon].type === 'melee' && heros.armeWorld(_base, _bout)) fx.suivreArme(_base, _bout);   // traînée des coups
-    garde('Projectiles', () => projectiles.update(state, bouche, dtMonde));
+    garde('Projectiles', () => projectiles.update(state, bouche, dtTir));
     garde('Douilles', () => douilles.update(state, dtMonde));
     garde('Laser', () => laser.update(state, heros, partie.etat === 'play' || partie.etat === 'load', coop && actors.isReady() && !modelesKO ? actors.hero(1) : null));
     garde('Sons', () => { audio.handle(state.events, state.echelleTemps, state); if (partie.etat === 'play' && !state.over) audio.ambiance(state); else audio.taire(); });
     garde('Vibrations', () => vibrations.handle(coop ? state.events.filter(e => !e.j) : state.events));   // celles du héros 1
     garde('Calque (événements)', () => { overlay.handle(state.events, state); hud.handle(state.events, state); });
-    garde('Effets (événements)', () => fx.handle(state.events, bouche));
+    garde('Effets (événements)', () => fx.handle(state.events, bouche, coop ? TIR_A_DEUX : 1));
     garde('Caméra du dernier kill', () => killcam.handle(state.events, bouche));
     if (state.rogue && state.events.some(e => e.type === 'tombePrise')) tombeau.oublier();
     state.events.length = 0;
@@ -289,13 +292,13 @@ try {
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
     { const k = Math.min(1, dt * VISER.vite); mire += ((enJoue ? 1 : 0) - mire) * k; if (mire < .002) mire = 0; mireX += (Math.cos(p.angle) - mireX) * k; mireY += (Math.sin(p.angle) - mireY) * k; }
 
-    const kc = killcam.update(dt, p.x, p.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
-    if (kc) { view.follow(kc.x, kc.y, dt, true); view.setZoomEnPlus(kc.zoom); }
+    const milieu = coop ? centre(state) : p, kc = killcam.update(dt, milieu.x, milieu.y);         // dernier kill : la caméra le montre, puis revient (killcam.js)
+    if (kc) { view.follow(kc.x, kc.y, dt, true); view.setZoomEnPlus(kc.zoom * (coop ? zoomCoop.valeur() : 1)); }
     else if (coop) {                                 // à deux : le milieu, assez de recul pour les voir tous les deux
       let [a, b] = state.joueurs; if (a.rejoint) a = b; else if (b.rejoint) b = a;   // l'un change d'étage : l'autre l'y rejoint aussitôt (coop.js)
       const haut = p => (p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0), k = (haut(a) + haut(b)) / 2, z = state.rogue ? zoneEn(state.map, a.x, a.y) : 0, saut = z !== zoneCam; zoneCam = z;
-      zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * (saut ? 1 : Math.min(1, dt * 3));
-      view.setZoomEnPlus(zoomCoop); view.follow((a.x + b.x) / 2 - k, (a.y + b.y) / 2 - k, dt, saut);
+      if (saut) zoomCoop.poser(zoomCoop2(view, a, b));
+      view.setZoomEnPlus(zoomCoop.vers(zoomCoop2(view, a, b), dt, RECUL_VUE_S)); view.suivreDoux((a.x + b.x) / 2 - k, (a.y + b.y) / 2 - k, dt, SUIVI_A_DEUX, saut);
     } else { view.setZoomEnPlus(1 + VISER.zoom * mire); const v = VISER.avance * mire, k = p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, change = z !== zoneCam, saut = change && !p.marches; zoneCam = z;
       if (change && p.marches) view.decaler(p.x - ouEtait[0] - (p.z0 - ouEtait[2]) * EN_L_AIR, p.y - ouEtait[1] - (p.z0 - ouEtait[2]) * EN_L_AIR);   // dans l'escalier, d'un étage à l'autre : aucune coupure
       ouEtait[0] = p.x; ouEtait[1] = p.y; ouEtait[2] = p.z0; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui

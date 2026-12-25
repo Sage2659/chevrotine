@@ -97,6 +97,7 @@ export function createGame(map, rng = Math.random) {
     casse: null, elements: null, flammes: null, flaques: null, impacts: null,   // roguelite : ce qui casse, éléments de la carte, feux et flaques
     jets: [],                              // armes lancées (jets.js)
     laser: { niveau: 0, actif: true },   // visée laser (weapons.js)
+    tempo: 1,                            // vitesse de tout le jeu, tirs exceptés (config.js : TEMPO, posé par restart.js)
     echelleTemps: 1, ralentiT: -1,       // ralenti du dernier ennemi (ralenti.js)
     arsenal: createArsenal(), combo: 0, comboT: 0, maxCombo: 0,
     pickups: [], pickupT: 9,
@@ -886,7 +887,7 @@ function finirLesTirs(state, dt) {
 
 // ---------- pas de simulation ----------
 // dt : temps réel (s). Tout le monde simulé (héros compris) avance de dt × state.echelleTemps, réduite pendant le ralenti ; seule la
-// visée est immédiate. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
+// visée est immédiate. Par-dessus, state.tempo ralentit tout sauf les armes à feu. Qui dessine ce monde doit l'avancer du même temps (main.js : renderFrame).
 export const ROUE_LENT = .2;                         // vitesse du monde pendant que la roue des armes est ouverte
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
@@ -897,9 +898,9 @@ export function stepGame(state, input = {}, dt = 0) {
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
     state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;
   }
-  const tues = state.kills;
+  const tues = state.kills, dtTir = dt; dt *= state.tempo || 1;   // tout le jeu, sauf les armes à feu et ce qu'elles tirent (tickWeapons, updateBullets)
   if (state.over) {   // les derniers tirs, membres et corps finissent leur course
-    finirLesTirs(state, dt); updateGibs(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
+    finirLesTirs(state, dtTir); updateGibs(state, dt); updateRagdolls(state, dt); calmerVoitures(state, dt);
     return state;
   }
   state.time += dt;
@@ -923,7 +924,7 @@ export function stepGame(state, input = {}, dt = 0) {
   if (!state.rogue) updatePickups(state, dt);
   updateEnemies(state, dt);
   updateChien(state, dt);
-  updateBullets(state, dt);
+  updateBullets(state, dtTir);
   updateEshots(state, dt);
   updateBarrels(state, dt);
   updateGrenades(state, dt, explode);

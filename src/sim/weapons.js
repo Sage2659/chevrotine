@@ -101,13 +101,15 @@ function etape(state, w, nom, n) {
   if (p.weapon === w.id) state.events.push({ type: 'recharge', x: p.x, y: p.y, z0: p.z0 || 0, ang: p.angle, weapon: w.id, etape: nom, n });
 }
 
-// Délais et recharges de toutes les armes, en main ou non.
-export function tickWeapons(state, dt) {
-  const p = state.player, cadence = cadenceProgres(state);   // roguelite : l'élan et les bonus du héros (progres.js)
+// À deux, le recul fait à peine bouger celui qui tire : la caméra suit les deux.
+export const RECUL_A_DEUX = .3;
+// Délais et recharges de toutes les armes, en main ou non. Les armes à feu gardent leur vitesse quand le jeu est ralenti (state.tempo).
+export function tickWeapons(state, dtJeu) {
+  let dt = dtJeu; const p = state.player, dtTir = dtJeu / (state.tempo || 1), cadence = cadenceProgres(state);   // roguelite : l'élan et les bonus du héros (progres.js)
   p.endurance ??= ENDURANCE.max; p.reposEndurance = (p.reposEndurance || 0) + dt;
   if (p.reposEndurance >= ENDURANCE.attente && p.endurance < ENDURANCE.max) p.endurance = Math.min(ENDURANCE.max, p.endurance + ENDURANCE.regen * souffleProgres(state) * dt);
   for (const base of WEAPON_LIST) {
-    const st = state.arsenal[base.id], w = renforcer(state, reglee(base, st));
+    const st = state.arsenal[base.id], w = renforcer(state, reglee(base, st)); dt = base.type === 'melee' ? dtJeu : dtTir;
     if (st.cd > 0) st.cd -= dt * cadence;
     if (!w.mag || !st.unlocked) continue;
     if (st.reloadT > 0 && w.parCartouche) {          // une cartouche à la fois ; tant qu'il en manque, la suivante
@@ -172,7 +174,7 @@ function fireBullets(state, w, st) {
   }
   if (p.accroupi) p.leveT = LEVE_TIR;                // il se relève le temps de tirer : il n'est plus à couvert
   state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
-  if (w.recul) { p.rvx = (p.rvx || 0) - Math.cos(p.angle) * w.recul; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * w.recul; }   // léger recul du héros (game.js)
+  if (w.recul) { const k = w.recul * (state.joueurs && state.joueurs.length > 1 ? RECUL_A_DEUX : 1); p.rvx = (p.rvx || 0) - Math.cos(p.angle) * k; p.rvy = (p.rvy || 0) - Math.sin(p.angle) * k; }   // léger recul du héros (game.js)
 }
 
 // ---------- mêlée ----------

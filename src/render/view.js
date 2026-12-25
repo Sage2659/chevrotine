@@ -6,6 +6,7 @@
 // ÉCHELLE : 1 px écran (CSS) par unité le long de l'axe droite -> une tuile de 40 fait ≈ 56 px de large,
 //   le sol est écrasé par sin(30°) = 0,5 (projection 2:1).
 import * as THREE from 'three';
+import { createAmorti } from './amorti.js';
 
 const ELEV = Math.PI / 6;          // 30°
 const DIST = 2000;                 // recul de la caméra (sans effet visuel en ortho)
@@ -43,9 +44,16 @@ export function createView(canvas) {
     placeCamera();
   }
 
+  // À deux : le milieu des héros bouge par à-coups ; la caméra le rejoint en `temps` s, sans jamais démarrer ni s'arrêter net (amorti.js).
+  const ax = createAmorti(), ay = createAmorti(); let doux = false;
+  function suivreDoux(x, y, dt, temps, snap = false) {
+    if (!doux) { ax.poser(target.x); ay.poser(target.z); doux = true; } if (snap) { ax.poser(x); ay.poser(y); }
+    target.x = ax.vers(x, dt, temps); target.z = ay.vers(y, dt, temps); placeCamera();
+  }
+
   // Suit un point du sol (lissage 0,15 par image à 60 i/s, indépendant du dt). snap = saut direct.
   function follow(x, y, dt = 1 / 60, snap = false) {
-    const k = snap ? 1 : 1 - Math.pow(1 - FOLLOW, dt * 60);
+    doux = false; const k = snap ? 1 : 1 - Math.pow(1 - FOLLOW, dt * 60);
     target.x += (x - target.x) * k; target.z += (y - target.z) * k;
     placeCamera();
   }
@@ -89,7 +97,7 @@ export function createView(canvas) {
     view.quality = q;
   }
 
-  const view = { renderer, scene, camera, resize, follow, decaler, setZoomEnPlus, zoomEnPlus: () => zoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
+  const view = { renderer, scene, camera, resize, follow, suivreDoux, decaler, setZoomEnPlus, zoomEnPlus: () => zoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
   resize();
   return view;
 }

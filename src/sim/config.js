@@ -1,5 +1,7 @@
 // Constantes de jeu : cases, armes, ennemis.
 export const TILE = 40;
+// Vitesse de tout le jeu, dans tous les modes : déplacements, zombies, coups, horloge. Les armes à feu n'en dépendent pas : cadence, recharge et balles gardent la leur.
+export const TEMPO = .8;
 
 // Armes, dans l'ordre des touches 1 à 7 et du score qui les débloque (`unlock`, 0 : dès le départ).
 //   rate  s entre deux coups ; dmg  dégâts par balle, plomb ou coup ; kb  recul (game.js : knockbackSpeed) ;

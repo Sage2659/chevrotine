@@ -3,7 +3,7 @@
 //   nouvellePartie(state, map, modules), sur n'importe quelle carte.
 import { collideWalls, createGame } from './sim/game.js';
 import { armeDepart, ARMES_DEPART } from './sim/weapons.js';
-import { WEAPON_LIST } from './sim/config.js';
+import { TEMPO, WEAPON_LIST } from './sim/config.js';
 import { ajouterJoueur2, incarner } from './sim/coop.js';
 import { reprendre, rhabiller } from './sim/abri.js';
 import { suivreDesLeDepart } from './sim/siege.js';
@@ -16,7 +16,7 @@ import { donner } from './sim/rogue.js';
 // depart (roguelite, première carte) : ce que la base donne au héros (base.js : preparer).
 // suite (roguelite) : le sac du héros qui change de carte (abri.js : emporter) ; sans lui, tout repart de zéro.
 export function nouvellePartie(state, map, { coop = false, dev = null, suite = null, depart = null, compagnon = false, actors, capsules, fx, hud, view, props, overlay, projectiles, douilles, laser, audio, choixLaser, killcam }) {
-  Object.assign(state, createGame(map));   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
+  Object.assign(state, createGame(map), { tempo: TEMPO });   // monde, vagues, score, munitions, ralenti, niveau du laser, nextId = 1…
   if (suite) reprendre(state, suite); else if (depart && state.rogue) equiper(state, depart, donner);
   if ((compagnon || suite && suite.chien) && state.rogue) suivreDesLeDepart(state);
   if (choixLaser) state.laser.actif = choixLaser.lire();   // allumé ou éteint : d'une partie à l'autre
