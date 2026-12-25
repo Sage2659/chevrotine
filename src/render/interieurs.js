@@ -5,13 +5,14 @@
 // Trois lots de boîtes par bâtiment : F, la coque (murs du fond, pieds de mur) ; I, l'intérieur (dessiné seulement de près) ; D, le dessus (ce qui s'efface).
 import * as THREE from 'three';
 import { TILE_VILLE as T } from '../sim/city.js';
-import { chezQui } from '../sim/interieurs.js';
+import { chezQui, sansLumiere } from '../sim/interieurs.js';
 import { alea, detruire, ecrire, effacerBoites, semer } from './decor.js';
 import { JETONS } from '../sim/plans.js';
 import { BOIS, BOIS_2, BOUGIES, LUEUR, METAL, METAL_2, NOIR, RECUL, SANG, gout, poserMeuble, repere, teinte } from './meubles.js';
 import { APPUI, LINTEAU, escalier, habit, pan, sol, tapis } from './pieces.js';
 
 const H = 100, PIED = 7, EP = 9, PORTE = 80;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur, côté pièce (sa case en fait 48)
+const DU_DEHORS = .3;                                // un grand bâtiment sans courant, vu de la cour : presque noir
 const CLOISON = 24, EP_C = 8, ENTIER = 48, CLAIR = .45, PERCEE = .55, APERCU = .5;   // cloisons : hauteur, épaisseur ; ENTIER : meubles et murs ne se percent qu'au-dessus ; CLAIR, PERCEE : lumière en plus chez lui, et chez les autres quand une brèche y laisse voir ; APERCU : quand il regarde dedans par une ouverture (ouvertures.js, b.vue), même la nuit
 const PRES = 9 * T, FONDU = .22;                     // l'intérieur se dessine à moins de PRES ; s d'effacement
 const VIDE = '#0a0c10', BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#d8d0bb', PLATRE = '#9a927f', TRANCHE = '#8f8878', SEUIL = '#8a5a34';
@@ -177,7 +178,7 @@ export function createInterieurs(scene) {
   }
 
   return {
-    get sombre() { return sombre; }, get cave() { return ouvert && ouvert.b.etage < 0 ? sombre : 0; }, get ouvert() { return ouvert && ouvert.b; }, get hauteur() { return ouvert ? ouvert.HH : H; },
+    get sombre() { return sombre; }, get noir() { return ouvert && sansLumiere(ouvert.b) ? sombre : 0; }, get cave() { return ouvert && (ouvert.b.etage < 0 || sansLumiere(ouvert.b)) ? sombre : 0; }, get ouvert() { return ouvert && ouvert.b; }, get hauteur() { return ouvert ? ouvert.HH : H; },
     preparer(m) {
       retirer(); for (const b of m.interieurs || []) { b.ferme = 1; b.rase = b.percee = false; } if (!m.interieurs || !m.interieurs.length) return;
       map = m; g = new THREE.Group(); g.name = 'interieurs'; scene.add(g); m.interieurs.forEach(construire); (m.niveaux || []).forEach((b, i) => construire(b, i + 100));
@@ -197,16 +198,16 @@ export function createInterieurs(scene) {
       const feu = .8 + .2 * Math.sin(t * 11) * Math.sin(t * 6.7);
       const h = state.rogue ? state.rogue.heure : 13, clarte = .06 + .94 * Math.max(0, Math.min(1, (h - 5.5) / 2, (20.5 - h) / 2.5));   // le jour aux carreaux
       for (const o of liste) {
-        if (o.jour) o.jour.material.color.setScalar(clarte);
+        const noir = sansLumiere(o.b); if (o.jour) o.jour.material.color.setScalar(noir ? Math.min(clarte, .1) : clarte);   // sans courant : ses fenêtres sont bouchées
         if (o.b.parent) { o.G.visible = o.b === ici; if (o.b === ici) { if (ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; } if (o.flammes) o.flammes.material.color.setScalar(feu); } continue; }   // un étage : rien que celui où il est
         const but = o.b === ici || o.b.rase || o.b.dedale || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici && !o.b.dedale; o.coque.visible = !(o.dalle.visible = o.b.masse);
         o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.jour) o.jour.visible = o.interieur.visible; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
         if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
-        if (o !== ouvert) eclaircir(o, 1 + Math.max(o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));
+        if (o !== ouvert) eclaircir(o, noir && o.b.dedale ? DU_DEHORS : 1 + Math.max(o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));
         if (o.k === but) continue;
         o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.b.ferme = o.k; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
       }
-      if (ouvert) eclaircir(ouvert, 1 + (ouvert.b.etage < 0 ? 0 : Math.max(CLAIR * sombre, APERCU * (ouvert.b.vue || 0))));
+      if (ouvert) eclaircir(ouvert, sansLumiere(ouvert.b) ? (ouvert.b.dedale ? DU_DEHORS + (1 - DU_DEHORS) * sombre : 1) : 1 + (ouvert.b.etage < 0 ? 0 : Math.max(CLAIR * sombre, APERCU * (ouvert.b.vue || 0))));
     },
   };
 }

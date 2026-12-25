@@ -183,6 +183,8 @@ export function chezQui(map, x, y) {
   if (!map.interieurs) return null; const c = x / map.tile, r = y / map.tile, la = ({ rect: [a, b, d, e] }) => c > a && c < d && r > b && r < e;
   return map.interieurs.find(la) || (map.niveaux && map.niveaux.find(la)) || null;
 }
+// Un bâtiment sans courant (b.noir, tiré par lieux.js), ses étages compris : il y fait noir à toute heure, comme à la cave.
+export const sansLumiere = b => !!b && !!(b.noir || (b.parent && b.parent.noir));
 // b est-il enfermé dans un bâtiment d'où a ne le voit pas ? (un mur, une porte ou une vitre entre les deux ; une brèche laisse voir)
 export function cloitre(map, a, b) {
   const chez = chezQui(map, b.x, b.y); if (!chez || chez === chezQui(map, a.x, a.y)) return false; if (chez.masse) return true;

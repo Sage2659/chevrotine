@@ -57,7 +57,7 @@ const TENUE_S = .06;                       // s au-delà de la cadence avant de 
 const AU_SOL = [0, 14.5, -20], AU_SOL_BASCULE = [80 * Math.PI / 180, 6, -30];
 const HAUT_VENTRE = 5;                     // un rampant ventru est posé sur son ventre, pas enfoncé dans le sol
 const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de direction tourne en ~0,4 s
-const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
+const HORS_VUE = 3.5 * 48;                  // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const ACCROUPI = 16, GLISSADE_BAS = 21;                       // unités : le bassin descend quand il est accroupi (roguelite)

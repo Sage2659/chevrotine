@@ -11,7 +11,7 @@ import { SPECIAUX } from './sim/speciaux.js';
 export const texteBilan = b => [b.total ? `${b.tues} sur ${b.total} nettoyés` : '', b.meilleur > 1 ? `${b.meilleur} d’affilée` : '', b.figures ? `${b.figures} figure${b.figures > 1 ? 's' : ''}` : '', b.degats ? `${b.degats} dégâts reçus` : 'aucun dégât', b.prime ? `+${b.prime} $` : ''].filter(Boolean).join(' · ');
 
 const COULEURS = ['#6f6a5e', '#c58a5c', '#4a4e55', '#a08c6c', '#5f8045', '#3d7c9a', '#2a2c31', '#a19e93', '#c4473e', '#6a5a3a', '#3f6432', '#4c7236', '#7a6048', '#d8d0ba', '#d0632f', '#7f8a92', '#b39a62', '#8a959c', '#8d6a42', '#b8c0c4', '#101012', '#b06f42', '#d8a83a'].map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
-const DANGER = ['', 'Calme', 'Rôdeurs', 'Infesté'], BUTIN = ['', 'Maigre', 'Correct', 'Riche'], TRESOR = { armes: ['arme', 'Armes'], soins: ['soin', 'Soins'], munitions: ['munitions', 'Munitions'], pillards: ['pillards', 'Pillards'], chien: ['patte', 'Un chien'] };
+const DANGER = ['', 'Calme', 'Rôdeurs', 'Infesté'], BUTIN = ['', 'Maigre', 'Correct', 'Riche'], TRESOR = { armes: ['arme', 'Armes'], soins: ['soin', 'Soins'], munitions: ['munitions', 'Munitions'], pillards: ['pillards', 'Pillards'], chien: ['patte', 'Un chien'], noir: ['lampe', 'Sans lumière'] };
 const CSS = `
   #choix section { flex-direction: column; align-items: center; justify-content: center; gap: 1.1em; background: radial-gradient(ellipse at 50% 46%, rgba(40,16,14,.72), rgba(5,4,5,.94) 74%); animation: cx-la .16s; }
   @keyframes cx-la { from { opacity: 0; } }
@@ -54,7 +54,7 @@ export function createChoixEcran(parent = document.body, opts = {}) {
       if (s) { const x = el('div', 'cx-rare'); x.append(icone(s.icone, 24), s.nom); b.append(x); }
       b.append(vignette(state.map, m), el('h3', '', m.nom)); if (s) b.append(el('p', 'cx-quoi', s.texte));
       for (const [mot, n, ic] of [[DANGER[m.danger], m.danger, 'crane'], [`Butin ${BUTIN[m.butin].toLowerCase()}`, m.butin, 'coffre']]) { const l = el('div', 'cx-ligne'), s = el('span'); for (let k = 1; k <= 3; k++) { const c = icone(ic, 21); if (k > n) c.classList.add('eteint'); s.append(c); } l.append(el('b', '', mot), s); b.append(l); }
-      const q = el('div', 'cx-tresors'); for (const x of m.tresors) if (TRESOR[x]) { const c = el('i'); c.append(icone(TRESOR[x][0], 21), TRESOR[x][1]); q.append(c); } b.append(q); cartes.append(b);
+      const q = el('div', 'cx-tresors'); for (const x of m.noir ? [...m.tresors, 'noir'] : m.tresors) if (TRESOR[x]) { const c = el('i'); c.append(icone(TRESOR[x][0], 21), TRESOR[x][1]); q.append(c); } b.append(q); cartes.append(b);
     });
     marquer(); racine.hidden = false; manette.oublier(); appel('surOuvrir');
   }

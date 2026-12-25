@@ -289,7 +289,7 @@ try {
       if (change && p.marches) view.decaler(p.x - ouEtait[0] - (p.z0 - ouEtait[2]) * EN_L_AIR, p.y - ouEtait[1] - (p.z0 - ouEtait[2]) * EN_L_AIR);   // dans l'escalier, d'un étage à l'autre : aucune coupure
       ouEtait[0] = p.x; ouEtait[1] = p.y; ouEtait[2] = p.z0; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui
     let manque = 0;
-    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, lieux.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave);   // l'heure se lit dans la lumière
+    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, lieux.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave, interieurs.noir);   // l'heure se lit dans la lumière
     voile.sync(view, interieurs, manque, ouvertures.jours);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);

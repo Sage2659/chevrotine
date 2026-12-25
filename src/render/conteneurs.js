@@ -195,7 +195,7 @@ export function createLampe(scene) {
       l.intensity = force;
       const c = Math.cos(p.angle), s = Math.sin(p.angle), h = (p.accroupi ? 130 : 150) + (p.z0 || 0);
       l.position.set(p.x - c * 80, h, p.y - s * 80);   // d'un peu derrière et plus haut que la tête : le faisceau part de ses pieds et le détache du noir
-      l.target.position.set(p.x + c * 170, (p.z0 || 0) + 6, p.y + s * 170);
+      const loin = state.rogue && state.rogue.noir ? 215 : 170; l.target.position.set(p.x + c * loin, (p.z0 || 0) + 6, p.y + s * loin);   // dans le noir, elle porte plus loin
     },
   };
 }

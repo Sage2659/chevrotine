@@ -14,7 +14,7 @@ export const STYLE = { mort: 100, figure: 60, parMult: 3, multMax: 10, doubleS: 
 export const FIGURES = { glissade: 'Glissade', ralenti: 'Au ralenti', double: 'Doublé', triple: 'Triplé', carnage: 'Carnage', mur: 'Contre le mur', souffle: 'Soufflé', lance: 'Lancé', execution: 'Assassinat', contre: 'Sous le coup' };
 export const NOTES = [['S', .88], ['A', .74], ['B', .56], ['C', .36], ['D', 0]];
 export const PRIME = { S: 60, A: 40, B: 25, C: 12, D: 0 };            // dollars à la sortie
-export const PLEIN = { cartouches: 8, jauge: .5, ameute: 3 };          // une zone vidée ; ameute : quand il n'en reste que tant, ils viennent d'eux-mêmes
+export const PLEIN = { cartouches: 8, jauge: .35, ameute: 3 };          // une zone vidée ; ameute : quand il n'en reste que tant, ils viennent d'eux-mêmes
 
 export const nouveauStyle = () => ({ points: 0, chaine: 0, mult: 1, meilleur: 0, figures: {}, montre: [], degats: 0, jauge: 1, lent: false, k: 0, volee: null, esquiveT: -9 });
 const actif = state => state.rogue && !state.rogue.abri && state.rogue.style;

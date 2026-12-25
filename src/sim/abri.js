@@ -117,7 +117,7 @@ export function emporter(state) {
   for (const id in state.arsenal) { arsenal[id] = {}; for (const k of ARME) arsenal[id][k] = state.arsenal[id][k]; }
   const suite = !!r.passage && r.passage.morceau !== undefined;   // le morceau d'à côté : la même carte, la même horloge
   return {
-    quartier: r.quartier + (r.abri ? 1 : 0), rang: suite ? r.rang + 1 : 1, t: suite ? r.t : 0, pris: suite ? r.pris : [], chien: r.chien, arsenal, arme: p.weapon, hp: p.hp, soins: { ...p.soins }, dollars: p.dollars, grenades: p.grenades, lampe: p.lampe, laser: state.laser.niveau,
+    quartier: r.quartier + (r.abri ? 1 : 0), rang: suite ? r.rang + 1 : 1, t: suite ? r.t : 0, pris: suite ? r.pris : [], chien: r.chien, arsenal, arme: p.weapon, hp: p.hp, soins: { ...p.soins }, dollars: p.dollars, grenades: p.grenades, lampe: p.lampe && !(r.lampeAuto && !r.nuit), laser: state.laser.niveau,
     montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + (suite ? 0 : r.t), sac: { ...p.sac }, base: r.base, progres: emporterProgres(state), speciaux: r.speciaux, bilan: r.bilan,
   };
 }

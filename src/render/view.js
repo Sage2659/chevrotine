@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const ELEV = Math.PI / 6;          // 30°
 const DIST = 2000;                 // recul de la caméra (sans effet visuel en ortho)
 const FOLLOW = 0.15;               // lissage du suivi
-export const ZOOM = 1.66;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
+export const ZOOM = 1.99;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -36,7 +36,7 @@ export function createView(canvas) {
     renderer.setPixelRatio((view.pixelRatio || Math.min(globalThis.devicePixelRatio || 1, view.densiteMax)) * echelle);
     renderer.setSize(cssW, cssH, false);
     camera.left = -cssW / 2; camera.right = cssW / 2; camera.top = cssH / 2; camera.bottom = -cssH / 2;
-    // ZOOM : 15 % plus près que la vue d'origine ; téléphone : on y voit encore autour de soi aussi loin qu'il le faut
+    // ZOOM : deux fois plus près que la vue d'origine ; téléphone : on y voit encore autour de soi aussi loin qu'il le faut
     zoomBase = ZOOM * (view.petitEcran ? Math.max(.62, Math.min(1, Math.min(cssW, cssH) / 600)) : 1);
     camera.zoom = zoomBase * zoomEnPlus;
     camera.updateProjectionMatrix();

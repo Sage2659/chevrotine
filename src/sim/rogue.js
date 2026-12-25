@@ -27,7 +27,7 @@ import { carteDe, missionDe } from './missions.js';
 import { RANGS, aChoisir } from './morceaux.js';
 import { BOUTIQUES, HEURE_ABRI, QUARTIERS, invite, servir } from './abri.js';
 import { auSeuil, casserAvec, enjamber, fermerPorte, initCasse, ouvrirPorte, SEUIL } from './casse.js';
-import { cloitre } from './interieurs.js';
+import { chezQui, cloitre, sansLumiere } from './interieurs.js';
 import { updateFlammes } from './flammes.js';
 import { DEFS, allureElement, donnerElement, entendreElements, initElements, masque, refusElement, updateElements, utiliserElement } from './elements.js';
 import { reglee, usureMax } from './ameliorations.js';
@@ -79,7 +79,7 @@ export function initRogue(state) {
   const { map } = state, p = state.player;
   state.rogue = {
     t: 0, heure: AUBE, nuit: false, essaim: null, rang: map.morceau ? map.morceau.rang : 0, pris: map.morceau ? [map.morceau.id] : [], choix: null,
-    cles: !!map.issue, montre: false, victoire: false, proche: null, fouille: null, alarmes: [], sonnees: new Set(), courant: false, dedans: false, noir: false, interAvant: false, soinAvant: false,
+    cles: !!map.issue, montre: false, victoire: false, proche: null, fouille: null, alarmes: [], sonnees: new Set(), courant: false, dedans: false, noir: false, etaitNoir: false, lampeAuto: false, interAvant: false, soinAvant: false,
     vus: new Uint8Array(map.cols * map.rows), vusT: 0, evN: 0, bruitT: 0,
     abri: !!map.abri, quartier: 1, duree: 0, passage: null, boutique: null, ouverture: null, rayon: null, armeDuJour: null, zone: 0, traque: null, passeA: 0, glaciere: null, trouvee: false,
     siege: null, barricades: [], pousse: null, appuiT: 0, chien: false, base: null, grace: 0, rapporte: null,
@@ -247,6 +247,9 @@ export function updateRogue(state, dt) {
   }
   if (state.map.zones) { r.zone = zoneEn(state.map, p.x, p.y); if (!state.map.magasin) r.noir = state.map.zones[r.zone].noir; else if (state.map.zones[r.zone].noir) r.noir = true; const tient = r.essaim && state.map.zones[r.zone].maison;   // l'essaim monte tant qu’il y est
     if (r.traque && r.traque.t <= dt && !tient) r.traque = null; for (const k in r.pistes) { const q = r.pistes[k]; if ((q.t -= dt) <= 0) { if (tient) q.t = 1; else delete r.pistes[k]; } } }   // étage, morgue, métro : jamais de jour
+  // un bâtiment sans courant : sa lampe s'allume en entrant et s'éteint en sortant ; ce qu'il règle lui-même est gardé. À la cave et dans le métro, à lui de voir : elle réveille les dormeurs
+  const coupe = !p.toit && sansLumiere(chezQui(state.map, p.x, p.y)); if (coupe) r.noir = true;
+  if (coupe !== r.etaitNoir) { r.etaitNoir = coupe; if (coupe && !p.lampe) { p.lampe = r.lampeAuto = true; state.events.push({ type: 'lampe', allumee: true }); } else if (!coupe && r.lampeAuto) { r.lampeAuto = false; if (!r.nuit) { p.lampe = false; state.events.push({ type: 'lampe', allumee: false }); } } }
   if (r.talkieT > 0) r.talkieT -= dt; updateElements(state, dt);
   r.vusT -= dt; if (r.vusT <= 0) { r.vusT = .2; decouvrir(state); }
 }
@@ -273,7 +276,7 @@ export function choisir(state, id) {
 export function allureRogue(state, input, dt) {
   const r = state.rogue, p = state.player;
   if (input.accroupi && !commencerGlissade(state, input)) p.accroupi = !p.accroupi;   // en courant, il se jette au sol (glisse.js)
-  if (input.lampe) { p.lampe = !p.lampe; state.events.push({ type: 'lampe', allumee: p.lampe }); }
+  if (input.lampe) { p.lampe = !p.lampe; r.lampeAuto = false; state.events.push({ type: 'lampe', allumee: p.lampe }); }
   p.marche = !!input.marche && !p.glisse;
   if (r.passage || r.choix || r.boutique || r.ouverture) p.glisse = null; const g = allureGlissade(state, dt);
   if (p.exec || r.passage || r.choix || r.boutique || r.ouverture || r.pousse) { r.fouille = null; return 0; }

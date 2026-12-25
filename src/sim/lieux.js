@@ -26,6 +26,7 @@ const RUES = ['MAPLE STREET', 'ELM STREET', 'OAKWOOD DRIVE', 'CEDAR LANE', 'WILL
 const TITRES = { ...Object.fromEntries(Object.keys(DEDANS).map(k => [k, DEDANS[k].nom])), lotissement: 'Par le lotissement', parc: 'Par le parc', baseball: 'Par le stade', ecole: 'Par l’école', parking: 'Par le centre commercial', motel: 'Par le motel', drivein: 'Par le drive-in', cours: 'Par les arrière-cours', chantier: 'Par le chantier', barrage: 'Par le barrage', carrefour: 'Par le métro', marche: 'Par le marché', quarantaine: 'Par la quarantaine', conteneurs: 'Par les conteneurs', entrepot: 'Par l’entrepôt', quai: 'Par le quai' };
 const MARGE = 6, CEINTURE = 5, METRO = [34, 9], ETAGES = 190, DEHORS = [ROUTE, SOL, PAVE, HERBE, TROTTOIR];
 
+export const NOIRES = .3;                            // part des maisons et des boutiques sans courant
 export const PART_DEDANS = .5;                       // part des cartes qui commencent en intérieur ; debutDehors : jamais, on y trouve les pillards du barrage ou le chien
 // Cinq bandes : dehors, trois lieux, jamais deux fois le même dans une bande, et le moins possible d'un rang à l'autre ; dedans, un grand bâtiment. Au rang 2 comme
 // au rang 3, l'une est dehors et l'autre dedans : on choisit.
@@ -88,6 +89,9 @@ export function buildLieux(id, seed = 1, measureText = (t, px) => t.length * px 
     bout(a, a.e, true); bout(z, z.s, false);
     b.arrivee = [b.mx ? a.x0 + a.w - 1 : a.x0, a.e, b.mx ? 1 : -1]; b.sortie = [b.mx ? z.x0 : z.x0 + z.w - 1, z.s, b.mx ? -1 : 1];
   });
+  // ---------- le courant ---------- des grands bâtiments, un au moins est dans le noir et un autre éclairé ; le tout premier des suburbs l'est toujours. Des maisons aussi.
+  const grands = B.liste.filter(b => b.dedale), premier = id === 'suburbs' && quartier === 1 && bandes[0].dedans ? grands[0] : null, tires = grands.filter(b => b !== premier).map(b => [rng(), b]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+  tires.forEach((b, i) => { b.noir = i === 0 || (i > 1 && rng() < .5) || (i === 1 && !!premier && rng() < .4); }); for (const b of B.liste) if (!b.dedale && rng() < NOIRES) b.noir = true;
   // ---------- autour : ce qu'on voit sans y aller ----------
   const pris = new Uint8Array(cols * rows); for (const b of bandes) for (const q of [...b.posees, ...b.passages]) for (let r = Math.max(0, q.y - 1); r < Math.min(rows, q.y + q.h + 1); r++) for (let c = Math.max(0, q.x0 - 1); c < Math.min(cols, q.x0 + q.w + 1); c++) pris[r * cols + c] = 1;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -118,7 +122,7 @@ export function buildLieux(id, seed = 1, measureText = (t, px) => t.length * px 
   if (map.toits) poserToits(map);
   map.morceaux = bandes.map((b, n) => {
     const rects = [...b.posees, ...b.passages].map(q => boite([q.x0, q.y, q.x0 + q.w, q.y + q.h])), bord = ([c, r, d]) => ({ k: cle([c, r]), dir: tour([d, 0]), larg: 5, route: true }), dangers = b.lieux.map(k => LIEUX[k].danger);
-    const m = etudierBande(map, rects, { id: n, rang: b.rang, nom: b.titre || TITRES[b.lieux[b.rang === 3 ? 0 : 1] || b.lieux[0]], danger: n ? Math.max(1, Math.min(3, Math.round(dangers.reduce((a, v) => a + v, 0) / dangers.length + rng() * .8 - .3))) : 1, arrivee: bord(b.arrivee), sortie: bord(b.sortie) }); m.lieux = b.lieux.slice(); m.dedans = !!b.dedans; if (map.camp && !n) m.tresors.push('pillards'); return m;
+    const m = etudierBande(map, rects, { id: n, rang: b.rang, nom: b.titre || TITRES[b.lieux[b.rang === 3 ? 0 : 1] || b.lieux[0]], danger: n ? Math.max(1, Math.min(3, Math.round(dangers.reduce((a, v) => a + v, 0) / dangers.length + rng() * .8 - .3))) : 1, arrivee: bord(b.arrivee), sortie: bord(b.sortie) }); m.lieux = b.lieux.slice(); m.dedans = !!b.dedans; m.noir = m.dedans && map.interieurs.some(q => q.dedale && q.noir && q.rect[0] >= rects[0][0] && q.rect[1] >= rects[0][1] && q.rect[2] <= rects[0][2] && q.rect[3] <= rects[0][3]); if (map.camp && !n) m.tresors.push('pillards'); return m;
   });
   { const vus = new Map(); for (const m of map.morceaux) { const k = m.nom, n = vus.get(k) || 0; vus.set(k, n + 1); if (n) m.nom = m.lieux.map(l => LIEUX[l].nom).filter(q => q !== LIEUX.pickup.nom).join(' · '); } }
   // chaque entrée, chaque sortie, chaque passage : aucun débris n'y tombe (chaos.js)

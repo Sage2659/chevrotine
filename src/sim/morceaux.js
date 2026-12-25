@@ -209,12 +209,12 @@ function fermer(map, D, sortie) {
   }
 }
 
-// Dans un grand bâtiment (lieux/dedans.js) : du monde dans chaque pièce, selon sa taille, tournés à peu près du même côté ; personne dans l'entrée.
-export const FOULE_DEDANS = 2, FOULE_MAX = 60;
+// Dans un grand bâtiment (lieux/dedans.js) : du monde dans chaque pièce et chaque couloir, selon sa taille, tournés à peu près du même côté ; personne dans l'entrée.
+export const FOULE_DEDANS = 3, FOULE_MIN = 45, FOULE_MAX = 90;
 function peuplerPieces(map, D, depuis, rng, espece, n) {
   const { cols, tile: T } = map, out = map.tout.zombies.filter(q => D[Math.floor(q.y / T) * cols + Math.floor(q.x / T)] === 0 && (q.mort || q.fixe)), b = map.interieurs.find(q => q.dedale && D[(q.rect[1] + 1) * cols + q.rect[0] + 1] === 0), salles = [];
   for (const { rect: [c0, r0, c1, r1] } of b ? b.pieces : []) {
-    const l = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const k = r * cols + c; if (depuis[k] >= 14 && depuis[k] < 1e6) l.push(k); }
+    const l = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const k = r * cols + c; if (depuis[k] >= 12 && depuis[k] < 1e6) l.push(k); }
     if (l.length > 8) salles.push({ l, poids: Math.sqrt(l.length) * (.7 + rng() * .7) });
   }
   const total = salles.reduce((s, q) => s + q.poids, 0); salles.forEach((q, i) => {
@@ -228,7 +228,7 @@ function peupler(map, m, D, rng, rang, quartier) {
   const { cols, tile: T } = map, g = base(map), z = deRue(map), depuis = distances(map, D, Math.floor(map.start[1] / T) * cols + Math.floor(map.start[0] / T)), espece = createEspeces(rng, map.id, quartier + (rang - 1) * .5);
   let fin = 0; for (const k of depuis.file) fin = Math.max(fin, depuis[k]);
   const dehors = depuis.file.filter(k => depuis[k] >= 11 && DEHORS.includes(g[k])), chezEux = depuis.file.filter(k => depuis[k] >= 7 && g[k] === CARRELAGE), out = [], centres = [];
-  if (m.dedans) return peuplerPieces(map, D, depuis, rng, espece, Math.min(FOULE_MAX, Math.round(combien(rang, quartier, m.danger) * FOULE_DEDANS)));
+  if (m.dedans) return peuplerPieces(map, D, depuis, rng, espece, Math.max(FOULE_MIN, Math.min(FOULE_MAX, Math.round(combien(rang, quartier, m.danger) * FOULE_DEDANS))));
   const n = combien(rang, quartier, m.danger), point = k => [(k % cols + .5) * T, (Math.floor(k / cols) + .5) * T], libre = (x, y) => { const k = Math.floor(y / T) * cols + Math.floor(x / T); return depuis[k] >= 0; };
   const placer = (taille, pres, loin) => {
     if (!dehors.length) return 0;
