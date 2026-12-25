@@ -59,6 +59,11 @@ export function sonsBrefs(events, state) {
     case 'niveau': ajouter('unlock', .9); break;
     case 'prime': ajouter('refermer', .8); break;
     case 'elanPlein': ajouter('option', 1); break;
+    // glisse.js, nettoyage.js : des sons déjà là
+    case 'glisse': ajouter('bat', 1); break;
+    case 'faucher': ajouter('coupPied'); break;
+    case 'concentration': if (e.debut) ajouter('ralenti', .8); break;
+    case 'zone': ajouter(e.fin ? 'unlock' : 'option', 1); break;
     case 'tombePrise': ajouter('pickup'); break;
     case 'jetMur': ajouter('armeMetal', attenuation(distance(p, e), PORTEE.arme) * (e.weapon === 'couteau' ? .35 : .8)); break;
     case 'jetSol': ajouter('douille', attenuation(distance(p, e), PORTEE.arme)); break;

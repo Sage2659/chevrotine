@@ -160,7 +160,7 @@ export function createAimPose(object3D, clip) {
       q.copy(ref.spine_01).slerp(qBuste, SUIVI).premultiply(qBuste.setFromAxisAngle(Y, buste + (cap * .55 - buste) * coup));
       orienter(os.spine_01, q.premultiply(qPerso));
       if (geste.courbe && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(1, 0, 0).applyQuaternion(qPerso), COURBE * geste.courbe))); }   // accroupi : le buste penché, la tête droite
-      if (geste.penche > .001 && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(geste.pz, 0, -geste.px).normalize(), geste.penche))); }   // il se penche vers où il court
+      if (Math.abs(geste.penche) > .001 && !xw) { os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.premultiply(_q2.setFromAxisAngle(_vx.set(geste.pz, 0, -geste.px).normalize(), geste.penche))); }   // il se penche vers où il court
       if (xw) {
         _q2.copy(qPerso).multiply(q.setFromAxisAngle(X, ex.penche)).multiply(q.setFromAxisAngle(Y, ex.buste * Math.PI / 180)).multiply(ref.spine_01);
         os.spine_01.getWorldQuaternion(q); orienter(os.spine_01, q.slerp(_q2, xw));

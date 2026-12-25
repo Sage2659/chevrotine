@@ -3,7 +3,7 @@
 import { WEAPONS } from './sim/config.js';
 
 // [moteur lourd, moteur léger, ms]
-const TIR = [0, .15, 40], GROS_TIR = [.4, .3, 90], COUP = [.25, .35, 70], AUTRES = { explosion: [.9, .5, 260], execCoup: [.45, .4, 100], playerHurt: [.6, .4, 160], percute: [.5, .4, 110] };
+const TIR = [0, .15, 40], GROS_TIR = [.4, .3, 90], COUP = [.25, .35, 70], AUTRES = { explosion: [.9, .5, 260], execCoup: [.45, .4, 100], playerHurt: [.6, .4, 160], percute: [.5, .4, 110], faucher: [.4, .35, 90] };
 
 export function createVibrations(api, utilisee) {
   return {

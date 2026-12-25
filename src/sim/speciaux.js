@@ -42,16 +42,25 @@ export function placeLibre(state, { de = .35, a = .75 } = {}) {
 }
 
 const poste = (state, sorte, nom, x, y, plus) => { const c = { id: state.conteneurs.length, sorte, nom, x, y, duree: 0, bruit: 0, alarme: 0, butin: [], fouille: false, ...plus }; state.conteneurs.push(c); return c; };
+// Le marchand, sur sa case ; on lui parle d'à côté ; personne tout près quand on arrive (loin : en cases).
+function tenirBoutique(state, q, loin) {
+  const { map } = state, T = map.tile; map.grid[q.k] = MOBILIER; poste(state, 'marchand', 'le marchand ambulant', q.x, q.y + T * .62, { ambulant: true, verbe: 'Voir', bref: 'VOIR', portee: 74 });
+  for (const e of state.enemies.slice()) if (!e.chute && Math.hypot(e.x - q.x, e.y - q.y) < loin * T) state.enemies.splice(state.enemies.indexOf(e), 1);
+  garnir(state);
+}
+// Des lieux où il s'arrête volontiers (lieux/places.js) : une fois sur deux, il y est, sans que la carte l'annonce.
+export const CHANCE_ARRET = .5;
+function chezLui(state) {
+  const { map } = state, { cols, tile: T } = map, l = map.plan && map.plan.lieux ? map.plan.notes.filter(n => n.nom === 'marchand').map(({ p }) => { const c = Math.floor(p.ici[0]), r = Math.floor(p.ici[1]); return { x: (c + .5) * T, y: (r + .5) * T, k: r * cols + c }; }).filter(q => map.dehors && map.dehors[q.k] === 0 && !isSolid(map, q.k) && !isSolid(map, q.k + cols) && !map.dehors[q.k + cols]) : [];
+  if (!l.length || state.rng() > CHANCE_ARRET) return; const q = l[0]; state.rogue.decor = { sorte: 'marchand', x: q.x, y: q.y }; tenirBoutique(state, q, 4);
+}
 export function installer(state) {
-  const { map } = state, r = state.rogue, k = map.morceau && map.morceau.special, T = map.tile; r.special = null; r.decor = null; if (!SPECIAUX[k]) return;
+  const { map } = state, r = state.rogue, k = map.morceau && map.morceau.special, T = map.tile; r.special = null; r.decor = null;
+  if (k !== 'convoi' && k !== 'marchand') chezLui(state); if (!SPECIAUX[k]) return;
   r.special = k; if (k === 'maudit') return;
   const q = placeLibre(state, k === 'marchand' ? { de: .15, a: .5 } : { de: .45, a: .85 }); if (!q) { r.special = null; return; }
   r.decor = { sorte: k, x: q.x, y: q.y };
-  if (k === 'marchand') {                            // lui, sur sa case ; on lui parle d'à côté ; personne tout près quand on arrive
-    map.grid[q.k] = MOBILIER; poste(state, 'marchand', 'le marchand ambulant', q.x, q.y + T * .62, { ambulant: true, verbe: 'Voir', bref: 'VOIR', portee: 74 });
-    for (const e of state.enemies.slice()) if (!e.chute && Math.hypot(e.x - q.x, e.y - q.y) < 7 * T) state.enemies.splice(state.enemies.indexOf(e), 1);
-    garnir(state); return;
-  }
+  if (k === 'marchand') { tenirBoutique(state, q, 7); return; }
   let arme = tirer(state.rng, r.quartier); for (let i = 0; i < 200 && arme.rarete < 2; i++) arme = tirer(state.rng, r.quartier + 4);
   poste(state, 'caisseArmes', 'la caisse du convoi', q.x - 18, q.y, { bruit: 6, arme });
   poste(state, 'caisse', 'les sacs de billets', q.x + 24, q.y + 6, { bruit: 1, butin: [{ k: 'dollars', n: 45 + 15 * Math.min(5, r.quartier) + Math.floor(state.rng() * 20) }] });

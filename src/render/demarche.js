@@ -77,6 +77,7 @@ export function mesurer(scene, clip) {
 const ECART = 3.4;                                 // demi-écart des deux pieds en marche
 const REPOS = { l: { a: 5, g: 5.2, cap: 8 * DEG }, r: { a: -5.5, g: -5.4, cap: -32 * DEG } };          // à l'arrêt : pied gauche devant, comme un tireur
 const REPOS_BAS = { l: { a: 8, g: 5, cap: 4 * DEG }, r: { a: -8, g: -5, cap: -22 * DEG } };
+const GLISSADE = { l: { a: 9, g: 6, y: 0, assiette: 0, cap: 10 * DEG }, r: { a: 27, g: -4, y: 3, assiette: -.75, cap: -8 * DEG }, penche: .5 };
 const PAS_S = .24, PAS_LEVE = 3.6, PAS_LOIN = 4.5, PAS_ANGLE = 32 * DEG;   // un pas de replacement : durée, hauteur, écart de position ou d'angle qui le déclenche
 const ARRET_S = .12, PORTEE = 20, SAUT = 60;                      // un pied planté ne reste pas plus loin que PORTEE du corps ; au-delà de SAUT dans une image, il a été déplacé d'un coup
 const _c = new THREE.Vector3(), _pole = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -90,7 +91,7 @@ export function createDemarche(object3D, osDe, mesures) {
   // hauteur et de l'assiette quand il change d'état, pour qu'il ne saute pas.
   const pied = () => ({ x: 0, z: 0, y: 0, cap: 0, assiette: 0, pose: true, u: 0, a0: 0, g0: 0, cap0: 0, dy: 0, da: 0 });
   const pieds = { l: pied(), r: pied() };
-  let pret = false, enMarche = false, p = 0, v = 0, baisse = 0, rebond = 0, penche = 0, px = 1, pz = 0, sens = 1, cap = 0, foul = foulee(0), vrille = 0, roulis = 0, vx = 0, vz = 0, mx = 1, mz = 0, immobile = 0, ici = { x: 0, z: 0 };
+  let glisse = 0, pret = false, enMarche = false, p = 0, v = 0, baisse = 0, rebond = 0, penche = 0, px = 1, pz = 0, sens = 1, cap = 0, foul = foulee(0), vrille = 0, roulis = 0, vx = 0, vz = 0, mx = 1, mz = 0, immobile = 0, ici = { x: 0, z: 0 };
 
   const rel = f => { const dx = f.x - ici.x, dz = f.z - ici.z; return [dx * Math.cos(cap) + dz * Math.sin(cap), dx * Math.sin(cap) - dz * Math.cos(cap)]; };
   const poser = (f, a, g) => { f.x = ici.x + a * Math.cos(cap) + g * Math.sin(cap); f.z = ici.z + a * Math.sin(cap) - g * Math.cos(cap); };
@@ -107,11 +108,19 @@ export function createDemarche(object3D, osDe, mesures) {
     pieds,
     get phase() { return p; },
     get vitesse() { return v; },
-    oublier() { pret = false; },
+    oublier() { pret = false; glisse = 0; },
     avancer(dt, e) {
       const dist = Math.hypot(e.dx, e.dz), repos = e.accroupi || e.plie > 6 ? REPOS_BAS : REPOS;
       ici = e; cap = e.cap;
       if (!pret || dist > SAUT) placerTout(repos);
+      // la glissade (sim/glisse.js) : assis sur ses talons, une jambe tendue devant lui, l'autre repliée, le buste en arrière
+      if (e.glisse) {
+        glisse += (1 - glisse) * (1 - Math.exp(-26 * dt)); const k = 1 - Math.exp(-30 * dt);
+        for (const c of noms) { const f = pieds[c], [a, g] = rel(f), q = GLISSADE[c]; f.pose = false; poser(f, mix(Math.max(-10, a), q.a, k), mix(g, q.g, k)); f.cap = cap + mix(angle(f.cap - cap), -q.cap, k); f.y += (q.y - f.y) * k; f.assiette += (q.assiette - f.assiette) * k; f.dy = f.da = 0; }
+        v = dist / Math.max(dt, 1e-3); enMarche = false; baisse *= Math.exp(-20 * dt); vrille *= Math.exp(-20 * dt); roulis *= Math.exp(-20 * dt); px = Math.cos(cap); pz = Math.sin(cap); penche = -GLISSADE.penche * glisse; rebond = 0;
+        return { baisse, penche, px, pz };
+      }
+      if (glisse) { glisse = 0; for (const c of noms) decoller(pieds[c]); }
       // contre un mur, il avance une image sur deux : il garde son pas tant qu'il n'est pas arrêté depuis ARRET_S
       immobile = dist > 1e-4 ? 0 : immobile + dt; const marche = !!e.marche && (enMarche ? immobile < ARRET_S : dist > 1e-4), amorti = 1 - Math.exp(-12 * dt);
       if (dt > 0) v += ((marche ? dist / dt : 0) - v) * (marche ? amorti : 1 - Math.exp(-20 * dt));
@@ -196,7 +205,7 @@ export function createDemarche(object3D, osDe, mesures) {
         const f = pieds[c], h = osDe('thigh_' + c), g = osDe('calf_' + c), os = osDe('foot_' + c), rc = Math.PI / 2 - f.cap, rb = Math.PI / 2 - cap, m = rb + angle(rc - rb) * .55;
         if (h.scale.x === 0) continue;               // jambe perdue
         _c.set(f.x, sol + mesures[c].cheville * ech + f.y, f.z);
-        solveTwoBone(h, g, os, _c, _pole.set(Math.sin(m), .12, Math.cos(m)));   // le genou devant, entre le bassin et la pointe du pied
+        solveTwoBone(h, g, os, _c, _pole.set(Math.sin(m), .12 + 1.5 * glisse, Math.cos(m)));   // le genou devant, entre le bassin et la pointe du pied
         orienter(os, _q.setFromAxisAngle(Y, rc).multiply(_q2.setFromAxisAngle(X, f.assiette)).multiply(mesures[c].plat));
       }
     },

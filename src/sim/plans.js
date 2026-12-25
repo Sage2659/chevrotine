@@ -425,4 +425,45 @@ export const PLANS = [
           pa pa .. fk fk .. PA PA .. ## ma ma .. ce ce
           .. .. .. .. .. .. .. .. .. [] .. .. .. .. cm
           fu fu .. .. .. .. .. ek ek ## rc ct .. em sx`, [['bureaux', 10, 0, 5, 3], ['refuge', 10, 4, 5, 3], ['entrepot', 0, 0, 15, 7]], { tapis: [[10, 4, 2, 1.1, 'natte']], dos: { ma: 'N', sx: 'S', pa: 'N', rk: 'N' } }) } },
+  // ---------- lieux (sim/lieux) : l'école, le motel, l'hôpital de campagne, l'église, la cabine du drive-in, la baraque du chantier ----------
+  { id: 'ecole', taille: [23, 6], pour: ['ecole'], porte: 3, arriere: 1, niveaux: { 0: N(`kl .. tu tu .. .. em ## ej .. TU TU .. .. bi ## cm .. tu tu .. .. ce
+          .. .. .. bu .. .. .. ## .. .. .. BU .. .. .. ## .. .. .. bu .. .. ..
+          be .. be .. be .. .. ## be .. be .. be .. .. ## be .. be .. be .. im
+          .. .. .. .. .. .. .. [] .. .. .. .. .. .. .. [] .. .. .. .. .. .. ..
+          be .. be .. be .. .. ## be .. be .. be .. .. ## be .. be .. be .. ct
+          .. .. .. .. .. .. .. ## .. .. .. .. .. .. .. ## .. .. .. .. .. .. ..`, [['enfant', 0, 0, 7, 6], ['bureaux', 8, 0, 7, 6], ['enfant', 16, 0, 7, 6]], { dos: { be: 'N', bu: 'N', im: 'E', ct: 'E' } }) } },
+  { id: 'traversee', taille: [5, 5], pour: ['traversee'], porte: 2, arriere: 2, niveaux: { 0: [N(`fr kc .. bi pl
+          .. .. .. .. ..
+          cn .. .. tg tg
+          cn .. .. .. ..
+          tv .. .. ct em`, [['cuisine', 0, 0, 2, 2], ['salon', 0, 0, 5, 5]], { tapis: [[2.1, .3, .8, 4.4, 'persan']], dos: { cn: 'W', tg: 'E', tv: 'W' } }), N(`ev cu .. ar co
+          .. .. .. .. ..
+          bf .. .. .. ls
+          .. .. .. .. ls
+          fa tb .. .. cv`, [['chambre', 3, 0, 2, 5], ['salon', 0, 0, 3, 5]], { dos: { bf: 'W', fa: 'W', ls: 'E' } })] } },
+  { id: 'chambre-motel', taille: [3, 4], pour: ['chambreMotel'], porte: 1, arriere: null, niveaux: { 0: [N(`ld ld ar
+          ld ld ..
+          .. .. ..
+          tv .. lw`, [['chambre', 0, 0, 3, 4]], { tapis: [[.8, 2.05, 1.6, .9, 'laine']], dos: { ld: 'N', tv: 'W', lw: 'E' } }), N(`co ld ld
+          .. ld ld
+          .. .. ..
+          lw .. tv`, [['chambre', 0, 0, 3, 4]], { dos: { ld: 'N', tv: 'E', lw: 'W' } })] } },
+  { id: 'couloir-hopital', taille: [11, 5], pour: ['couloirHopital'], porte: 2, arriere: 9, niveaux: { 0: N(`lf .. as .. lf ## lf .. AS .. ap
+          lf .. .. .. lf ## lf .. .. .. ..
+          .. .. .. .. .. [] .. .. .. .. ..
+          ha .. .. .. cp ## kl .. .. .. lf
+          ha .. .. .. cp ## bu bu .. .. lf`, [['pharmacie', 0, 0, 5, 5], ['pharmacie', 6, 0, 5, 5]], { dos: { ha: 'W', cp: 'E', bu: 'S' } }) } },
+  { id: 'eglise', taille: [8, 6], pour: ['eglise'], porte: 3, arriere: 1, niveaux: { 0: N(`pi .. bo tg tg BO .. ml
+          .. .. .. .. .. .. .. ..
+          bt bt bt .. .. BT BT BT
+          .. .. .. .. .. .. .. ..
+          bt bt bt .. .. BT BT BT
+          .. .. .. .. .. .. .. ..`, [['centre', 0, 0, 8, 6]], { tapis: [[3.1, 1.1, 1.8, 4.8, 'persan']], dos: { bt: 'S', pi: 'N', ml: 'N' } }) } },
+  { id: 'cabine', taille: [6, 4], pour: ['cabine'], porte: 3, arriere: 1, niveaux: { 0: N(`kl .. im tv tv em
+          .. .. .. .. .. ..
+          bu bu .. .. ct ..
+          .. .. .. .. .. ..`, [['bureaux', 0, 0, 6, 4]], { dos: { bu: 'N', tv: 'N' } }) } },
+  { id: 'baraque', taille: [5, 3], pour: ['baraque'], porte: 2, arriere: 2, niveaux: { 0: N(`bu bu .. kl ce
+          .. .. .. .. ..
+          em .. .. .. ek`, [['bureaux', 0, 0, 5, 3]], { dos: { bu: 'N', em: 'W', ek: 'E' } }) } },
 ];

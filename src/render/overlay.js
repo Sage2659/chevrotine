@@ -153,7 +153,7 @@ export function createOverlay(canvas, opts = {}) {
     const p = state.player;
     switch (e.type) {
       case 'start':
-        if (state.rogue.abri) { const q = state.rogue.rapporte; banniere(state.map.nom, q && q.nouveau ? `${q.nouveau} vous rejoindra à la base · ${q.n} matériaux mis en sûreté` : q && q.n ? `${q.n} matériau${q.n > 1 ? 'x' : ''} mis en sûreté · dépensez vos dollars, reposez-vous` : 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4); }
+        if (state.rogue.abri) { const q = state.rogue.rapporte, n = state.rogue.bilan; banniere(n ? `${state.map.nom} · NOTE ${n.note}` : state.map.nom, q && q.nouveau ? `${q.nouveau} vous rejoindra à la base · ${q.n} matériaux mis en sûreté` : q && q.n ? `${q.n} matériau${q.n > 1 ? 'x' : ''} mis en sûreté · dépensez vos dollars, reposez-vous` : 'Ici, rien ne vous suit · dépensez vos dollars, reposez-vous', ORANGE, 4); }
         else if (state.rogue.special) banniere(SPECIAUX[state.rogue.special].nom.toUpperCase(), SPECIAUX[state.rogue.special].texte, state.rogue.special === 'maudit' ? ROUGE : JAUNE, 4);
         else if (state.rogue.rang) banniere(state.map.morceau.nom.toUpperCase(), `${state.rogue.quartier > 1 ? `Quartier ${state.rogue.quartier} sur ${QUARTIERS} · ` : ''}${state.rogue.rang} sur ${RANGS} · ${etape(state).texte}`, ORANGE, 2.6);
         else banniere(state.map.nom, etape(state).texte, ORANGE, 3);
@@ -168,6 +168,8 @@ export function createOverlay(canvas, opts = {}) {
       case 'niveau': texteFlottant(e.x, e.y, 'NIVEAU SUPÉRIEUR', JAUNE, 18, 2); return true;
       case 'prime': texteFlottant(p.x, p.y, BONUS[e.id].nom, JAUNE, 18, 1); return true;
       case 'elanPlein': texteFlottant(p.x, p.y, 'À FOND !', ORANGE, 17, .6); return true;
+      case 'zone': if (e.fin) banniere('TOUT EST NETTOYÉ', 'Plus personne debout · trouvez la sortie', VERT, 2.8); else texteFlottant(e.x, e.y, e.cartouches ? `NETTOYÉ · +${e.cartouches} cartouches` : 'NETTOYÉ', VERT, 18, .8); return true;
+      case 'glisse': case 'faucher': case 'esquive': case 'figure': case 'concentration': case 'bilan': return true;
       case 'tombe': texteFlottant(p.x, p.y, 'Vous êtes mort ici, la dernière fois…', '#ffd27a', 16, 1.6); return true;
       case 'tombePrise': texteFlottant(e.x, e.y, `+${e.n} $ · repris à vous-même`, JAUNE, 17, 1); return true;
       case 'pickup': if (e.textes.includes('Sac à dos plein')) texteFlottant(e.x, e.y, 'Sac à dos plein', '#ccc', 14, 0); return true;   // le butin se voit : ses icônes sautent dans les poches (butins.js)

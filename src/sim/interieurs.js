@@ -23,6 +23,7 @@ export const LOIN = 32, ENTRE = 5;                      // cases de vide entre l
 const ETAGE_H = 100;                                 // hauteur d'un étage [unités] (render/interieurs.js : H)
 const PART_CASIER = .13, PART_CAVE = .55;            // part des maisons qui cachent un casier ou une caisse d'armes ; part de celles qui ont une cave, si leur plan en prévoit une
 const FOUILLES = { maison: 4, niveau: 3 };           // au plus tant de meubles à fouiller par niveau ; dans un commerce, tous
+export const BUTIN_MAISONS = { actif: false };       // les maisons sont vides pour l'instant (2026-12-25) : ni meuble à fouiller, ni arme cachée ; les commerces gardent les leurs
 const COUCHES = new Set(['litDouble', 'lit', 'litFer', 'litEnfant', 'litsSuperposes', 'matelas', 'couchette']);   // la tête au mur, pas le côté
 const TOUJOURS = new Set(['casierArmes', 'munitions', 'tiroir']), OPPOSE = { N: 'S', S: 'N', E: 'W', W: 'E' };
 // La caméra regarde du sud-est : contre un mur du sud ou de l’est, un meuble haut cacherait la pièce ; un meuble bas le remplace.
@@ -59,13 +60,13 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
   }
 
   // Pose un niveau dans la grille. porte, arriere : seulement au rez-de-chaussée. Renvoie le bâtiment et ses escaliers (repère du plan).
-  function construire(B, niv, { miroir, porte = null, arriere = null, vitres, maximum, tirage }) {
+  function construire(B, niv, { miroir, porte = null, arriere = null, portes = [], vitres, maximum, tirage }) {
     const [c0, r0, c1, r1] = B.rect, { g } = niv, p = g.length, w = g[0].length, T_ = TOURNE[B.face], cote = k => T_[miroir && (k === 'E' || k === 'W') ? OPPOSE[k] : k];
     const point = (x, y) => { if (miroir) x = w - x; return B.face === 'S' ? [c0 + 1 + x, r0 + 1 + y] : B.face === 'N' ? [c1 - 1 - x, r1 - 1 - y] : B.face === 'E' ? [c0 + 1 + y, r1 - 1 - x] : [c1 - 1 - y, r0 + 1 + x]; };
     const boite = (x, y, l, q) => { const [a, b] = point(x, y), [c, d] = point(x + l, y + q); return [Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)]; }, laCase = (x, y) => boite(x, y, 1, 1).slice(0, 2);
     const jeton = (x, y) => (x < 0 || y < 0 || x >= w || y >= p ? '##' : g[y][x]), vide = (x, y) => jeton(x, y) === '..', mur = (x, y) => jeton(x, y) === '##', melange = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(tirage() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
     remplir(c0, r0, c1 - c0, r1 - r0, CLOISON); remplir(c0 + 1, r0 + 1, c1 - c0 - 2, r1 - r0 - 2, CARRELAGE);
-    B.pieces = niv.pieces.map(([genre, x, y, l, q]) => { const [a, b, d, e] = boite(x, y, l, q); return { genre, rect: [a, b, a + d, b + e] }; }); B.tapis = niv.tapis.map(([x, y, l, q, sorte]) => { const [c, r, a, b] = boite(x, y, l, q); return { c, r, l: a, p: b, sorte }; });
+    B.pieces = niv.pieces.map(([genre, x, y, l, q, nom]) => { const [a, b, d, e] = boite(x, y, l, q); return { genre, rect: [a, b, a + d, b + e], ...(nom && { nom }) }; }); B.tapis = niv.tapis.map(([x, y, l, q, sorte]) => { const [c, r, a, b] = boite(x, y, l, q); return { c, r, l: a, p: b, sorte }; });
     // ---------- les blocs : jetons identiques qui se touchent ----------
     const blocs = [], fait = new Set();
     for (let y = 0; y < p; y++) for (let x = 0; x < w; x++) {
@@ -87,7 +88,7 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
     const marches = {};
     for (const b of blocs) {
       const s = { es: 'monte', tr: 'tremie', tc: 'trappe' }[b.j]; if (!s) continue; const [c, r, l, q] = boite(b.x, b.y, b.l, b.q); b.pris = true; remplir(c, r, l, q, MOBILIER);
-      if (s === 'trappe') { const k = adosser(b), d = libreDevant(b, k); marches.trappe = { haut: [b.x, b.y], pied: d }; B.escaliers.push({ sorte: s, c, r, l, p: q, vers: cote(k) }); continue; }
+      if (s === 'trappe') { const a = adosser(b), k = libreDevant(b, a) ? a : COTES.find(z => libreDevant(b, z)) || a, d = libreDevant(b, k); marches.trappe = { haut: [b.x, b.y], pied: d }; B.escaliers.push({ sorte: s, c, r, l, p: q, vers: cote(k) }); continue; }
       const enX = b.l > 1 || (s === 'tremie' && niv.sens === 'x'), [a, z] = enX ? [[b.x - 1, b.y], [b.x + b.l, b.y]] : [[b.x, b.y - 1], [b.x, b.y + b.q]];
       // l'escalier part de la case libre ; la trémie débouche sur la case où il arrive
       const auBout = s === 'tremie' ? (niv.arrivee && niv.arrivee[0] === a[0] && niv.arrivee[1] === a[1]) : !vide(...z), pied = auBout ? a : z, sens = cote(s === 'tremie' ? (auBout ? (enX ? 'W' : 'N') : enX ? 'E' : 'S') : auBout ? (enX ? 'E' : 'S') : enX ? 'W' : 'N');
@@ -95,7 +96,7 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
     }
     // ---------- portes et fenêtres ----------
     const ouvrir = (k, i) => { const [x, y] = k === 'N' ? [i, -1] : k === 'S' ? [i, p] : k === 'W' ? [-1, i] : [w, i], q = laCase(x, y); poser(...q, CARRELAGE); B.portes.push([...q, cote(k)]); };
-    if (porte !== null) ouvrir('S', porte); if (arriere !== null) Array.isArray(arriere) ? ouvrir(...arriere) : ouvrir('N', arriere);
+    if (porte !== null) ouvrir('S', porte); if (arriere !== null) Array.isArray(arriere) ? ouvrir(...arriere) : ouvrir('N', arriere); for (const q of portes) ouvrir(...q);
     const porteEn = ([c, r]) => B.portes.some(o => Math.abs(o[0] - c) + Math.abs(o[1] - r) < 2), derriere = new Map();
     for (const b of blocs) if (!b.pris) { let d = JETONS[b.j.toLowerCase()]; b.dos = adosser(b, d[0]); const vu = cote(b.dos), petit = PLUS_BAS[b.j.toLowerCase()]; if (petit && b.l * b.q === 1 && (vu === 'S' || vu === 'E')) { b.j = petit; d = JETONS[petit]; } b.sorte = d[0]; b.fouille = d[1]; for (let y = b.y; y < b.y + b.q; y++) for (let x = b.x; x < b.x + b.l; x++) derriere.set(x + ',' + y, b); } else for (let y = b.y; y < b.y + b.q; y++) for (let x = b.x; x < b.x + b.l; x++) derriere.set(x + ',' + y, b);
     if (B.etage !== -1) for (const k of COTES) if (vitres.includes(cote(k))) {
@@ -137,21 +138,22 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
     un(a, b, monter); un(b, a, descendre);
   }
 
-  function batir({ type, c0, r0, w, h, face, genres = null, enseigne = null, couleur = null, haut = 1, arriere = true, vitres = 'NSEW' }) {
+  // plan : le sien, tout dessiné (lieux/dedans.js), avec miroir s'il est retourné ; rien ne s'y fouille.
+  function batir({ type, c0, r0, w, h, face, genres = null, enseigne = null, couleur = null, haut = 1, arriere = true, vitres = 'NSEW', plan: donne = null, miroir: retourne = false }) {
     const enX = face === 'N' || face === 'S', W = (enX ? w : h) - 2, P = (enX ? h : w) - 2, tirage = graine(Math.floor(rng() * 4294967296)), rect = [c0, r0, c0 + w, r0 + h];
     const neuf = plus => ({ type, plan: plan.id, rect, face, haut, couleur: B0.couleur, toit: B0.toit, style: B0.style, portes: [], fenetres: [], cloisons: [], passages: [], pieces: [], tapis: [], meubles: [], escaliers: [], fouilles: [], libres: [], enseigne, ...plus });
-    const plan = choisir({ type, genres, haut }, W, P, tirage), B0 = { couleur: couleur || unDe(MURS[type]), toit: unDe(TOITS), style: Math.floor(tirage() * 1e6) }, miroir = tirage() < .35;
+    const plan = donne || choisir({ type, genres, haut }, W, P, tirage), B0 = { couleur: couleur || unDe(MURS[type]), toit: unDe(TOITS), style: Math.floor(tirage() * 1e6) }, miroir = donne ? retourne : tirage() < .35, sansButin = !!donne || (!enseigne && !BUTIN_MAISONS.actif);
     // ---------- quels niveaux ? ----------
     const monte = [], unSeul = (k, n) => ({ ...(Array.isArray(n) ? n[Math.floor(tirage() * n.length)] : n), rang: k });
     for (let k = 1; k < haut && plan.niveaux[k]; k++) { const o = reserver(w, h); if (!o) break; monte.push({ etage: k, o, niv: unSeul(k, plan.niveaux[k]) }); }
     let cave = null; if (plan.niveaux[-1] && tirage() < PART_CAVE) { const o = reserver(w, h); if (o) cave = { etage: -1, o, niv: unSeul(-1, plan.niveaux[-1]) }; }
     const sans = plan.sans || {}, change = (etages_, caves) => ({ ...(etages_ ? {} : { es: sans.es || '..' }), ...(caves ? {} : { tc: sans.tc || '..' }) });
-    const B = neuf({}), maximum = enseigne ? 9 : FOUILLES.maison, bas = construire(B, tailler(plan, unSeul(0, plan.niveaux[0]), W, P, change(monte.length, cave)), { miroir, porte: W > plan.taille[0] && plan.elargir ? decaler(plan, plan.porte, W) : plan.porte, arriere: !arriere ? null : typeof plan.arriere === 'number' && W > plan.taille[0] && plan.elargir ? decaler(plan, plan.arriere, W) : plan.arriere, vitres, maximum, tirage });
+    const B = neuf(donne ? { dedale: true, fermee: 1e-9 } : {}), maximum = sansButin ? 0 : enseigne ? 9 : FOUILLES.maison, bas = construire(B, tailler(plan, unSeul(0, plan.niveaux[0]), W, P, change(monte.length, cave)), { miroir, porte: W > plan.taille[0] && plan.elargir ? decaler(plan, plan.porte, W) : plan.porte, arriere: !arriere ? null : typeof plan.arriere === 'number' && W > plan.taille[0] && plan.elargir ? decaler(plan, plan.arriere, W) : plan.arriere, portes: plan.portes, vitres, maximum, tirage });
     liste.push(B); let dessous = { zone: 0, ...bas }; const faits = [bas];
     const poserNiveau = ({ etage, o: [a, b], niv }, dernier, arrivee) => {
       const N = neuf({ rect: [a, b, a + w, b + h], etage, parent: B, enseigne: null, zone: zone0 + zones.length }); zones.push({ id: etage < 0 ? 'cave' : 'etage', nom: etage < 0 ? 'LA CAVE' : etage > 1 ? 'LE DEUXIÈME ÉTAGE' : 'L’ÉTAGE', rect: N.rect, noir: etage < 0, maison: true, de: B.rect });
       const n = tailler(plan, niv, W, P, etage < 0 ? {} : change(!dernier, false)); if (arrivee) { n.arrivee = arrivee.haut; n.sens = arrivee.enX ? 'x' : 'y'; }
-      const f = construire(N, n, { miroir, vitres: 'NSEW', maximum: FOUILLES.niveau, tirage }); niveaux.push(N); faits.push(f); return { zone: N.zone, ...f };
+      const f = construire(N, n, { miroir, vitres: 'NSEW', maximum: sansButin ? 0 : FOUILLES.niveau, tirage }); niveaux.push(N); faits.push(f); return { zone: N.zone, ...f };
     };
     monte.forEach((k, i) => {
       const e = dessous.marches.monte, la = poserNiveau(k, i === monte.length - 1, e);
@@ -161,7 +163,7 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
       const t = bas.marches.trappe, la = poserNiveau(cave, false, null), e = la.marches.monte;
       relier({ zone: la.zone, pied: la.centre(e.pied), marche: la.centre(e.haut) }, { zone: 0, pied: bas.centre(t.pied), marche: bas.centre(t.haut) }, ['Remonter au', 'rez-de-chaussée', 'MONTER'], ['Descendre à', 'la cave', 'DESCENDRE'], true);
     }
-    if (!enseigne && tirage() < PART_CASIER) for (const f of faits.slice().reverse()) if (f.cacher()) break;   // le plus loin de la porte : à la cave, sinon à l'étage
+    if (!enseigne && !sansButin && tirage() < PART_CASIER) for (const f of faits.slice().reverse()) if (f.cacher()) break;   // le plus loin de la porte : à la cave, sinon à l'étage
     return B;
   }
   const decaler = (plan, k, W) => { const l = [].concat(plan.elargir[0]); for (let n = 0; n < W - plan.taille[0]; n++) if (l[n % l.length] < k) k++; return k; };

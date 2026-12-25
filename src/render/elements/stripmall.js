@@ -29,7 +29,7 @@ export const stripmall = {
     return state => e.files.forEach((f, i) => {
       if (!f.sens) return; let o = tombes.get(i); const [sx, sy] = f.sens;
       if (!o) {
-        const decor = K.scene.getObjectByName('stripmall'), B = decor ? f.cases.flatMap(([c, r]) => effacerCase(decor, c, r)) : [], [c, r] = f.cases[0], x = (c + .5 + sx * .36) * T, z = (r + .5 + sy * .36) * T; o = K.pivot(x, 0, z, K.monde);
+        const decor = K.scene.getObjectByName(K.map.plan.lieux ? 'lieux' : 'stripmall'), B = decor ? f.cases.flatMap(([c, r]) => effacerCase(decor, c, r)) : [], [c, r] = f.cases[0], x = (c + .5 + sx * .36) * T, z = (r + .5 + sy * .36) * T; o = K.pivot(x, 0, z, K.monde);
         if (B.length) K.lot(B.map(([a, y, b, w, h, d, k]) => [a + w / 2 - x, y, b + d / 2 - z, w, h, d, k]), o); tombes.set(i, o);
       }
       const a = f.tombe * 1.36; if (sx) o.rotation.z = -sx * a; else o.rotation.x = sy * a; o.position.y = f.tombe * 6;

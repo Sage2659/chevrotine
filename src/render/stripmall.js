@@ -118,7 +118,7 @@ export function createStripmall(scene) {
 
   return {
     get sombre() { return sombre; }, get eclaire() { return eclaire; },
-    preparer(m) { retirer(); if (m.plan && m.id === 'stripmall') construire(m); },
+    preparer(m) { retirer(); if (m.plan && !m.plan.lieux && m.id === 'stripmall') construire(m); },
     sync(state, dt) {
       const r = state.rogue; if (!g || !r || state.map !== map) { sombre = eclaire = 0; return; }
       t += dt;

@@ -659,6 +659,8 @@ export function createFx(scene, opts = {}) {
           const f = e.force; secouer(e.quoi === 'mur' ? 5 + 6 * f : 4); eclabousser(e.x, 42, e.y, Math.round(4 + 8 * f), 20, 130, 130, 2.8, sangDe('zombie'), e.ang + Math.PI, 1.2); if (e.quoi === 'mur') { gerbe('fumee', e.x, 26, e.y, 6, 20, 80, 30, .7, 7, GRIS); decal(decSang, e.x, e.y, 30 + 26 * f, alea() * 6.28, solDe('zombie')); }
         }
         else if (e.type === 'horde') secouer(6 + 2 * Math.min(5, e.niveau));   // le sol tremble sous la déferlante
+        else if (e.type === 'glisse') gerbe('fumee', e.x, 5, e.y, 7, 20, 90, 26, .7, 8, GRIS, e.ang + Math.PI, .5);
+        else if (e.type === 'faucher') { secouer(6); gerbe('fumee', e.x, 8, e.y, 4, 20, 80, 30, .6, 6, GRIS); }
         else if (e.type === 'coupPied') { if (e.hits > 0) secouer(6);
         } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, e.h || (b ? b.y : HAUT_DEFAUT)); }
         else if (e.type === 'hit') {

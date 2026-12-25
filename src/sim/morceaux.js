@@ -68,11 +68,11 @@ function bandes(map) {
 }
 
 // ---------- un morceau ----------
-function masque(map, rect) {
+function masque(map, rect, rects = null) {
   const { cols, rows } = map, D = new Uint8Array(cols * rows).fill(1), T = map.tile;
   const remplir = (q, v) => { for (let r = q[1]; r < q[3]; r++) for (let c = q[0]; c < q[2]; c++) D[r * cols + c] = v; };
   const chez = p => D[Math.floor(p[1] / T) * cols + Math.floor(p[0] / T)] === 0;
-  remplir(rect, 0);
+  if (rects) for (const q of rects) remplir(q, 0); else remplir(rect, 0);
   for (const q of [...(map.interieurs || []).map(b => b.rect), map.magasin, map.camp].filter(Boolean)) {
     if (q[2] <= rect[0] || q[0] >= rect[2] || q[3] <= rect[1] || q[1] >= rect[3]) continue;
     remplir(q, dansRect(rect, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2) ? 0 : 1);
@@ -116,6 +116,13 @@ function etudier(map, rect) {
   return { D, atteint: D0, arrivee: mieux.s, sortie: mieux.e, long: mieux.long };
 }
 
+// Une bande de lieux (lieux.js) : ses rectangles, son arrivée et sa sortie sont connus ; il n'y a que le chemin à mesurer.
+export function etudierBande(map, rects, { arrivee, sortie, ...plus }) {
+  const rect = [0, 1].map(i => Math.min(...rects.map(q => q[i]))).concat([2, 3].map(i => Math.max(...rects.map(q => q[i])))), D = masque(map, rect, rects), T = map.tile, atteint = distances(map, D, arrivee.k);
+  const dedans = map.conteneurs.filter(c => D[Math.floor(c.y / T) * map.cols + Math.floor(c.x / T)] === 0), sortes = new Set(dedans.map(c => c.sorte));
+  return { ...plus, rect, n: dedans.filter(c => (c.butin && c.butin.length) || c.arme).length, tresors: TRESORS.filter(([, s]) => s.some(x => sortes.has(x))).map(([n]) => n), etude: { D, atteint, arrivee, sortie, long: atteint[sortie.k] } };
+}
+
 const NOMS = {
   suburbs(map, dans) {
     const B = map.blocs.filter(b => dans((b.ox + 12) * map.tile, (b.oy + 12) * map.tile)), lieu = B.map(b => b.lieu).find(Boolean), d = B.length ? B[0].district : '';
@@ -152,8 +159,8 @@ export function decouper(map) {
   return (map.morceaux = l);
 }
 // Le premier : jamais un morceau infesté, s'il y en a d'autres.
-export function premier(map) { const l = decouper(map), doux = l.filter(m => m.danger < 3), q = doux.length ? doux : l; return q[Math.floor(graine((map.seed || 0) + 77)() * q.length)]; }
-export function aChoisir(map, pris, rng) { return melange(rng, map.morceaux.filter(m => !pris.includes(m.id))).slice(0, 3); }
+export function premier(map) { const l = decouper(map).filter((m, _, t) => !t[0].rang || m.rang === 1), doux = l.filter(m => m.danger < 3), q = doux.length ? doux : l; return q[Math.floor(graine((map.seed || 0) + 77)() * q.length)]; }
+export function aChoisir(map, pris, rng, rang = 0) { return melange(rng, map.morceaux.filter(m => !pris.includes(m.id) && (!m.rang || !rang || m.rang === rang))).slice(0, 3); }
 
 // ---------- la partie ----------
 // special : un quartier spécial (speciaux.js), que la partie installe à l'arrivée.
@@ -202,11 +209,26 @@ function fermer(map, D, sortie) {
   }
 }
 
+// Dans un grand bâtiment (lieux/dedans.js) : du monde dans chaque pièce, selon sa taille, tournés à peu près du même côté ; personne dans l'entrée.
+export const FOULE_DEDANS = 2, FOULE_MAX = 60;
+function peuplerPieces(map, D, depuis, rng, espece, n) {
+  const { cols, tile: T } = map, out = map.tout.zombies.filter(q => D[Math.floor(q.y / T) * cols + Math.floor(q.x / T)] === 0 && (q.mort || q.fixe)), b = map.interieurs.find(q => q.dedale && D[(q.rect[1] + 1) * cols + q.rect[0] + 1] === 0), salles = [];
+  for (const { rect: [c0, r0, c1, r1] } of b ? b.pieces : []) {
+    const l = []; for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) { const k = r * cols + c; if (depuis[k] >= 14 && depuis[k] < 1e6) l.push(k); }
+    if (l.length > 8) salles.push({ l, poids: Math.sqrt(l.length) * (.7 + rng() * .7) });
+  }
+  const total = salles.reduce((s, q) => s + q.poids, 0); salles.forEach((q, i) => {
+    const m = Math.max(1, Math.round(n * q.poids / total)), ang = rng() * Math.PI * 2; for (let j = 0; j < m; j++) { const k = q.l[Math.floor(rng() * q.l.length)], t = espece(); out.push({ x: (k % cols + .5) * T, y: (Math.floor(k / cols) + .5) * T, type: t, ang: ang + (rng() - .5) * 1.8, groupe: i + 1 }); }
+  });
+  return out;
+}
+
 // Des zombies en nombre compté : une ou plusieurs meutes, des petits groupes, le reste esseulé ; un sur cinq environ dans les maisons.
 function peupler(map, m, D, rng, rang, quartier) {
   const { cols, tile: T } = map, g = base(map), z = deRue(map), depuis = distances(map, D, Math.floor(map.start[1] / T) * cols + Math.floor(map.start[0] / T)), espece = createEspeces(rng, map.id, quartier + (rang - 1) * .5);
   let fin = 0; for (const k of depuis.file) fin = Math.max(fin, depuis[k]);
   const dehors = depuis.file.filter(k => depuis[k] >= 11 && DEHORS.includes(g[k])), chezEux = depuis.file.filter(k => depuis[k] >= 7 && g[k] === CARRELAGE), out = [], centres = [];
+  if (m.dedans) return peuplerPieces(map, D, depuis, rng, espece, Math.min(FOULE_MAX, Math.round(combien(rang, quartier, m.danger) * FOULE_DEDANS)));
   const n = combien(rang, quartier, m.danger), point = k => [(k % cols + .5) * T, (Math.floor(k / cols) + .5) * T], libre = (x, y) => { const k = Math.floor(y / T) * cols + Math.floor(x / T); return depuis[k] >= 0; };
   const placer = (taille, pres, loin) => {
     if (!dehors.length) return 0;
@@ -227,7 +249,7 @@ function peupler(map, m, D, rng, rang, quartier) {
   let dormeurs = 0;
   for (const q of map.tout.zombies) {
     const c = Math.floor(q.x / T), r = Math.floor(q.y / T); if (D[r * cols + c]) continue;
-    if (q.mort || (q.type === 'pillard' && map.camp)) out.push(q);
+    if (q.mort || q.fixe || (q.type === 'pillard' && map.camp)) out.push(q);
     else if (!dansRect(z, c, r) && q.dort && dormeurs++ < 10) out.push(q);
   }
   return out;

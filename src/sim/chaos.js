@@ -59,7 +59,7 @@ const FLAMMES = { brasero: [30, .5], citerne: [40, 1.6] };   // hauteur [u], for
 export function semerChaos(map, seed = 1, quartier = 1) {
   const C = CARTES[map.id]; if (!C) return map;
   const rng = graine((seed ^ 0x5bd1e995) >>> 0), { cols, rows, grid, tile: T } = map, D = map.decors || (map.decors = []);
-  const dessous = map.dessous = new Map(), feux = map.feux = [], taches = map.taches = [], bas = map.zones ? map.zones[0].rect : [0, 0, cols, rows]; map.sale = C.sale;
+  const dessous = map.dessous = map.dessous || new Map(), feux = map.feux = [], taches = map.taches = [], bas = map.zones ? map.zones[0].rect : [0, 0, cols, rows]; map.sale = C.sale;
   const lire = (c, r) => (c < bas[0] || r < bas[1] || c >= bas[2] || r >= bas[3] ? -1 : grid[r * cols + c]), libre = t => TOUT.includes(t), unDe = l => l[Math.floor(rng() * l.length)];
   const alea = (a, b) => a + rng() * (b - a);
   // dedans : là où l'on vit ou ce qui a déjà son décor

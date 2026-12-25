@@ -18,7 +18,7 @@ export const COULEURS = ['#2f5f9e', '#d9d9d9', '#3c3f45', '#5f7d4a', '#8c8f94', 
 export const COULEUR_PICKUP = '#b83a32';
 
 // Conteneurs : nom affiché, bruit [m], chance d'alarme ; duree [s] : seulement les gestes qui prennent du temps (le butin, lui, est immédiat).
-export const MUNITIONS_X = 1.7;                      // cartouches et balles : le butin des tables ci-dessous, multiplié
+export const MUNITIONS_X = 1.7, CARTOUCHES_X = 4;                      // cartouches et balles : le butin des tables ci-dessous, multiplié
 export const SORTES = {
   voiture: { nom: 'le coffre', bruit: 8, alarme: .12 },
   placard: { nom: 'le placard', bruit: 2 },
@@ -177,8 +177,8 @@ export function chantier(rng, cols, rows, measureText) {
       default: break;
     }
     // des munitions en abondance : il y en a toujours dans une caisse ou un coffre de voiture
-    for (const o of b) if (o.k === 'cartouches') o.n = Math.round(o.n * MUNITIONS_X) + 1; else if (o.k === 'balles') o.n = Math.round(o.n * MUNITIONS_X);
-    if ((sorte === 'caisse' || sorte === 'voiture') && !b.some(o => o.k === 'cartouches')) b.unshift(conteneurs.length % 2 ? { k: 'balles', n: 10 } : { k: 'cartouches', n: 4 });
+    for (const o of b) if (o.k === 'cartouches') o.n = Math.round(o.n * CARTOUCHES_X) + 2; else if (o.k === 'balles') o.n = Math.round(o.n * MUNITIONS_X);
+    if ((sorte === 'caisse' || sorte === 'voiture') && !b.some(o => o.k === 'cartouches')) b.unshift(conteneurs.length % 2 ? { k: 'balles', n: 10 } : { k: 'cartouches', n: 10 });
     return b;
   }
 

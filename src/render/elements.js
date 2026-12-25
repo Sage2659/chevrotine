@@ -9,9 +9,10 @@ import { stripmall } from './elements/stripmall.js';
 import { tripledeckers } from './elements/tripledeckers.js';
 import { downtown } from './elements/downtown.js';
 import { port } from './elements/port.js';
+import { lieux } from './elements/lieux.js';
 import { alea, maillage } from './decor.js';
 
-const MODELES = { ...suburbs, ...stripmall, ...tripledeckers, ...downtown, ...port };
+const MODELES = { ...suburbs, ...stripmall, ...tripledeckers, ...downtown, ...port, ...lieux };
 const PRES = 1500, FLAQUES = 96, BOUFFEES = 220, PAR_NUAGE = 54, ECLAIRS = 48;
 const GLISSANT = { essence: ['#1a1420', .72], glace: ['#cfeaf5', .6] };
 

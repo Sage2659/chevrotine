@@ -16,6 +16,41 @@ const NOIR = '#25272b', NOIR_2 = '#34373d', MARCHE = '#a59a86';
 const PLANCHE = ['#7a5a38', '#6e5032', '#86653f'], ZINC = '#8b9297';
 const VISEURS = 24, MORCEAU = 26 * T;                // traits de visée montrés à la fois ; côté d'un lot de décor [u]
 
+// Escalier de secours : paliers noirs à chaque étage, volées en biais, l'échelle qui descend jusqu'au trottoir et passe l'acrotère.
+export function secours(B, { c, r, l, echelle }) {
+  const Z = (r + 7) * T, x0 = (echelle - 1) * T - 10, W = 2.4 * T, P = 24;
+  for (const y of [54, 90, 126]) {
+    B.push([x0, y - 2, Z, W, 2.5, P, NOIR_2]);
+    for (const h of [8, 16]) B.push([x0, y + h, Z + P - 2, W, 2, 2, NOIR], [x0 + W - 2, y + h, Z, 2, 2, P, NOIR]);
+    for (let x = x0; x < x0 + W; x += 14) B.push([x, y, Z + P - 2, 2, 17, 2, NOIR]);
+    if (y > 54) for (let i = 0; i < 9; i++) B.push([x0 + 12 + i * 7, y - 36 + i * 4, Z + 5, 8, 2, 12, NOIR]);
+    B.push([x0 + 4, y - 14, Z, 2, 13, 2, NOIR], [x0 + W - 6, y - 14, Z, 2, 13, 2, NOIR]);
+  }
+  const ex = echelle * T + T / 2; for (const s of [-9, 7]) B.push([ex + s, 2, Z + P, 2.5, 56, 2.5, NOIR], [ex + s, 126, Z + 4, 2.5, 32, 2.5, NOIR]);
+  for (let y = 8; y < 56; y += 7) B.push([ex - 8, y, Z + P, 16, 2, 2.5, '#d8a83a']);   // barreaux jaunes : c'est là qu'on monte
+}
+export const palissades = (B, l) => { for (const [c, r] of l) {
+  for (let i = 0; i < 5; i++) B.push([c * T + i * 9.6 + .4, 0, r * T + 21, 8.8, 50 + Math.floor(alea(c, r, i) * 3) * 3, 3, PLANCHE[Math.floor(alea(c, i, r) * 3)]]);
+  for (const y of [14, 38]) B.push([c * T, y, r * T + 24, T, 4, 3, PLANCHE[1]]);
+} };
+// Gyrophares : une barre rouge et bleue sur le toit des voitures de police (liste : leurs rangs) → [{ n, gr, rouge, bleu }] ; clignoter : à chaque image.
+export function gyrophares(g, m, liste) {
+  const gyros = [];
+  const poses = poseVoitures(m);
+  for (const n of liste) {
+    const q = poses[n], h = MODELES[q.modele].toit * VOXEL_U, gr = new THREE.Group();
+    const piece = (x, y, z, w, hh, d, couleur, lumineux) => { const e = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), percer(lumineux ? new THREE.MeshBasicMaterial({ color: couleur }) : new THREE.MeshLambertMaterial({ color: couleur }))); e.position.set(x, y, z); e.castShadow = !lumineux; gr.add(e); return e; };
+    const L = q.L, l = 24 * VOXEL_U; piece(0, h + 1, 0, 7, 3, 32, NOIR, false);
+    const rouge = piece(0, h + 4, -9, 6, 5, 13, '#ff3a2e', true), bleu = piece(0, h + 4, 9, 6, 5, 13, '#3a6aff', true);
+    for (const s of [-1, 1]) piece(0, 15, s * (l / 2 + .4), L * .34, 13, 1.4, '#23262b', false);   // portières noires
+    gr.position.set(q.x, 0, q.y); gr.rotation.y = -q.ang; g.add(gr); gyros.push({ n, gr, rouge, bleu });
+  }
+  return gyros;
+}
+export function clignoter(gyros, state, t) {
+  for (const q of gyros) { const mort = state.cars[q.n].wreck, a = t * 2.2 % 1 < .5; q.rouge.material.color.set(mort ? '#2a1512' : a ? '#ff3a2e' : '#5a1512'); q.bleu.material.color.set(mort ? '#12162a' : a ? '#141f4a' : '#4a7aff'); }
+}
+
 export function createTripledeckers(scene) {
   let g = null, map = null, tr = false, feu = null, gyros = [], t = 0;
   const viseurs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(.5, 0, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), VISEURS);
@@ -23,20 +58,6 @@ export function createTripledeckers(scene) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _x = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
 
   function retirer() { if (!g) return; detruire(scene, g); g = map = feu = null; gyros = []; }
-
-  // Escalier de secours : paliers noirs à chaque étage, volées en biais, l'échelle qui descend jusqu'au trottoir et passe l'acrotère.
-  function secours(B, { c, r, l, echelle }) {
-    const Z = (r + 7) * T, x0 = (echelle - 1) * T - 10, W = 2.4 * T, P = 24;
-    for (const y of [54, 90, 126]) {
-      B.push([x0, y - 2, Z, W, 2.5, P, NOIR_2]);
-      for (const h of [8, 16]) B.push([x0, y + h, Z + P - 2, W, 2, 2, NOIR], [x0 + W - 2, y + h, Z, 2, 2, P, NOIR]);
-      for (let x = x0; x < x0 + W; x += 14) B.push([x, y, Z + P - 2, 2, 17, 2, NOIR]);
-      if (y > 54) for (let i = 0; i < 9; i++) B.push([x0 + 12 + i * 7, y - 36 + i * 4, Z + 5, 8, 2, 12, NOIR]);
-      B.push([x0 + 4, y - 14, Z, 2, 13, 2, NOIR], [x0 + W - 6, y - 14, Z, 2, 13, 2, NOIR]);
-    }
-    const ex = echelle * T + T / 2; for (const s of [-9, 7]) B.push([ex + s, 2, Z + P, 2.5, 56, 2.5, NOIR], [ex + s, 126, Z + 4, 2.5, 32, 2.5, NOIR]);
-    for (let y = 8; y < 56; y += 7) B.push([ex - 8, y, Z + P, 16, 2, 2.5, '#d8a83a']);   // barreaux jaunes : c'est là qu'on monte
-  }
 
   function immeuble(B, b) {
     const { c, r, l, sorte, echelle } = b, X = c * T, Z = (r + 7) * T, W = l * T;
@@ -48,11 +69,6 @@ export function createTripledeckers(scene) {
     } else { const x = X + (l / 2 - 1) * T; B.push([x - 26, 46, Z, 52, 5, 20, '#4c5a4a'], [x - 24, 0, Z, 48, 5, 16, MARCHE]); }
     if (echelle >= 0) secours(B, b);
   }
-
-  const palissades = (B, l) => { for (const [c, r] of l) {
-    for (let i = 0; i < 5; i++) B.push([c * T + i * 9.6 + .4, 0, r * T + 21, 8.8, 50 + Math.floor(alea(c, r, i) * 3) * 3, 3, PLANCHE[Math.floor(alea(c, i, r) * 3)]]);
-    for (const y of [14, 38]) B.push([c * T, y, r * T + 24, T, 4, 3, PLANCHE[1]]);
-  } };
 
   function terrain(B, [c0, r0, c1, r1], grilles) {
     const tex = maillage(), mat = percer(new THREE.MeshLambertMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
@@ -87,16 +103,7 @@ export function createTripledeckers(scene) {
     const T0 = P.terrain; terrain(lot(T0[0], T0[1]), T0, P.grilles); camp(lot(m.plan.brasero[0], m.plan.brasero[1]), P);
     for (const B of lots.values()) if (B.length) semer(g, B, { tr, horsChamp: true }); for (const B of murs.values()) semer(g, B, { tr, horsChamp: true, attache: true });
     ecriteau(P);
-    // gyrophares : une barre rouge et bleue sur le toit des voitures de police
-    const poses = poseVoitures(m);
-    for (const n of P.police) {
-      const q = poses[n], h = MODELES[q.modele].toit * VOXEL_U, gr = new THREE.Group();
-      const piece = (x, y, z, w, hh, d, couleur, lumineux) => { const e = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), percer(lumineux ? new THREE.MeshBasicMaterial({ color: couleur }) : new THREE.MeshLambertMaterial({ color: couleur }))); e.position.set(x, y, z); e.castShadow = !lumineux; gr.add(e); return e; };
-      const L = q.L, l = 24 * VOXEL_U; piece(0, h + 1, 0, 7, 3, 32, NOIR, false);
-      const rouge = piece(0, h + 4, -9, 6, 5, 13, '#ff3a2e', true), bleu = piece(0, h + 4, 9, 6, 5, 13, '#3a6aff', true);
-      for (const s of [-1, 1]) piece(0, 15, s * (l / 2 + .4), L * .34, 13, 1.4, '#23262b', false);   // portières noires
-      gr.position.set(q.x, 0, q.y); gr.rotation.y = -q.ang; g.add(gr); gyros.push({ n, gr, rouge, bleu });
-    }
+    gyros = gyrophares(g, m, P.police);
   }
   function ecriteau(P) {                             // à l'entrée du camp
     const x = (P.bidons[0] - 1.7) * T, z = (P.brasero[1] + 4.6) * T;
@@ -118,14 +125,11 @@ export function createTripledeckers(scene) {
   }
 
   return {
-    preparer(m) { retirer(); viseurs.count = 0; viseurs.visible = false; if (m.plan && m.id === 'tripledeckers') construire(m); },
+    preparer(m) { retirer(); viseurs.count = 0; viseurs.visible = false; if (m.plan && !m.plan.lieux && m.id === 'tripledeckers') construire(m); },
     sync(state, dt) {
-      if (!g || state.map !== map) return;
-      t += dt; viser(state);
+      t += dt; if (state.rogue && state.rogue.pillards) viser(state); else viseurs.visible = false; if (!g || state.map !== map) return;
       const f = .75 + .25 * Math.sin(t * 13) * Math.sin(t * 7.3); feu.material.color.setScalar(f + .15);
-      for (const q of gyros) {
-        const mort = state.cars[q.n].wreck, a = t * 2.2 % 1 < .5; q.rouge.material.color.set(mort ? '#2a1512' : a ? '#ff3a2e' : '#5a1512'); q.bleu.material.color.set(mort ? '#12162a' : a ? '#141f4a' : '#4a7aff');
-      }
+      clignoter(gyros, state, t);
     },
   };
 }

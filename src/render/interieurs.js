@@ -199,7 +199,7 @@ export function createInterieurs(scene) {
       for (const o of liste) {
         if (o.jour) o.jour.material.color.setScalar(clarte);
         if (o.b.parent) { o.G.visible = o.b === ici; if (o.b === ici) { if (ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; } if (o.flammes) o.flammes.material.color.setScalar(feu); } continue; }   // un étage : rien que celui où il est
-        const but = o.b === ici || o.b.rase || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici; o.coque.visible = !(o.dalle.visible = o.b.masse);
+        const but = o.b === ici || o.b.rase || o.b.dedale || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici && !o.b.dedale; o.coque.visible = !(o.dalle.visible = o.b.masse);
         o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.jour) o.jour.visible = o.interieur.visible; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
         if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
         if (o !== ouvert) eclaircir(o, 1 + Math.max(o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));

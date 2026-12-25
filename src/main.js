@@ -62,6 +62,7 @@ import { createCartePlein } from './render/cartePlein.js';
 import { createAbri } from './render/abri.js';
 import { createStripmall } from './render/stripmall.js';
 import { createTripledeckers } from './render/tripledeckers.js';
+import { createLieux } from './render/lieux.js';
 import { createDowntown } from './render/downtown.js';
 import { createPort } from './render/port.js';
 import { createAlarmes } from './render/alarmes.js';
@@ -156,7 +157,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), speciaux = createSpeciaux(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), ouvertures = createOuvertures(), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
+  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), speciaux = createSpeciaux(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), lieux = createLieux(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), ouvertures = createOuvertures(), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall', 'lieux'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
@@ -195,7 +196,7 @@ try {
       if (state.rogue) { poserTombe(state, tombeau.lire()); speciaux.preparer(state, pack); }
       input.roguelite = !!state.rogue;
       if (state.rogue && !lampe) lampe = createLampe(view.scene);   // avant la préparation des shaders
-      conteneurs.preparer(state); abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state); morceaux.preparer(monde.map);   // leur décor, ou rien ailleurs
+      conteneurs.preparer(state); abri.preparer(monde.map, pack); stripmall.preparer(monde.map); tripledeckers.preparer(monde.map); downtown.preparer(monde.map); port.preparer(monde.map); lieux.preparer(monde.map); alarmes.preparer(monde.map); interieurs.preparer(monde.map); chaos.preparer(monde.map); casse.preparer(state); elements.preparer(state); morceaux.preparer(monde.map);   // leur décor, ou rien ailleurs
       chauffer();
     },
     abandonner() { boutique.fermer(state); butin.fermer(state); choix.fermer(); prime.fermer(); inventaire.fermer(); nouvellePartie(state, monde.map, modules); fondT = 0; input.roguelite = false; carte.fermer(); },
@@ -274,7 +275,7 @@ try {
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
-    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); speciaux.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); ouvertures.sync(state, dt); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
+    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); speciaux.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); lieux.sync(state, dtMonde); alarmes.sync(state, dtMonde); ouvertures.sync(state, dt); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
     { const k = Math.min(1, dt * VISER.vite); mire += ((enJoue ? 1 : 0) - mire) * k; if (mire < .002) mire = 0; mireX += (Math.cos(p.angle) - mireX) * k; mireY += (Math.sin(p.angle) - mireY) * k; }
 
@@ -288,7 +289,7 @@ try {
       if (change && p.marches) view.decaler(p.x - ouEtait[0] - (p.z0 - ouEtait[2]) * EN_L_AIR, p.y - ouEtait[1] - (p.z0 - ouEtait[2]) * EN_L_AIR);   // dans l'escalier, d'un étage à l'autre : aucune coupure
       ouEtait[0] = p.x; ouEtait[1] = p.y; ouEtait[2] = p.z0; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui
     let manque = 0;
-    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave);   // l'heure se lit dans la lumière
+    if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, lieux.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave);   // l'heure se lit dans la lumière
     voile.sync(view, interieurs, manque, ouvertures.jours);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
@@ -352,7 +353,7 @@ try {
         entree = { joueurs: [cmd, c2], vueL: cmd.vueL, vueH: cmd.vueH };
       }
       if (cmd.sac && state.rogue && !panneauOuvert()) inventaire.basculer(state);
-      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
+      if (panneauOuvert()) Object.assign(cmd, { moveX: 0, moveY: 0, fire: false, reload: false, laser: false, grenade: false, pied: false, crosse: false, cac: false, vise: false, lancer: false, achever: false, ralentir: false, weaponStep: 0, weaponIndex: null, accroupi: false, lampe: false, soigner: false, carte: false, interagir: false });
       enJoue = !!cmd.vise && !state.over && J.length < 2;
       if (cmd.carte) carte.basculer();
       state.rechargeAuto = rechargeAuto; if (!inventaire.ouverte) stepGame(state, entree, dt);

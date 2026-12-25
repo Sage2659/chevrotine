@@ -7,12 +7,16 @@ import { choisir } from './sim/rogue.js';
 import { icone } from './render/icones.js';
 import { SPECIAUX } from './sim/speciaux.js';
 
+// La note du morceau qu'il quitte (sim/nettoyage.js), en une ligne ; le grade à part.
+export const texteBilan = b => [b.total ? `${b.tues} sur ${b.total} nettoyés` : '', b.meilleur > 1 ? `${b.meilleur} d’affilée` : '', b.figures ? `${b.figures} figure${b.figures > 1 ? 's' : ''}` : '', b.degats ? `${b.degats} dégâts reçus` : 'aucun dégât', b.prime ? `+${b.prime} $` : ''].filter(Boolean).join(' · ');
+
 const COULEURS = ['#6f6a5e', '#c58a5c', '#4a4e55', '#a08c6c', '#5f8045', '#3d7c9a', '#2a2c31', '#a19e93', '#c4473e', '#6a5a3a', '#3f6432', '#4c7236', '#7a6048', '#d8d0ba', '#d0632f', '#7f8a92', '#b39a62', '#8a959c', '#8d6a42', '#b8c0c4', '#101012', '#b06f42', '#d8a83a'].map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
 const DANGER = ['', 'Calme', 'Rôdeurs', 'Infesté'], BUTIN = ['', 'Maigre', 'Correct', 'Riche'], TRESOR = { armes: ['arme', 'Armes'], soins: ['soin', 'Soins'], munitions: ['munitions', 'Munitions'], pillards: ['pillards', 'Pillards'], chien: ['patte', 'Un chien'] };
 const CSS = `
   #choix section { flex-direction: column; align-items: center; justify-content: center; gap: 1.1em; background: radial-gradient(ellipse at 50% 46%, rgba(40,16,14,.72), rgba(5,4,5,.94) 74%); animation: cx-la .16s; }
   @keyframes cx-la { from { opacity: 0; } }
   #choix h2 { margin: 0; font: 2.6em/1 Pixelta, monospace; letter-spacing: .05em; color: #fff; text-shadow: 0 .08em 0 #000; } #choix h2 + p { margin: -.5em 0 0; color: #d9b9b4; font-weight: 600; }
+  .cx-bilan { display: flex; align-items: center; gap: .8em; font-weight: 600; color: #e6dcd5; } .cx-bilan[hidden] { display: none; } .cx-bilan b { font: 3.2em/.9 Pixelta, monospace; color: #ffd24a; text-shadow: 0 .06em 0 #000; } .cx-bilan.C b, .cx-bilan.D b { color: #b9ada6; } .cx-bilan.S b { color: #ff7a3c; }
   .cx-cartes { display: flex; gap: 1.1em; flex-wrap: wrap; justify-content: center; }
   .cx-carte { width: 15.5em; padding: .9em .9em 1em; box-sizing: border-box; font: inherit; color: #f4ece4; text-align: center; background: #1b1716; border: 3px solid #3a322f; border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .5em; transition: transform .1s, border-color .1s; animation: cx-monte .28s cubic-bezier(.2,1.5,.4,1) backwards; }
   .cx-carte:nth-child(2) { animation-delay: .05s; } .cx-carte:nth-child(3) { animation-delay: .1s; } @keyframes cx-monte { from { transform: translateY(2.5em) scale(.94); opacity: 0; } }
@@ -39,12 +43,12 @@ function vignette(map, m) {
 export function createChoixEcran(parent = document.body, opts = {}) {
   const manette = opts.manette || createManetteMenu(), fenetre = opts.fenetre || globalThis, son = opts.son || (() => {}), appel = nom => { if (opts[nom]) opts[nom](); };
   if (!document.getElementById('choix-style')) { const s = document.createElement('style'); s.id = 'choix-style'; s.textContent = CSS; document.head.append(s); }
-  const racine = document.createElement('div'); racine.id = 'choix'; racine.className = 'menu' + (opts.tactile ? ' doigt' : ''); racine.hidden = true; racine.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Choisir la suite"><h2>PAR OÙ ALLER ?</h2><p></p><div class="cx-cartes"></div></section>'; parent.append(racine);
-  const cartes = racine.querySelector('.cx-cartes'), sous = racine.querySelector('p'); let choix = null, rang = 0, t = 0, demandes = [], reprise = false;
+  const racine = document.createElement('div'); racine.id = 'choix'; racine.className = 'menu' + (opts.tactile ? ' doigt' : ''); racine.hidden = true; racine.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Choisir la suite"><h2>PAR OÙ ALLER ?</h2><p></p><div class="cx-bilan" hidden><b></b><span></span></div><div class="cx-cartes"></div></section>'; parent.append(racine);
+  const cartes = racine.querySelector('.cx-cartes'), sous = racine.querySelector('p'), note = racine.querySelector('.cx-bilan'); let choix = null, rang = 0, t = 0, demandes = [], reprise = false;
   const el = (nom, classe, texte) => { const n = document.createElement(nom); if (classe) n.className = classe; if (texte) n.textContent = texte; return n; };
   const marquer = () => { [...cartes.children].forEach((b, i) => b.classList.toggle('choisi', i === rang)); };
   function montrer(state) {
-    const r = state.rogue; rang = 0; t = 0; demandes = []; cartes.textContent = ''; sous.textContent = r.rang + 1 === RANGS ? 'Dernière étape : le pick-up blindé vous y attend' : `Étape ${r.rang + 1} sur ${RANGS}`;
+    const r = state.rogue; rang = 0; t = 0; demandes = []; cartes.textContent = ''; sous.textContent = r.rang + 1 === RANGS ? 'Dernière étape : le pick-up blindé vous y attend' : `Étape ${r.rang + 1} sur ${RANGS}`; note.hidden = !r.bilan; if (r.bilan) { note.className = `cx-bilan ${r.bilan.note}`; note.firstChild.textContent = r.bilan.note; note.lastChild.textContent = texteBilan(r.bilan); }
     choix.options.forEach((m, i) => {
       const s = SPECIAUX[m.special], b = el('button', s ? 'cx-carte special' : 'cx-carte'); b.type = 'button'; b.tabIndex = -1; b.dataset.n = i;
       if (s) { const x = el('div', 'cx-rare'); x.append(icone(s.icone, 24), s.nom); b.append(x); }

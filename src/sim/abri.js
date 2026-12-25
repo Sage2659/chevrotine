@@ -118,7 +118,7 @@ export function emporter(state) {
   const suite = !!r.passage && r.passage.morceau !== undefined;   // le morceau d'à côté : la même carte, la même horloge
   return {
     quartier: r.quartier + (r.abri ? 1 : 0), rang: suite ? r.rang + 1 : 1, t: suite ? r.t : 0, pris: suite ? r.pris : [], chien: r.chien, arsenal, arme: p.weapon, hp: p.hp, soins: { ...p.soins }, dollars: p.dollars, grenades: p.grenades, lampe: p.lampe, laser: state.laser.niveau,
-    montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + (suite ? 0 : r.t), sac: { ...p.sac }, base: r.base, progres: emporterProgres(state), speciaux: r.speciaux,
+    montre: r.montre, executions: r.executions || 0, tues: state.kills, duree: r.duree + (suite ? 0 : r.t), sac: { ...p.sac }, base: r.base, progres: emporterProgres(state), speciaux: r.speciaux, bilan: r.bilan,
   };
 }
 export function reprendre(state, s) {
@@ -128,7 +128,7 @@ export function reprendre(state, s) {
   Object.assign(r, { quartier: s.quartier, montre: s.montre, executions: s.executions, duree: s.duree });
   if (s.t) r.t = s.t; if (s.pris && s.pris.length) r.pris = [...s.pris, ...r.pris];
   if (s.sac) Object.assign(p.sac, s.sac); if (s.base) suivre(state, s.base); r.rapporte = s.rapporte || null;
-  reprendreProgres(state, s.progres); if (s.speciaux) r.speciaux = [...s.speciaux];
+  reprendreProgres(state, s.progres); if (s.speciaux) r.speciaux = [...s.speciaux]; if (r.abri) r.bilan = s.bilan || null;
   state.kills = s.tues; state.laser.niveau = s.laser || 0;
   if (r.abri) garnir(state);
 }

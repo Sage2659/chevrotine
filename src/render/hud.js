@@ -17,6 +17,7 @@ import { etape } from '../sim/missions.js';
 import { usureMax } from '../sim/ameliorations.js';
 import { SPECIALS } from '../sim/elements.js';
 import { BONUS, xpPour } from '../sim/progres.js';
+import { FIGURES } from '../sim/nettoyage.js';
 import { icone } from './icones.js';
 import { createRecords } from '../records.js';
 
@@ -47,6 +48,9 @@ const STYLE = `
   .hud-jauge > i { position: absolute; inset: 0 auto 0 0; background: var(--hud-sante); box-shadow: inset 0 -4px 0 rgba(0,0,0,.2); transition: width .15s; }
   .hud-endurance { margin-top: 5px; padding-left: 24px; } .hud-endurance .hud-jauge { height: 6px; } .hud-endurance .hud-jauge > i { background: #e8c547; transition: width .08s; }
   .hud-endurance.vide .hud-jauge > i { background: #8a7a3a; }
+  .hud-focus { display: none; margin-top: 4px; padding-left: 24px; } .hud-focus.vu { display: flex; } .hud-focus .hud-jauge { height: 5px; } .hud-focus .hud-jauge > i, .hud-sante.faible .hud-focus .hud-jauge > i { background: #58b9e8; transition: width .08s; } .hud-focus.lent .hud-jauge > i, .hud-sante.faible .hud-focus.lent .hud-jauge > i { background: #c9efff; }
+  .hud-figures { display: none; font: 800 13px/1.35 ${POLICE_TEXTE}; letter-spacing: 0; color: #f4ece4; } .hud-combo.elan .hud-figures { display: block; } .hud-figures:empty { display: none !important; }
+  .hud-reste { display: none; margin-top: 2px; font-size: 12px; font-weight: 700; color: #c9e6a0; } .hud-reste:not(:empty) { display: block; }
   .hud-xp { display: none; margin-top: 5px; gap: 7px; font-size: 12px; font-weight: 800; color: #ffd24a; white-space: nowrap; } .hud-xp.vu { display: flex; } .hud-xp .hud-jauge { height: 5px; align-self: center; background: rgba(255,210,74,.22); } .hud-xp .hud-jauge > i, .hud-sante.faible .hud-xp .hud-jauge > i { background: #ffd24a; }
   .hud-bonus { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: 6px; } .hud-bonus:empty { display: none; } .hud-bonus span { position: relative; width: 20px; height: 20px; } .hud-bonus canvas { width: 20px; height: 20px; image-rendering: pixelated; } .hud-bonus b { position: absolute; right: -3px; bottom: -4px; font-size: 11px; }
   .hud-combo.elan { font-family: ${POLICE_TITRE}; font-weight: normal; font-size: 17px; letter-spacing: 1px; } .hud-combo.elan > i { width: 130px; height: 7px; } .hud-combo.elan.plein { color: #ffd24a; } .hud-combo.elan.plein i i { background: #ffd24a; animation: hud-elan .35s steps(2) infinite; } @keyframes hud-elan { 50% { filter: brightness(1.5); } }
@@ -100,6 +104,7 @@ const STYLE = `
   .hud-mention { position: fixed; z-index: 4; right: 12px; bottom: 3px; display: none; font: 600 11px/14px ${POLICE_TEXTE}; color: rgba(225,229,236,.85); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
   #hud-ips { position: fixed; right: 12px; bottom: 90px; font: 13px monospace; color: #cfe; background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 4px; display: none; }
   #hud-vignette { position: fixed; inset: 0; pointer-events: none; opacity: ${THEME.vignette}; background: radial-gradient(ellipse 72% 68% at center, transparent 42%, rgba(0,0,0,.53) 78%, #000 100%); }
+  #hud-vignette.lent { box-shadow: inset 0 0 180px 30px rgba(52,120,170,.42); }
   #hud-vignette.maudit { box-shadow: inset 0 0 220px 40px rgba(122,30,150,.5); }
   #hud-bords { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,.22) 100%); box-shadow: inset 0 0 150px 60px rgba(0,0,0,.32); transition: opacity .12s; }
   #hud-voile { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(170,0,0,.85); transition: opacity .25s; }
@@ -167,6 +172,7 @@ export function createHud(root, opts = {}) {
   el('hud-coeur', ligne, 'span').setAttribute('aria-label', 'Santé');
   const jauge = el('', el('hud-jauge', ligne, 'span'), 'i'), pv = texte('', ligne, 'b', 'hud-pv');
   const ligneEnd = el('hud-ligne hud-endurance', sante), jaugeEnd = el('', el('hud-jauge', ligneEnd, 'span'), 'i');   // endurance : sous la santé
+  const ligneFocus = el('hud-ligne hud-focus', sante), jaugeFocus = el('', el('hud-jauge', ligneFocus, 'span'), 'i');   // roguelite : de quoi ralentir le temps (sim/nettoyage.js)
   const ligneXp = el('hud-xp', sante), niveau = texte('', ligneXp, 'span'), jaugeXp = el('', el('hud-jauge', ligneXp, 'span'), 'i'), rangBonus = el('hud-bonus', sante);   // roguelite : niveau, expérience, bonus pris
   texte('À TERRE · le joueur 2 peut vous relever', sante, 'div', 'hud-terre');
   const rue = el('hud-rue', sante), mention = el('hud-mention'); mention.textContent = ATTRIBUTION;
@@ -177,9 +183,9 @@ export function createHud(root, opts = {}) {
   const ligneEnd2 = el('hud-ligne hud-endurance', j2), jaugeEnd2 = el('', el('hud-jauge', ligneEnd2, 'span'), 'i');
   const arme2 = el('hud-arme2', j2), nom2 = texte('', arme2, 'em'), mun2 = texte('', arme2, 'span'), gren2 = texte('', arme2, 'small');
   texte('À TERRE · restez près de lui pour le relever', j2, 'div', 'hud-terre');
-  const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), chrono = texte('', vague, 'div', 'hud-chrono'), vagueDetail = texte('', vague, 'span'), fil = el('hud-fil');
+  const vague = el('hud-bloc hud-vague'), vagueTitre = texte('', vague, 'b', 'hud-titre'), chrono = texte('', vague, 'div', 'hud-chrono'), vagueDetail = texte('', vague, 'span'), vagueReste = texte('', vague, 'div', 'hud-reste'), fil = el('hud-fil');
   const blocScore = el('hud-bloc hud-score'), score = texte('', blocScore, 'div', 'hud-titre'), recordEl = el('hud-record', blocScore), tempsEl = el('hud-temps', blocScore);
-  const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i');
+  const combo = el('hud-combo', blocScore), comboTexte = texte('', combo, 'b'), comboJauge = el('', el('', combo, 'i'), 'i'), figures = el('hud-figures', combo);
   const son = el('hud-son', blocScore); son.textContent = 'SON COUPÉ (M)'; son.style.display = 'none';
   const laser = el('hud-laser');
   const arme = el('hud-arme'), courante = el('hud-courante', arme), nomArme = el('hud-nom', courante), mun = el('hud-mun hud-titre', courante);
@@ -233,6 +239,9 @@ export function createHud(root, opts = {}) {
   function majProgres(state) {
     const q = state.rogue && state.rogue.progres; poser('xpVu', ligneXp, q ? 'hud-xp vu' : 'hud-xp', 'className'); if (change('maudit', !!q && state.rogue.special === 'maudit')) vignette.classList.toggle('maudit', !!q && state.rogue.special === 'maudit');
     if (change('bonus', q ? JSON.stringify(q.bonus) : '')) { rangBonus.textContent = ''; for (const id in q ? q.bonus : {}) { const s = el('', rangBonus, 'span'); s.title = `${BONUS[id].nom} : ${BONUS[id].texte}`; s.append(icone(BONUS[id].icone, 20)); if (q.bonus[id] > 1) texte(String(q.bonus[id]), s, 'b'); } }
+    const s = q && !state.rogue.abri && state.rogue.style, r = state.rogue;
+    poser('focusVu', ligneFocus, s ? `hud-ligne hud-focus vu${s.lent ? ' lent' : ''}` : 'hud-ligne hud-focus', 'className'); if (change('lent', !!(s && s.lent))) vignette.classList.toggle('lent', !!(s && s.lent));
+    if (s) poser('focus', jaugeFocus.style, `${Math.round(s.jauge * 100)}%`, 'width'); poser('reste', vagueReste, s && r.aTuer ? (r.tues >= r.aTuer ? 'Tout est nettoyé' : `Nettoyés ${r.tues} / ${r.aTuer}`) : '');
     if (!q) return;
     poser('niveau', niveau, `NIV. ${q.niveau}`); poser('xp', jaugeXp.style, `${Math.round(Math.min(1, q.xp / xpPour(q.niveau)) * 100)}%`, 'width');
   }
@@ -241,9 +250,9 @@ export function createHud(root, opts = {}) {
     poser('elanCl', combo, q ? `hud-combo elan${q.elan >= .99 ? ' plein' : ''}` : 'hud-combo', 'className');
     if (q) {
       poser('comboVu', combo.style, q.elan > 0 ? 'block' : 'none', 'display'); cache.combo = undefined; if (!(q.elan > 0)) return;
-      poser('elanTexte', comboTexte, 'ÉLAN'); if (change('comboT', Math.round(q.elan * 100))) comboJauge.style.width = `${Math.round(q.elan * 100)}%`; return;
+      const s = state.rogue.style; poser('elanTexte', comboTexte, s && s.mult > 1 ? `ÉLAN ×${s.mult}` : 'ÉLAN'); poser('figures', figures, s ? s.montre.map(o => FIGURES[o.nom]).join(' · ') : ''); if (change('comboT', Math.round(q.elan * 100))) comboJauge.style.width = `${Math.round(q.elan * 100)}%`; return;
     }
-    cache.elanTexte = undefined; const c = state.combo;
+    cache.elanTexte = undefined; poser('figures', figures, ''); const c = state.combo;
     poser('comboVu', combo.style, c >= 2 ? 'block' : 'none', 'display');
     if (c < 2) return;
     const m = comboMult(c);

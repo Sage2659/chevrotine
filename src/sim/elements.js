@@ -13,6 +13,7 @@ import * as stripmall from './elements/stripmall.js';
 import * as tripledeckers from './elements/tripledeckers.js';
 import * as downtown from './elements/downtown.js';
 import * as port from './elements/port.js';
+import * as lieux from './elements/lieux.js';
 import { graine, HAIE } from './chantier.js';
 import { lineClear, hurtEnemy, hurtPlayer } from './game.js';
 import { bruit, sonner } from './rogue.js';
@@ -22,10 +23,10 @@ import { allumer } from './flammes.js';
 import { poserBaril } from './siege.js';
 
 const CARTES = { suburbs, stripmall, tripledeckers, downtown, port };
-export const DEFS = Object.assign({}, ...Object.values(CARTES).map(m => m.defs));
+export const DEFS = Object.assign({}, ...Object.values(CARTES).map(m => m.defs), lieux.defs);
 
 export function semerElements(map, seed = 1, quartier = 1) {
-  const C = CARTES[map.id]; if (!C) return map;
+  const C = map.plan && map.plan.lieux ? lieux : CARTES[map.id]; if (!C) return map;   // lieux.js : ce que ses lieux ont noté
   C.semer(terrain(map, graine((seed ^ 0x1c9d2b7) >>> 0), quartier)); return map;
 }
 

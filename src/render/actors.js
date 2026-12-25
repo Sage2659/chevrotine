@@ -60,7 +60,7 @@ const TOURNE_ZOMBIE = 5;                   // 1/s : un zombie qui change de dire
 const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du bord de l'écran, un zombie n'est ni animé ni dessiné ; il l'est de nouveau bien avant d'être vu
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
-const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
+const ACCROUPI = 16, GLISSADE_BAS = 21;                       // unités : le bassin descend quand il est accroupi (roguelite)
 const FENTE_S = .3;                        // s : l'élan du zombie qui abat son coup
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
@@ -274,11 +274,11 @@ export function createActors(scene, packId, opts = {}) {
     const b = hero.bassin || (hero.bassin = {}); if (mort || p.exec) b.cap = undefined;
     if (avance) hero.route = Math.atan2(my, mx); capBassin(b, p.angle, !mort && p.moving && hero.route !== undefined ? hero.route : null, dt); hero.cap = b.cap;
     c.setAccroupi(bas); c.setFrontale(state.rogue ? !!p.lampe : null);
-    if (c.setDemarche(mort ? null : { x: p.x, z: p.y, cap: hero.cap, dx: mx, dz: my, marche: p.moving, accroupi: bas }) && !mort) anim = 'idle';
+    if (c.setDemarche(mort ? null : { x: p.x, z: p.y, cap: hero.cap, dx: mx, dz: my, marche: p.moving, accroupi: bas, glisse: !!p.glisse && !p.exec }) && !mort) anim = 'idle';
     c.setVrille(-Math.atan2(Math.sin(p.angle - hero.cap), Math.cos(p.angle - hero.cap)));   // buste et arme sur la visée tout de suite
     // roguelite : accroupi, genoux pliés ; pendant une exécution, ses gestes à lui (execPose.js)
     const ex = p.exec && !mort ? poseExecution(p.exec.genre, p.exec.t, p.exec.arme) : null;
-    c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.accroupi && !(p.leveT > 0) ? ACCROUPI : 0);
+    c.setExec(ex); c.setPlie(mort ? 0 : ex ? ex.plie : p.glisse ? GLISSADE_BAS : p.accroupi && !(p.leveT > 0) ? ACCROUPI : 0);
     animate(hero, p.x, p.y, p.z0, hero.cap, anim, dt);
   }
 

@@ -1,11 +1,12 @@
 // Le port : ce qu'on voit de ses douze éléments (sim/elements/port.js).
 import { TILE_VILLE as T } from '../../sim/city.js';
 import { elevateurDe } from './stripmall.js';
+import { pupitre } from './lieux.js';
 import { ACIER, ACIER_2, BOIS, BOIS_2, CREME, JAUNE, NOIR, NOIR_2, ROUGE, SANG } from './outils.js';
 
 const teinte = (c, k) => '#' + [1, 3, 5].map(i => Math.round(Math.min(255, parseInt(c.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('');
 // Une boîte de conteneur, longue de l le long de X, ses plis de tôle des deux côtés.
-function caisson(l, p, h, c) {
+export function caisson(l, p, h, c) {
   const B = [[0, 2, 0, l, h - 4, p - 3, c], [0, 0, 0, l + 1, 4, p, teinte(c, .6)], [0, h - 4, 0, l + 1, 4, p, teinte(c, .7)]]; for (let x = -l / 2 + 6; x < l / 2; x += 11) B.push([x, 4, 0, 5, h - 8, p, teinte(c, .84)]);
   for (const s of [-1, 1]) { B.push([s * l / 2, 4, 0, 1.6, h - 8, 1.6, NOIR]); for (const z of [-12, -5, 5, 12]) B.push([s * l / 2, 5, z, 2.6, h - 10, 1.6, '#cfd3d5']); } return B;
 }
@@ -15,6 +16,7 @@ export const port = {
   grue(K, e) {
     K.g.rotation.y = e.enX ? 0 : Math.PI / 2; const o = K.pivot(0, 0, 0); K.lot(caisson(144, 46, 60, e.teinte || '#8a4a3a'), o); const levage = K.pivot(0, 0, 0); K.lot([[0, 61, 0, 152, 7, 42, JAUNE], ...[-64, 64].flatMap(x => [-16, 16].map(z => [x, 68, z, 2, 90, 2, NOIR]))], levage);
     const cable = K.lot([[-64, 0, 0, 2.4, 1, 2.4, NOIR], [64, 0, 0, 2.4, 1, 2.4, NOIR]]), ombre = K.halo(84, '#000000', .4, K.g, true), alerte = K.halo(110, '#ff3a2a', .5);
+    if (e.poste) { const h = K.geste(), p = K.pivot(e.poste[0], 0, e.poste[1], K.monde); if (h) p.rotation.y = K.face([h.x - e.poste[0], h.y - e.poste[1]]); pupitre(K, p); }   // les lieux ouverts : sa commande est à part, au bord du quai
     return (state, dt, t) => { const x = e.t === undefined ? e.de[0] : e.hx, y = e.t === undefined ? e.de[1] : e.hy, h = 82 * (e.h === undefined ? 1 : e.h); K.g.position.set(x, 0, y); const b = e.t !== undefined && !e.pose; o.position.y = h; o.position.z = b ? Math.sin(t * 2.4) * 2 : 0; levage.visible = !e.pose; levage.position.y = 82; cable.visible = !e.pose; cable.position.y = 172; cable.scale.y = 70; ombre.visible = !e.pose && e.t !== undefined; alerte.visible = b && t % .3 < .18; alerte.position.set(0, 1.9, 0); };
   },
   grouille(K, e) {

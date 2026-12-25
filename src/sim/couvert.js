@@ -12,7 +12,7 @@ export const BORD_TOIT = 110;                        // unités depuis le bord d
 const LATERAL = 26;                                  // unités : écart de la trajectoire à qui se cache derrière
 
 const estBas = t => t === VOITURE || t === SAC || t === MOBILIER;
-export const bas = o => !!(o.type ? o.bas : o.accroupi && !(o.leveT > 0));
+export const bas = o => !!(o.type ? o.bas : o.glisse || (o.accroupi && !(o.leveT > 0)));
 export function caseDe(map, x, y) {
   const c = Math.floor(x / map.tile), r = Math.floor(y / map.tile);
   return c < 0 || r < 0 || c >= map.cols || r >= map.rows ? -1 : r * map.cols + c;

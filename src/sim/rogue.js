@@ -42,6 +42,8 @@ import { demarrer, initSiege, inviteSiege, pousser, soignerChien, souffler, upda
 import { compterMort, force, nouveauProgres, updateProgres, vitesseProgres } from './progres.js';
 import { TEMPS_MAUDIT, abondance, installer, proposer } from './speciaux.js';
 import { reprendreTombe } from './tombe.js';
+import { allureGlissade, commencerGlissade } from './glisse.js';
+import { bilan, compterStyle, initNettoyage, updateNettoyage } from './nettoyage.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
 export const AVANT_NUIT_S = 390;                     // 6 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
@@ -53,7 +55,8 @@ export const NIVEAU_S = 25, ESSAIM = { debut: 16, plus: 12, quartier: .12, annon
 export const tailleDeferlante = (niveau, quartier = 1) => Math.round((ESSAIM.debut + ESSAIM.plus * (niveau - 1)) * (1 + ESSAIM.quartier * (quartier - 1)));
 export const cotesDeferlante = niveau => Math.min(4, 1 + Math.floor(niveau / 2));   // 1, 2, 2, 3, 3, 4…
 // Le rythme : l'allure de tous, à laquelle l'élan du héros s'ajoute (progres.js : à fond, + 25 %) ; les simples zombies tombent plus vite que dans les autres modes.
-export const RYTHME = { heros: .92, zombie: 1, sante: .75 };
+export const RYTHME = { heros: .92, zombie: 1, sante: .75, geant: .4 };
+export const CARTOUCHES_DEPART = 80;
 // Bruits (m) : allures, armes (par coup ou tir), explosion. Un tir n'attire que ceux qui sont dans ce rayon.
 export const BRUIT_ALLURE = { accroupi: 0, marche: 2, course: 5 };
 export const BRUIT_ARME = { couteau: 1, bat: 4, pied: 4, barre: 4, hache: 4, katana: 2, pistol: 11, dual: 11, double: 16, shotgun: 16, autoshotgun: 16 };
@@ -93,24 +96,24 @@ export function initRogue(state) {
   state.events.push({ type: 'start' });
   if (map.abri) Object.assign(state.rogue, { heure: HEURE_ABRI, cles: true, vus: state.rogue.vus.fill(1) });
   Object.assign(p, { soins: { nourriture: 0, pansement: 1, bandage: 0, trousse: 0 }, dollars: 0, accroupi: false, lampe: false, marche: false, soin: null, execT: 0, toit: 0, leveT: 0, porte: null, piedT: -1, piedCd: 0, crosseT: -1, crosseCd: 0, jetCd: 0, sac: sacVide(), sacMax: SAC });
-  // armes : le couteau et le double canon (6 cartouches) ; rien ne se gagne au score
+  // armes : le double canon en main, de quoi tirer longtemps, et le couteau ; rien ne se gagne au score
   for (const w of WEAPON_LIST) { const a = state.arsenal[w.id]; a.unlocked = false; a.ammo = 0; a.mag = 0; a.horsJeu = true; }
   const c = state.arsenal.couteau; c.unlocked = true; c.ammo = Infinity; c.horsJeu = false;
-  const d = state.arsenal.double; d.unlocked = true; d.ammo = 6; d.mag = 2; d.horsJeu = false;
-  p.weapon = 'couteau';
+  const d = state.arsenal.double; d.unlocked = true; d.ammo = CARTOUCHES_DEPART; d.mag = 2; d.horsJeu = false;
+  p.weapon = 'double'; p.glisse = null; p.glisseCd = 0;
   p.grenades = 0;
   if (map.ferry) initSiege(state);
   if (map.camp) initPillards(state);
   const morts = [];
   for (const z of map.zombies) { const e = creerEnnemi(state, z.type, z.x, z.y); e.etat = 'calme'; e.ang = z.ang; vif(e); if (z.fige) e.fige = true; if (z.type === 'pillard') armer(state, e, z); else if (z.dort || z.gisant || z.mort) { endormir(state, e, !!z.gisant); if (z.mort) morts.push(e); } }
-  coucher(state); planter(state, morts); initElements(state); installer(state);
+  coucher(state); planter(state, morts); initElements(state); installer(state); initNettoyage(state);
   decouvrir(state);
 }
 
 // Au rythme de ce mode : moins coriace, et plus rapide avec les niveaux de la horde. Géants et pillards gardent leur santé.
 export function vif(e, niveau = 0) {
   if (e.type === 'pillard') return e;
-  e.speed *= RYTHME.zombie * (1 + ESSAIM.vitesse * niveau); if (e.type !== 'brute') e.hp = e.max = e.max * RYTHME.sante;
+  e.speed *= RYTHME.zombie * (1 + ESSAIM.vitesse * niveau); e.hp = e.max = e.max * (e.type === 'brute' ? RYTHME.geant : RYTHME.sante);
   e.hp = e.max = e.max * (1 + ESSAIM.sante * niveau); return e;
 }
 
@@ -149,8 +152,9 @@ export function entendre(state) {
       bruit(state, e.x, e.y, BRUIT_EXPLOSION); if (r.barricades.length) souffler(state, e.x, e.y, e.radius);
       state.cars.forEach((v, n) => { if (antivol(state, n) && Math.hypot(v.x - e.x, v.y - e.y) < ALARME_SOUFFLE) sonner(state, v.x, v.y, n); });
     } else if (e.type === 'carHit' && antivol(state, e.n)) sonner(state, state.cars[e.n].x, state.cars[e.n].y, e.n);
-    else if (e.type === 'percute') bruit(state, e.x, e.y, e.quoi === 'mur' ? 7 : 4);
-    else if (e.type === 'death') { if (e.execution) r.executions = (r.executions || 0) + 1; compterMort(state, e); reprendreTombe(state, e); }
+    else if (e.type === 'percute') { bruit(state, e.x, e.y, e.quoi === 'mur' ? 7 : 4); if (e.quoi === 'mur' && r.style) r.style.mur = e.id; }
+    else if (e.type === 'glisse') bruit(state, e.x, e.y, 4); if (e.type === 'jetTouche' && r.style) r.style.jet = e.id;
+    else if (e.type === 'death') { if (e.execution) r.executions = (r.executions || 0) + 1; compterMort(state, e); compterStyle(state, e); reprendreTombe(state, e); }
   }
   r.evN = ev.length; r.evVu = ev[r.evN - 1];
 }
@@ -222,7 +226,7 @@ function updateEssaim(state, dt) {
 export function updateRogue(state, dt) {
   updateFlammes(state, dt);
   const r = state.rogue, p = state.player;
-  updateProgres(state, dt);
+  updateProgres(state, dt); updateNettoyage(state, dt, intriguer);
   r.t += dt; if (r.abri) return;                     // à l'abri : ni horloge, ni bruit, ni zombies
   if (r.special === 'maudit') r.t += dt * (TEMPS_MAUDIT - 1);
   r.heure = heureDe(r.t);
@@ -255,6 +259,10 @@ function aLaSortie(state) {
   const dx = p.x - q.x, dy = p.y - q.y, [ux, uy] = q.dir, T = state.map.tile;
   return Math.abs(dx * ux + dy * uy) < SEUIL_SORTIE && Math.abs(dx * uy + dy * ux) < Math.max(1, q.larg / 2) * T;
 }
+// Sa note, une fois par morceau : quelques dollars de plus.
+function noter(state) {
+  const r = state.rogue; if (r.bilan || !r.zones || r.abri) return; r.bilan = bilan(state); if (r.bilan.prime) state.player.dollars += r.bilan.prime; state.events.push({ type: 'bilan', ...r.bilan });
+}
 export function choisir(state, id) {
   const r = state.rogue; if (!r.choix || !r.choix.options.some(m => m.id === id)) return false;
   const { special = null } = r.choix.options.find(m => m.id === id); r.choix = null; r.passage = { morceau: id, special }; state.events.push({ type: 'depart' }); return true;
@@ -264,11 +272,12 @@ export function choisir(state, id) {
 // Avant le déplacement : accroupi, lampe, marche ; renvoie le facteur de vitesse.
 export function allureRogue(state, input, dt) {
   const r = state.rogue, p = state.player;
-  if (input.accroupi) p.accroupi = !p.accroupi;
+  if (input.accroupi && !commencerGlissade(state, input)) p.accroupi = !p.accroupi;   // en courant, il se jette au sol (glisse.js)
   if (input.lampe) { p.lampe = !p.lampe; state.events.push({ type: 'lampe', allumee: p.lampe }); }
-  p.marche = !!input.marche;
+  p.marche = !!input.marche && !p.glisse;
+  if (r.passage || r.choix || r.boutique || r.ouverture) p.glisse = null; const g = allureGlissade(state, dt);
   if (p.exec || r.passage || r.choix || r.boutique || r.ouverture || r.pousse) { r.fouille = null; return 0; }
-  let k = p.accroupi ? VITESSE.accroupi : p.marche ? VITESSE.marche : 1;
+  let k = g || (p.accroupi ? VITESSE.accroupi : p.marche ? VITESSE.marche : 1);
   if (p.soin) k = Math.min(k, VITESSE.soin);
   if (p.porte) k *= LENTEUR;
   if (auSeuil(state, p)) k *= SEUIL;
@@ -281,7 +290,7 @@ export function actionsRogue(state, input, dt) {
   const r = state.rogue, p = state.player;
   if (r.passage || r.choix || r.boutique || r.ouverture) return;
   if (r.siege) { pousser(state, input, dt); if (r.pousse) { r.proche = null; return; } }
-  if (aLaSortie(state)) { r.choix = { options: proposer(state, aChoisir(state.map, r.pris, state.rng)) }; r.fouille = null; state.events.push({ type: 'sortie', x: p.x, y: p.y }); if (r.choix.options.length) return; r.choix = null; r.passage = 'abri'; return; }
+  if (aLaSortie(state)) { noter(state); r.choix = { options: proposer(state, aChoisir(state.map, r.pris, state.rng, r.rang + 1)) }; r.fouille = null; state.events.push({ type: 'sortie', x: p.x, y: p.y }); if (r.choix.options.length) return; r.choix = null; r.passage = 'abri'; return; }
   // pas : un petit bruit régulier selon l'allure
   r.bruitT -= dt;
   if (p.moving && r.bruitT <= 0 && !masque(state, p.x, p.y)) { r.bruitT = .4; bruit(state, p.x, p.y, BRUIT_ALLURE[p.accroupi ? 'accroupi' : p.marche ? 'marche' : 'course'] - (talent(state, 'pas') && !p.accroupi && !p.marche ? 3 : 0)); }
@@ -337,7 +346,7 @@ function finirFouille(state, c) {
   c.fouille = true; if (c.sorte === 'voiture' && state.cars[c.voiture]) state.cars[c.voiture].ouvert = true;   // le coffre reste béant
   state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte });
   if (c.sorte === 'pickup' || c.sorte === 'ferry') {   // le quartier est fini : l'abri, puis le suivant ; après le dernier, la partie est gagnée
-    if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? carteDe(r.quartier + 1) : 'abri'; state.events.push({ type: 'depart' }); return; }
+    noter(state); if (r.abri || r.quartier < QUARTIERS) { r.passage = r.abri ? carteDe(r.quartier + 1) : 'abri'; state.events.push({ type: 'depart' }); return; }
     r.victoire = true; state.over = true; state.events.push({ type: 'victoire' }); return;
   }
   if (c.sorte === 'generateur') { rallumer(state, c); return; }

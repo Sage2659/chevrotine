@@ -18,7 +18,7 @@ const RAYON = {
   pansement: { nom: 'Pansement', prix: 8, stock: 3, objet: { k: 'pansement', n: 1 } },
   bandage: { nom: 'Bandage', prix: 20, stock: 2, objet: { k: 'bandage', n: 1 } },
   trousse: { nom: 'Trousse de soins', prix: 55, stock: 1, objet: { k: 'trousse', n: 1 } },
-  cartouches: { nom: '2 cartouches', prix: 14, stock: 4, objet: { k: 'cartouches', n: 2 } },
+  cartouches: { nom: '12 cartouches', prix: 14, stock: 4, objet: { k: 'cartouches', n: 12 } },
   balles: { nom: '6 balles', prix: 10, stock: 4, objet: { k: 'balles', n: 6 } },
   grenade: { nom: 'Grenade', prix: 30, stock: 2, objet: { k: 'grenade', n: 1 } },
 };

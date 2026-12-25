@@ -26,6 +26,8 @@ import { EMPLACEMENTS, mainsNues, portee } from './inventaire.js';
 import { avancerPied, corpsACorps, coupDePied, porter } from './porter.js';
 import { lancerArme, updateJets } from './jets.js';
 import { encaisse } from './progres.js';
+import { faucher, passeSous } from './glisse.js';
+import { concentrer, noterDegats, tempsHeros } from './nettoyage.js';
 import { updateChocs } from './chocs.js';
 import { pointAssaut } from './siege.js';
 import { balleArretee, balleTraverse, battantEn, forcer } from './casse.js';
@@ -296,7 +298,7 @@ function updateWaves(state, dt) {
 // ---------- dégâts ----------
 export function hurtPlayer(state, dmg, p = state.player) {
   if (state.over || p.aTerre || state.rogue && state.rogue.grace > state.time) return;
-  if (state.rogue) dmg = encaisse(state, dmg);
+  if (state.rogue) { dmg = encaisse(state, dmg); noterDegats(state, dmg); }
   p.hp = Math.max(0, p.hp - dmg); p.lastHit = state.time;
   const fin = p.hp <= 0 && !(state.rogue && defibriller(state, p)) && !sursis(state, p) && tomber(state, p);       // à deux : à terre tant que l'autre tient debout (coop.js)
   state.events.push({ type: 'playerHurt', x: p.x, y: p.y, z0: p.z0 || 0, dmg, mort: fin, n: p.n || 0 });
@@ -532,6 +534,8 @@ function updatePlayer(state, input, dt) {
   const vitesse = state.rogue ? allureRogue(state, input, dt) : 1;   // roguelite : accroupi, marche, fouille, exécution
   let mx = input.moveX || 0, my = input.moveY || 0;
   if (p.impose) [mx, my] = p.impose;                 // roguelite : il pousse un chariot (elements.js)
+  else if (p.glisse) [mx, my] = [p.glisse.ux, p.glisse.uy];   // il file tout droit (glisse.js)
+  const x0 = p.x, y0 = p.y;
   const ml = Math.hypot(mx, my);
   p.moving = ml > .01 && vitesse > 0;
   if (p.grimpe) { if (escalader(state, p, dt)) decouvrir(state); }
@@ -539,7 +543,7 @@ function updatePlayer(state, input, dt) {
   else if (p.moving) {
     // selon sa visée : en avant, pleine vitesse ; de côté (pas chassés), CHASSE_LENT moins vite ; à reculons, RECUL_LENT
     const c = (mx * Math.cos(p.angle) + my * Math.sin(p.angle)) / ml;
-    const k = PLAYER_SPEED * vitesse * allure(c) * Math.min(1, ml) / ml * dt;
+    const k = PLAYER_SPEED * vitesse * (p.glisse ? 1 : allure(c)) * Math.min(1, ml) / ml * dt;
     p.x += mx * k; p.y += my * k; p.walk += dt * 13;
   }
   if (p.rvx || p.rvy) {                              // recul des armes lourdes (config.js : recul, unités/s), vite amorti
@@ -548,7 +552,7 @@ function updatePlayer(state, input, dt) {
     if (Math.hypot(p.rvx, p.rvy) < 2) p.rvx = p.rvy = 0;
   }
   if (p.exec) avancerExecution(state, p, dt);        // roguelite : il se place et frappe, sans rien pouvoir faire d'autre
-  collideWalls(map, p); collideBarrels(state, p); collideWalls(map, p);
+  collideWalls(map, p); collideBarrels(state, p); collideWalls(map, p); if (p.glisse) faucher(state, dt, x0, y0);
   if (p.exec) { tickWeapons(state, dt); return; }
   if (state.rogue && !p.marches && !p.grimpe && !p.toit && !p.saut) aborder(state, p, mx, my);
   if (input.aimX !== undefined && input.aimY !== undefined && (input.aimX !== p.x || input.aimY !== p.y))
@@ -616,7 +620,7 @@ function updateBullets(state, dt) {
         if (!br.exploded && br.fuse < 0 && Math.hypot(br.x - b.x, br.y - b.y) < BARREL_R) { igniteBarrel(state, br); hit = true; break; }
       }
       if (!hit && b.pillard) for (const p of state.joueurs) {   // tirée par un pillard : elle blesse le héros et les zombies, pas les siens
-        if (p.aTerre || Math.hypot(p.x - b.x, p.y - b.y) >= p.r) continue;
+        if (p.aTerre || Math.hypot(p.x - b.x, p.y - b.y) >= p.r || passeSous(state, p)) continue;
         hurtPlayer(state, b.dmg, p); hit = true; break;
       }
       if (hit) { b.life = -2; break; }
@@ -651,7 +655,7 @@ function updateEshots(state, dt) {
     let cible = null; const p = plusProche(state, s.x, s.y);
     s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.trav += 320 * dt;
     if (isWall(map, s.x, s.y)) s.life = 0;
-    else if (Math.hypot(p.x - s.x, p.y - s.y) < p.r + 5) { hurtPlayer(state, ETYPES.spitter.dmg + 2, p); s.life = 0; cible = p; }
+    else if (Math.hypot(p.x - s.x, p.y - s.y) < p.r + 5 && !passeSous(state, p)) { hurtPlayer(state, ETYPES.spitter.dmg + 2, p); s.life = 0; cible = p; }
     else if (s.trav > 30) for (const e of state.enemies) {
       if (e === s.owner || Math.hypot(e.x - s.x, e.y - s.y) >= e.r + 4) continue;
       hurtEnemy(state, e, 18, s.vx * .25, s.vy * .25); s.life = 0; cible = e; break;
@@ -735,7 +739,7 @@ function frapperHeros(state, e, p, d, dt) {
   moveEnemy(state, e, dt, 0, 0); e.marche = false; e.marcheT = 0; e.anim = e.crawl ? 'crawl' : 'idle';
   if ((e.frappeT -= dt) > 0) return;
   e.frappeT = 0; e.atkCd = e.crawl ? CRAWL_ATTACK_DELAY : FRAPPE.repos; e.atkAnim = .35; e.anim = 'attack';
-  if (d < e.r + p.r + FRAPPE.allonge && Math.abs(k) < FRAPPE.demi && memeNiveau(e, p)) mordreHeros(state, e);
+  if (d < e.r + p.r + FRAPPE.allonge && Math.abs(k) < FRAPPE.demi && memeNiveau(e, p) && !passeSous(state, p)) mordreHeros(state, e);
 }
 function mordreHeros(state, e) {
   const manchot = ETYPES[e.type].arms && e.armL === false && e.armR === false;
@@ -880,7 +884,7 @@ function finirLesTirs(state, dt) {
 export function stepGame(state, input = {}, dt = 0) {
   dt = clamp(dt, 0, DT_MAX);
   if (state.rogue && (state.rogue.ouverture || state.rogue.choix || state.rogue.prime || state.rogue.boutique && !state.rogue.abri) && !state.over) return state;   // roguelite : un casier s'ouvre (butinEcran.js), ou il choisit la suite (choixEcran.js) : tout attend
-  if (state.over) arreterRalenti(state); else dt = avancerRalenti(state, dt);
+  if (state.over) arreterRalenti(state); else { dt = avancerRalenti(state, dt); if (state.rogue && state.echelleTemps > 0) dt = concentrer(state, input, dt); }
   state.echelleRalenti = state.echelleTemps;        // sans l'arrêt sur un coup : ce que le HUD montre (bords assombris)
   if (state.arret > 0 && !state.over) {            // coup de mêlée qui porte : tout se fige un instant (weapons.js)
     state.arret -= dt; dt *= ARRET_LENT; state.echelleTemps *= ARRET_LENT;
@@ -900,7 +904,7 @@ export function stepGame(state, input = {}, dt = 0) {
     if (p.aTerre) continue;
     incarner(state, p);
     const n0 = state.events.length;
-    updatePlayer(state, entrees[i] || {}, dt);
+    updatePlayer(state, entrees[i] || {}, dt * tempsHeros(state));   // au ralenti, il garde un peu d'avance (nettoyage.js)
     if (i) for (let k = n0; k < state.events.length; k++) state.events[k].j = i;
     if (!state.rogue && state.time - p.lastHit > REGEN_DELAY && p.hp < PLAYER_HP) p.hp = Math.min(PLAYER_HP, p.hp + REGEN_RATE * dt);   // ancien:1632
   }

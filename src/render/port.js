@@ -40,41 +40,53 @@ const texDessus = () => toile(64, 64, c => {
 });
 const texNom = nom => toile(512, 96, c => { c.clearRect(0, 0, 512, 96); c.fillStyle = 'rgba(245,242,232,.92)'; c.textAlign = 'center'; c.textBaseline = 'middle'; let px = 74; const police = () => { c.font = `900 ${px}px ${POLICE_TEXTE}`; }; police(); const w = c.measureText(nom).width; if (w > 490) { px *= 490 / w; police(); } c.fillText(nom, 256, 52); });
 
+// ---------- conteneurs : un lot par format ; le grand flanc suit la longueur, les portes sont aux bouts ----------
+export function poserPiles(g, tr, piles) {
+  const flanc = texFlanc(), portes = texPortes(), dessus = texDessus(), m = tex => percer(new THREE.MeshLambertMaterial({ map: tex })), F = m(flanc), O = m(portes), D = m(dessus), lots = new Map(), noms = COMPAGNIES.map(() => []);
+  for (const p of piles) for (let n = 0; n < p.n; n++) {
+    const [c, r, l, q] = tr ? [p.r, p.c, p.p, p.l] : [p.c, p.r, p.l, p.p], cle = l + 'x' + q; if (!lots.has(cle)) lots.set(cle, { l, q, liste: [] });
+    lots.get(cle).liste.push({ x: (c + l / 2) * T, y: (n + .5) * NIVEAU, z: (r + q / 2) * T, couleur: p.teintes[n] });
+    const long = Math.max(l, q); if (long === 6 && alea(p.c, p.r, n) < .55) noms[Math.floor(alea(p.r, p.c, n + 5) * COMPAGNIES.length)].push({ x: (c + l / 2) * T, y: (n + .52) * NIVEAU, z: (r + q / 2) * T, l, q });
+  }
+  const _m = new THREE.Matrix4(), _c = new THREE.Color();
+  for (const { l, q, liste } of lots.values()) {
+    const geo = new THREE.BoxGeometry(l * T - JOUR, NIVEAU - 1.5, q * T - JOUR), uv = geo.attributes.uv.array, enX = l > q;   // faces : +x, −x, +y, −y, +z, −z, 4 sommets chacune
+    const etirer = (f, u, v = 1) => { for (let i = f * 4; i < f * 4 + 4; i++) { uv[i * 2] *= u; uv[i * 2 + 1] *= v; } };
+    for (const f of enX ? [4, 5] : [0, 1]) etirer(f, Math.max(l, q));
+    if (enX) for (const f of [2, 3]) etirer(f, l, q); else for (const f of [2, 3]) for (let i = f * 4; i < f * 4 + 4; i++) { const u = uv[i * 2]; uv[i * 2] = uv[i * 2 + 1] * q; uv[i * 2 + 1] = u * l; }
+    const lot = new THREE.InstancedMesh(geo, enX ? [O, O, D, D, F, F] : [F, F, D, D, O, O], liste.length);
+    liste.forEach((o, i) => { lot.setMatrixAt(i, _m.makeTranslation(o.x, o.y, o.z)); lot.setColorAt(i, _c.set(o.couleur)); });
+    lot.castShadow = lot.receiveShadow = true; lot.frustumCulled = false; g.add(lot);
+  }
+  noms.forEach((l, i) => {                         // les compagnies, sur le grand flanc que voit la caméra
+    if (!l.length) return;
+    const lot = new THREE.InstancedMesh(new THREE.PlaneGeometry(190, 34), percer(new THREE.MeshLambertMaterial({ map: texNom(COMPAGNIES[i]), transparent: true, depthWrite: false })), l.length);
+    l.forEach((o, k) => { if (o.l > o.q) _m.makeTranslation(o.x, o.y, o.z + o.q * T / 2 - JOUR / 2 + .6); else _m.makeRotationY(Math.PI / 2).setPosition(o.x + o.l * T / 2 - JOUR / 2 + .6, o.y, o.z); lot.setMatrixAt(k, _m); });
+    lot.frustumCulled = false; g.add(lot);
+  });
+}
+// Grue portique ; mobile : la charge peut tomber (elements/port.js)
+export function grue(B, { c, r, l, p, charge, teinte, mobile }) {   // mobile : la charge peut tomber (elements/port.js)
+  const X = c * T, Z = r * T, W = l * T, D = p * T, H = 236;
+  for (const x of [X + 14, X + W - 34]) for (const z of [Z + 14, Z + D - 34]) B.push([x - 8, 0, z - 8, 36, 16, 36, NOIR_2], [x, 16, z, 20, H - 16, 20, GRUE], [x - 2, 84, z - 2, 24, 6, 24, GRUE_2]);
+  for (const x of [X + 14, X + W - 34]) B.push([x + 2, 100, Z + 24, 16, 14, D - 48, GRUE_2], [x, H, Z - 190, 20, 20, D + 220, GRUE], [x + 4, H + 20, Z - 190, 3, 14, D + 220, GRUE_2]);
+  for (const z of [Z + 14, Z + D - 34]) B.push([X + 24, H - 4, z + 2, W - 48, 16, 16, GRUE_2]); B.push([X + 14, H, Z - 190, W - 28, 20, 18, GRUE_2]);
+  const tz = Z - 110; B.push([X + 20, H + 20, tz, W - 40, 14, 50, NOIR_2], [X + W / 2 - 17, H - 42, tz - 2, 34, 40, 34, CREME]);
+  if (charge && !mobile) { for (const x of [X + W / 2 - 66, X + W / 2 + 62]) B.push([x, 150, tz + 22, 2, H - 130, 2, NOIR]); B.push([X + W / 2 - 76, 142, tz + 4, 152, 7, 40, JAUNE], [X + W / 2 - 72, 82, tz + 2, 144, 60, 45, teinte]); for (let i = 0; i < 12; i++) B.push([X + W / 2 - 70 + i * 12, 86, tz + 47, 4, 52, 1.5, teinte]); }
+}
+// Retire ce groupe : detruire (decor.js) n'attend qu'une matière par objet, les conteneurs en ont six.
+export function viderPort(scene, g) {
+  g.traverse(o => { if (o.isMesh && Array.isArray(o.material)) { for (const m of new Set(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } o.material = new THREE.MeshBasicMaterial(); } });
+  detruire(scene, g);
+}
+
 export function createPort(scene) {
   let g = null, map = null, tr = false, visee = null, fumee = null, feux = null, voyant = null, planches = new Map(), t = 0;
   const semer = (parent, boites, o) => poserBoites(parent, boites, { ...o, tr });
   const ecrire = (parent, lignes, fond, encre, x, y, z, l, h, o) => poserTexte(parent, lignes, fond, encre, x, y, z, l, h, { ...o, tr });
   function retirer() {
     if (!g) return;
-    g.traverse(o => { if (o.isMesh && Array.isArray(o.material)) { for (const m of new Set(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } o.material = new THREE.MeshBasicMaterial(); } });   // detruire (decor.js) n'attend qu'une matière
-    detruire(scene, g); g = map = visee = fumee = feux = voyant = null; planches = new Map();
-  }
-
-  // ---------- conteneurs ----------
-  // Un lot par format ; le grand flanc suit la longueur, les portes sont aux bouts.
-  function piles(P) {
-    const flanc = texFlanc(), portes = texPortes(), dessus = texDessus(), m = tex => percer(new THREE.MeshLambertMaterial({ map: tex })), F = m(flanc), O = m(portes), D = m(dessus), lots = new Map(), noms = COMPAGNIES.map(() => []);
-    for (const p of P.piles) for (let n = 0; n < p.n; n++) {
-      const [c, r, l, q] = tr ? [p.r, p.c, p.p, p.l] : [p.c, p.r, p.l, p.p], cle = l + 'x' + q; if (!lots.has(cle)) lots.set(cle, { l, q, liste: [] });
-      lots.get(cle).liste.push({ x: (c + l / 2) * T, y: (n + .5) * NIVEAU, z: (r + q / 2) * T, couleur: p.teintes[n] });
-      const long = Math.max(l, q); if (long === 6 && alea(p.c, p.r, n) < .55) noms[Math.floor(alea(p.r, p.c, n + 5) * COMPAGNIES.length)].push({ x: (c + l / 2) * T, y: (n + .52) * NIVEAU, z: (r + q / 2) * T, l, q });
-    }
-    const _m = new THREE.Matrix4(), _c = new THREE.Color();
-    for (const { l, q, liste } of lots.values()) {
-      const geo = new THREE.BoxGeometry(l * T - JOUR, NIVEAU - 1.5, q * T - JOUR), uv = geo.attributes.uv.array, enX = l > q;   // faces : +x, −x, +y, −y, +z, −z, 4 sommets chacune
-      const etirer = (f, u, v = 1) => { for (let i = f * 4; i < f * 4 + 4; i++) { uv[i * 2] *= u; uv[i * 2 + 1] *= v; } };
-      for (const f of enX ? [4, 5] : [0, 1]) etirer(f, Math.max(l, q));
-      if (enX) for (const f of [2, 3]) etirer(f, l, q); else for (const f of [2, 3]) for (let i = f * 4; i < f * 4 + 4; i++) { const u = uv[i * 2]; uv[i * 2] = uv[i * 2 + 1] * q; uv[i * 2 + 1] = u * l; }
-      const lot = new THREE.InstancedMesh(geo, enX ? [O, O, D, D, F, F] : [F, F, D, D, O, O], liste.length);
-      liste.forEach((o, i) => { lot.setMatrixAt(i, _m.makeTranslation(o.x, o.y, o.z)); lot.setColorAt(i, _c.set(o.couleur)); });
-      lot.castShadow = lot.receiveShadow = true; lot.frustumCulled = false; g.add(lot);
-    }
-    noms.forEach((l, i) => {                         // les compagnies, sur le grand flanc que voit la caméra
-      if (!l.length) return;
-      const lot = new THREE.InstancedMesh(new THREE.PlaneGeometry(190, 34), percer(new THREE.MeshLambertMaterial({ map: texNom(COMPAGNIES[i]), transparent: true, depthWrite: false })), l.length);
-      l.forEach((o, k) => { if (o.l > o.q) _m.makeTranslation(o.x, o.y, o.z + o.q * T / 2 - JOUR / 2 + .6); else _m.makeRotationY(Math.PI / 2).setPosition(o.x + o.l * T / 2 - JOUR / 2 + .6, o.y, o.z); lot.setMatrixAt(k, _m); });
-      lot.frustumCulled = false; g.add(lot);
-    });
+    viderPort(scene, g); g = map = visee = fumee = feux = voyant = null; planches = new Map();
   }
 
   // ---------- le ferry ----------
@@ -102,19 +114,10 @@ export function createPort(scene) {
     return { x: X + 84, y: 186, z: cz + cd / 2, voyant: [X + C + 14.6, 25, Z + D / 2 - 4, 1.6, 5, 8, '#ffffff'] };
   }
 
-  function grue(B, { c, r, l, p, charge, teinte, mobile }) {   // mobile : la charge peut tomber (elements/port.js)
-    const X = c * T, Z = r * T, W = l * T, D = p * T, H = 236;
-    for (const x of [X + 14, X + W - 34]) for (const z of [Z + 14, Z + D - 34]) B.push([x - 8, 0, z - 8, 36, 16, 36, NOIR_2], [x, 16, z, 20, H - 16, 20, GRUE], [x - 2, 84, z - 2, 24, 6, 24, GRUE_2]);
-    for (const x of [X + 14, X + W - 34]) B.push([x + 2, 100, Z + 24, 16, 14, D - 48, GRUE_2], [x, H, Z - 190, 20, 20, D + 220, GRUE], [x + 4, H + 20, Z - 190, 3, 14, D + 220, GRUE_2]);
-    for (const z of [Z + 14, Z + D - 34]) B.push([X + 24, H - 4, z + 2, W - 48, 16, 16, GRUE_2]); B.push([X + 14, H, Z - 190, W - 28, 20, 18, GRUE_2]);
-    const tz = Z - 110; B.push([X + 20, H + 20, tz, W - 40, 14, 50, NOIR_2], [X + W / 2 - 17, H - 42, tz - 2, 34, 40, 34, CREME]);
-    if (charge && !mobile) { for (const x of [X + W / 2 - 66, X + W / 2 + 62]) B.push([x, 150, tz + 22, 2, H - 130, 2, NOIR]); B.push([X + W / 2 - 76, 142, tz + 4, 152, 7, 40, JAUNE], [X + W / 2 - 72, 82, tz + 2, 144, 60, 45, teinte]); for (let i = 0; i < 12; i++) B.push([X + W / 2 - 70 + i * 12, 86, tz + 47, 4, 52, 1.5, teinte]); }
-  }
-
   function construire(m) {
-    const P = m.plan, B = [], L = [], C = [], F = []; map = m;   // F : ce qui tient aux entrepôts tr = P.retourne;
+    const P = m.plan, B = [], L = [], C = [], F = []; map = m; tr = P.retourne;   // F : ce qui tient aux entrepôts
     g = new THREE.Group(); g.name = 'port'; scene.add(g);
-    piles(P); const f = ferry(B, L, P.ferry); for (const q of P.grues) grue(C, q);
+    poserPiles(g, tr, P.piles); const f = ferry(B, L, P.ferry); for (const q of P.grues) grue(C, q);
 
     // ---------- entrepôts : portes roulantes, quai de chargement, enseigne ----------
     for (const e of P.entrepots) { if (e.ouvert) continue;   // rendu par interieurs.js
@@ -151,7 +154,7 @@ export function createPort(scene) {
   }
 
   return {
-    preparer(m) { retirer(); if (m.plan && m.id === 'port') construire(m); },
+    preparer(m) { retirer(); if (m.plan && !m.plan.lieux && m.id === 'port') construire(m); },
     sync(state, dt) {
       const r = state.rogue; if (!g || !r || !r.siege || state.map !== map) return;
       const p = state.player, s = r.siege, marche = s.etat !== 'calme'; t += dt;

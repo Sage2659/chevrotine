@@ -228,7 +228,7 @@ export function createDowntown(scene) {
 
   return {
     get sombre() { return sombre; },
-    preparer(m) { retirer(); if (m.plan && m.id === 'downtown') construire(m); },
+    preparer(m) { retirer(); if (m.plan && !m.plan.lieux && m.id === 'downtown') construire(m); },
     sync(state, dt) {
       const r = state.rogue; if (!g || !r || state.map !== map) { sombre = 0; return; }
       const p = state.player, x = (tr ? p.y : p.x) / T, z = (tr ? p.x : p.y) / T, H = map.plan.hopital, zone = r.zone || 0, saut = zone !== zoneVue; zoneVue = zone; t += dt;

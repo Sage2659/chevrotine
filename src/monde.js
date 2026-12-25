@@ -18,6 +18,7 @@ import { semerElements } from './sim/elements.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
 import { eclairerArene } from './render/lights.js';
+import { CONSTRUIRE } from './sim/lieux.js';
 
 // Largeur d'un nom de rue, pour la simulation qui n'a pas de DOM.
 function mesureur() {
@@ -29,7 +30,8 @@ function graineVoulue() {
   const g = parseInt(new URLSearchParams(location.search).get('graine'), 10);
   return Number.isFinite(g) ? g : Math.floor(Math.random() * 2 ** 31);
 }
-const GENERATEURS = { suburbs: buildSuburbs, stripmall: buildStripmall, tripledeckers: buildTripledeckers, downtown: buildDowntown, port: buildPort };
+// Les cartes par lieux (sim/lieux.js) ; ?anciens=1 : les anciennes villes, gardées pour comparer.
+const GENERATEURS = new URLSearchParams(location.search).get('anciens') ? { suburbs: buildSuburbs, stripmall: buildStripmall, tripledeckers: buildTripledeckers, downtown: buildDowntown, port: buildPort } : CONSTRUIRE;
 async function lireCarte(id, quartier) {
   if (GENERATEURS[id]) { const g = graineVoulue() + quartier - 1; return semerElements(semerChaos(GENERATEURS[id](g, mesureur(), quartier), g, quartier), g, quartier); }
   if (id === 'abri') return buildAbri();

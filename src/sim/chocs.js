@@ -3,7 +3,8 @@
 //   updateChocs(state, dt) : après les corps physiques (ragdoll.js). Contre un mur, une voiture, un arbre, un meuble : un gros choc, qui casse aussi ce qui casse
 //     (casse.js). Contre un autre zombie : les deux encaissent, et l'autre tombe. Contre un géant : comme un mur.
 // Événement : percute { x, y, z, ang, force (0 à 1), quoi ('mur' | 'zombie'), id }.
-import { hurtEnemy, solidCell } from './game.js';
+import { hurtEnemy, killEnemy, solidCell } from './game.js';
+import { VIDE } from './chantier.js';
 import { force as forceBonus } from './progres.js';
 
 // Dégâts à pleine vitesse ; depart : vitesse (u/s) sous laquelle un choc ne compte plus ; pleine : vitesse du plus gros choc ; renverse : recul du zombie heurté.
@@ -13,7 +14,7 @@ const TRONC = [0, 1, 2];                             // tête, poitrine, bassin
 export function projeter(state, e, ang) { if (!e.dead && e.chute) e.pousse = { ux: Math.cos(ang), uy: Math.sin(ang), t: 0, v: 0, touches: [e.id] }; }
 
 export function updateChocs(state, dt) {
-  const T = state.map.tile; let n = 0;
+  const T = state.map.tile; let n = 0; if (state.engloutis && state.engloutis.length) { for (const q of state.engloutis) q.t += dt; state.engloutis = state.engloutis.filter(q => q.t < .7); }
   for (const e of state.enemies) if (e.pousse) n++;
   if (!n) return;
   for (const e of state.enemies.slice()) {
@@ -23,6 +24,10 @@ export function updateChocs(state, dt) {
     let v = 0, mur = null; for (const i of TRONC) { const p = c.pts[i]; v = Math.max(v, ((p.x - p.px) * q.ux + (p.y - p.py) * q.uy) * 60); }
     for (const i of TRONC) { const p = c.pts[i], d = CHOC.devant + e.r * .3; if (!mur && solidCell(state.map, Math.floor((p.x + q.ux * d) / T), Math.floor((p.y + q.uy * d) / T))) mur = p; }
     const avant = Math.max(q.v, v); q.v = v;
+    if (mur && state.rogue && !e.toit && avant > CHOC.depart * .6) {   // au bord d'un trou : il y tombe, et son corps avec
+      const d = CHOC.devant + e.r * .3, k = Math.floor((mur.y + q.uy * d) / T) * state.map.cols + Math.floor((mur.x + q.ux * d) / T);
+      if (state.map.grid[k] === VIDE) { const x = mur.x + q.ux * T, y = mur.y + q.uy * T; e.pousse = null; killEnemy(state, e, 'melee'); for (const n of ['corpses', 'chutes']) if (state[n]) state[n] = state[n].filter(o => o.id !== e.id); (state.engloutis ||= []).push({ x: mur.x, y: mur.y, ux: q.ux, uy: q.uy, t: 0 }); state.events.push({ type: 'gouffre', x, y, id: e.id }, { type: 'choc', x, y }); continue; }   // engloutis : la chute, vue par render/lieux.js
+    }
     if (mur && avant > CHOC.depart) { percuter(state, e, mur.x, mur.y, avant, 'mur'); e.pousse = null; continue; }
     if (v < CHOC.depart) { if (q.t > .2) e.pousse = null; continue; }
     const m = c.pts[1];

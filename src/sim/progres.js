@@ -6,6 +6,8 @@
 //   Tout se perd à la mort ; de carte en carte, abri.js l'emporte (emporterProgres, reprendreProgres).
 // Événements : niveau { x, y, n }, prime { id }, elanPlein { x, y }.
 
+import { WEAPONS } from './config.js';
+
 // parMort, parExecution : part de la jauge ; tient : s sans tuer avant qu'elle retombe ; chute : part perdue par seconde ensuite.
 // vitesse, cadence, souffle : ce que donne la jauge pleine (part en plus).
 export const ELAN = { parMort: .2, parExecution: .34, tient: 2.6, chute: .28, vitesse: .25, cadence: .3, souffle: .8 };
@@ -45,12 +47,20 @@ export const encaisse = (state, dmg) => dmg * (1 - force(state, 'cuir'));
 export const usureProgres = state => 1 - force(state, 'acier');
 // Une arme déjà réglée (ameliorations.js), avec les bonus du héros ; la même tant que rien ne la change.
 const renforcees = new WeakMap();
+// Les fusils de ce mode : beaucoup de cartouches, peu de dégâts par plomb ; on tire sans compter (les autres modes gardent ceux de config.js).
+export const FUSILS = { double: { dmg: 8, reload: .55, rate: .16, max: 200 }, shotgun: { dmg: 13, max: 200 }, autoshotgun: { dmg: 11 } };
+const regles = new WeakMap();
+function regler(w) {
+  const f = FUSILS[w.id]; if (!f) return w; let q = regles.get(w);
+  if (!q) { const o = WEAPONS[w.id]; regles.set(w, q = { ...w }); for (const k in f) q[k] = k === 'max' ? f[k] : f[k] * w[k] / o[k]; }   // ce que la rareté et l'atelier ont changé reste
+  return q;
+}
 export function renforcer(state, w) {
-  if (!P(state)) return w;
+  if (!P(state)) return w; w = regler(w);
   const d = force(state, w.type === 'melee' ? 'bras' : 'poudre'), r = w.reload ? force(state, 'mains') : 0; if (!d && !r) return w;
   let m = renforcees.get(w); if (!m) renforcees.set(w, m = new Map());
   const cle = d * 100 + r; let q = m.get(cle);
-  if (!q) m.set(cle, q = { ...w, dmg: Math.round(w.dmg * (1 + d)), ...(w.reload && { reload: w.reload * (1 - r) }) });
+  if (!q) m.set(cle, q = { ...w, dmg: FUSILS[w.id] ? w.dmg * (1 + d) : Math.round(w.dmg * (1 + d)), ...(w.reload && { reload: w.reload * (1 - r) }) });
   return q;
 }
 // La première balle du chargeur (avant qu'elle parte).

@@ -21,7 +21,7 @@ const CONE = .3, PORTEE_AIDE = 640, PORTEE_PROCHE = 520, PAS_MUR = 12;   // rad,
 const ELAN_MELEE = 26;                             // roguelite, doigt posé, arme de mêlée : il ne frappe qu'à portée, à cette marge près
 // Mode roguelite : ce que fait le bouton d'action devant chaque chose (sinon : FOUILLER).
 const VERBES = { pickup: 'PARTIR', generateur: 'DÉMARRER', jerrican: 'PRENDRE', etabli: 'ARMURIER', marchand: 'MARCHAND', feu: 'REPOS', echelle: 'GRIMPER', glaciere: 'PRENDRE', arme: 'PRENDRE', casierArmes: 'OUVRIR', caisseArmes: 'OUVRIR', voiture: 'COFFRE' };
-const ACHEVER = 18, LANCER = 17, INTERAGIR = 16;                // boutons propres au tactile (input.js) : assassiner, lancer l'arme en main, fouiller sans recharger
+const RALENTIR = 19, ACHEVER = 18, LANCER = 17, INTERAGIR = 16;                // boutons propres au tactile (input.js) : assassiner, lancer l'arme en main, fouiller sans recharger
 
 export function estTactile(params, media = q => !!globalThis.matchMedia && matchMedia(q).matches) {
   const force = params.get('tactile');
@@ -71,10 +71,11 @@ const CSS = `
   #tactile .t-r { display: none; } #tactile.rogue .t-r:not([hidden]) { display: block; }
   .t-r { width: 52px; height: 52px; font-size: 9px !important; line-height: 1.15 !important; } .t-r b { display: block; font-size: 16px; }
   .t-baisser { left: 12px; bottom: 186px; } .t-soin { left: 70px; bottom: 186px; } .t-lampe { left: 12px; bottom: 244px; } .t-carte { left: 70px; bottom: 244px; } .t-sac { left: 128px; bottom: 244px; }
+  .t-ralentir { left: 128px; bottom: 186px; }
   .t-r.vide { opacity: .4; } #tactile .t-r.allume { color: #ffd24a; border-color: #ffd24a; background: rgba(120,88,16,.75); }
   .t-agir { right: 80px; bottom: 186px; width: 70px; height: 70px; font-size: 10px !important; background: rgba(190,138,20,.85) !important; border-color: #ffd24a !important; } .t-agir.vide { background: rgba(12,13,16,.7) !important; }
   body.tactile .hud-soins { display: none; }   /* le nombre est sur le bouton SOIN */
-  @media (max-height: 480px) { .t-lampe { left: 128px; bottom: 186px; } .t-carte { left: 186px; bottom: 186px; } .t-sac { left: 244px; bottom: 186px; } }
+  @media (max-height: 480px) { .t-lampe { left: 128px; bottom: 186px; } .t-carte { left: 186px; bottom: 186px; } .t-sac { left: 244px; bottom: 186px; } .t-ralentir { left: 156px; bottom: 122px; } }
   body.tactile .hud-sante { left: max(44px, env(safe-area-inset-left)); top: 12px; width: 150px; } body.tactile .hud-ligne { font-size: 13px; gap: 6px; }
   body.tactile .hud-rue { font-size: 11px; margin-top: 4px; }
   body.tactile .hud-vague { top: 8px; } body.tactile .hud-vague .hud-titre, body.tactile .hud-score .hud-titre { font-size: 26px; line-height: 26px; } body.tactile .hud-vague span { font-size: 11px; }
@@ -98,7 +99,7 @@ export function createTactile(racine, opts = {}) {
   racine.id = 'tactile'; racine.hidden = true; racine.textContent = '';
   const noeud = (balise, classe, texte = '') => { const n = document.createElement(balise); n.className = classe; n.textContent = texte; racine.append(n); return n; };
 
-  const pad = { connected: true, tactile: true, index: 90, axes: [0, 0, 0, 0], buttons: Array.from({ length: 19 }, () => ({ pressed: false, value: 0 })) }, liste = [pad];
+  const pad = { connected: true, tactile: true, index: 90, axes: [0, 0, 0, 0], buttons: Array.from({ length: 20 }, () => ({ pressed: false, value: 0 })) }, liste = [pad];
   const appui = (i, oui) => { pad.buttons[i].pressed = oui; pad.buttons[i].value = oui ? 1 : 0; };
   const stick = (axe, classe) => { const n = noeud('div', 't-stick ' + classe); n.append(document.createElement('i')); return { n, bouton: n.firstChild, axe, doigt: null, x0: 0, y0: 0, dx: 0, dy: 0 }; };
   const gauche = stick(0, 'marche'), droite = stick(2, 'tir');
@@ -106,9 +107,9 @@ export function createTactile(racine, opts = {}) {
   const grenade = noeud('button', 't-grenade', 'GREN.'), nbGrenades = document.createElement('b'), pied = noeud('button', 't-pied', 'PIED'); grenade.append(nbGrenades);
   // mode roguelite (masqués ailleurs) : [élément, bouton de manette, nom]
   const agir = noeud('button', 't-r t-agir'), baisser = noeud('button', 't-r t-baisser', 'SE BAISSER'), soin = noeud('button', 't-r t-soin', 'SOIN'), nbSoins = document.createElement('b'); soin.append(nbSoins);
-  const lampe = noeud('button', 't-r t-lampe', 'LAMPE'), carte = noeud('button', 't-r t-carte', 'CARTE'), sac = noeud('button', 't-r t-sac', 'SAC'); agir.hidden = true;
+  const lampe = noeud('button', 't-r t-lampe', 'LAMPE'), carte = noeud('button', 't-r t-carte', 'CARTE'), sac = noeud('button', 't-r t-sac', 'SAC'), ralentir = noeud('button', 't-r t-ralentir', 'RALENTIR'); agir.hidden = true;
   const crosse = noeud('button', 't-r t-crosse', 'CORPS'), jeter = noeud('button', 't-r t-jeter', 'LANCER'), tuer = noeud('button', 't-r t-tuer', 'TUER'); jeter.hidden = tuer.hidden = true;
-  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser'], [grenade, 'Lancer une grenade'], [pied, 'Coup de pied'], [crosse, 'Coup au corps à corps'], [jeter, 'Lancer l’arme en main'], [tuer, 'Assassiner'], [agir, 'Agir'], [baisser, 'Se baisser'], [soin, 'Se soigner'], [lampe, 'Lampe'], [carte, 'Carte'], [sac, 'Sac à dos']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
+  for (const [n, nom] of [[pause, 'Pause'], [recharge, 'Recharger'], [laser, 'Visée laser'], [grenade, 'Lancer une grenade'], [pied, 'Coup de pied'], [crosse, 'Coup au corps à corps'], [jeter, 'Lancer l’arme en main'], [tuer, 'Assassiner'], [agir, 'Agir'], [baisser, 'Se baisser'], [soin, 'Se soigner'], [lampe, 'Lampe'], [carte, 'Carte'], [sac, 'Sac à dos'], [ralentir, 'Ralentir le temps']]) { n.type = 'button'; n.tabIndex = -1; n.setAttribute('aria-label', nom); }
 
   function placer(s) {
     s.n.style.left = s.doigt === null ? (s === gauche ? '78px' : 'calc(100% - 78px)') : `${s.x0}px`; s.n.style.top = s.doigt === null ? 'calc(100% - 122px)' : `${s.y0}px`;
@@ -145,7 +146,7 @@ export function createTactile(racine, opts = {}) {
   // boutons : un appui dure jusqu'à la lecture suivante, même si le doigt est déjà levé
   const demandes = new Set();
   pause.addEventListener('pointerdown', () => surPause());
-  const BOUTONS = [[recharge, 2], [laser, 11], [grenade, 4], [pied, 0], [crosse, 1], [jeter, LANCER], [tuer, ACHEVER], [agir, INTERAGIR], [baisser, 10], [soin, 13], [lampe, 12], [carte, 8], [sac, 14]];
+  const BOUTONS = [[recharge, 2], [laser, 11], [grenade, 4], [pied, 0], [crosse, 1], [jeter, LANCER], [tuer, ACHEVER], [agir, INTERAGIR], [baisser, 10], [soin, 13], [lampe, 12], [carte, 8], [sac, 14], [ralentir, RALENTIR]];
   for (const [n, i] of BOUTONS) n.addEventListener('pointerdown', () => demandes.add(i));
   document.addEventListener('pointerdown', e => {
     const c = !racine.hidden && e.target.closest && e.target.closest('.hud-case.vue'); if (!c || c.classList.contains('prochaine')) return;
@@ -159,13 +160,13 @@ export function createTactile(racine, opts = {}) {
     const r = state.rogue, p = state.player, c = r && !r.fouille && !r.passage && r.proche || null, port = c && inviteSiege(state, c);
     const n = r ? Object.values(p.soins).reduce((a, b) => a + b, 0) : 0;
     const melee = !!r && !!aLancer(state), saisi = !!r && !!victime(state);
-    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : refusElement(state, c) ? false : port ? port.ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || (port ? port.bref : '')) : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe},${melee},${saisi}` : '';
+    const ok = !c ? !!(r && p.porte) : (r.abri ? invite(state, c).ok : refusElement(state, c) ? false : port ? port.ok : c.sorte !== 'pickup' || r.cles), cle = r ? `${c ? c.sorte + (c.versToit || c.bref || (port ? port.bref : '')) : p.porte ? 'poser' : ''},${ok},${n},${p.accroupi},${p.lampe},${melee},${saisi},${!!(r.style && r.style.lent)}` : '';
     if (cle === vuRogue) return;
     vuRogue = cle; racine.classList.toggle('rogue', !!r); if (!r) return;
     agir.hidden = !c && !p.porte; if (!c) agir.textContent = 'POSER'; else agir.textContent = port ? port.bref : c.bref ? c.bref : c.sorte === 'echelle' && !c.versToit ? 'DESCENDRE' : VERBES[c.sorte] || 'FOUILLER'; agir.classList.toggle('vide', !ok);
     jeter.hidden = !melee; tuer.hidden = !saisi;
     nbSoins.textContent = n; soin.classList.toggle('vide', !n);
-    baisser.classList.toggle('allume', !!p.accroupi); lampe.classList.toggle('allume', !!p.lampe);
+    baisser.classList.toggle('allume', !!p.accroupi); ralentir.classList.toggle('allume', !!(r.style && r.style.lent)); lampe.classList.toggle('allume', !!p.lampe);
   }
 
   const relacher = () => { lacher(gauche); lacher(droite); demandes.clear(); for (let i = 0; i < pad.buttons.length; i++) appui(i, false); };

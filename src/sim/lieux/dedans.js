@@ -1,0 +1,119 @@
+// Les cartes entièrement en intérieur du mode roguelite : un grand bâtiment, d'un bout à l'autre, fait de pièces qui se suivent. Pur, aléatoire par la graine.
+//   DEDANS[id] = un lieu comme les autres (places.js : nom, w, h, e, s, danger, repere, batir (L)), avec dedans : vrai ; il tient lieu de carte à lui seul.
+//   dessiner(rng, theme, l, p, e, s) → { g (jetons de plans.js, une ligne par rangée), pieces [[genre, c, r, l, p, nom]], salles [{ c, r, l, p, sorte, nom, travee }], cols (murs entre les travées) }
+// Le bâtiment est coupé en travées, de gauche à droite : une grande salle, un couloir entre deux rangées de pièces, ou deux pièces l'une au-dessus de l'autre. On entre et on
+// sort par une grande salle. Tout communique, par deux chemins au moins presque partout ; un meuble ne bouche jamais un passage.
+import { PAVE, SOL } from './atelier.js';
+
+const VOISINS = [[1, 0], [-1, 0], [0, 1], [0, -1]], OUVRE = 2;        // OUVRE : cases d'un passage
+
+// ---------- les meubles d'une salle ----------
+// P : { rng, l, p, mur(jeton, x, y, l, p), nord(jetons, pas), sud(…), ilots(jeton, l, p, dx, dy, options) }, x et y dans la salle. Un meuble qui boucherait un passage n'est pas posé.
+const MEUBLER = {
+  classe(P) { P.nord(['tu:2', 'kl', 'bi', 'pl'], 3); P.mur('bu', P.l - 3, 2, 2, 1); P.ilots('be', 1, 1, 2, 2, { y: 3 }); },
+  cantine(P) { P.nord(['dt', 'px:2', 'ev', 'fr', 'dt'], 2); P.ilots('tg', 2, 1, 4, 3, { y: 2, x: 1 }); },
+  cuisine(P) { P.nord(['fr', 'gr', 'px:2', 'cu', 'ev', 'fr'], 1); P.ilots('px', 3, 1, 5, 3, { y: 3, x: 1 }); },
+  gymnase(P) { P.nord(['ha:3', 'ha:3', 'ce'], 2); P.ilots('ha', 3, 1, 6, 4, { y: 3, x: 2, part: .45 }); P.epars(['ct', 'ma', 'pl'], 3); },
+  bureau(P) { P.nord(['kl', 'im', 'kl', 'bi', 'ft'], 2); P.ilots('bu', 2, 1, 4, 3, { y: 2, x: 1 }); },
+  hall(P) { P.nord(['pl', 'dt', 'ha:3', 'pl', 'dt'], 3); P.ilots('ha', 3, 1, 6, 4, { y: 3, x: 2, part: .7 }); P.epars(['pl', 'ct'], 2); },
+  couloir(P) { P.nord(['ce', 'ft', 'ha:2', 'ct', 'pl'], 5, .5); },
+  vestiaire(P) { P.nord(['ce', 'ce', 'ce', 'lw', 'dc'], 1); P.ilots('ha', 2, 1, 4, 3, { y: 3, x: 1 }); },
+  boutique(P) { P.nord(['ra', 'ra', 'vf', 'ra', 'ap'], 1); P.ilots('gd', 1, 2, 3, 4, { y: 2, x: 1 }); P.mur('cs', P.l - 3, P.p - 2, 2, 1); },
+  mode(P) { P.nord(['ar', 'ar', 'pm', 'pl'], 2); P.ilots('ps', 1, 1, 3, 2, { y: 2, x: 1 }); P.mur('cs', 1, P.p - 2, 2, 1); },
+  arcade(P) { P.nord(['jb', 'dt', 'fl', 'jb'], 2); P.ilots('bd', 3, 2, 5, 4, { y: 2, x: 1 }); },
+  resto(P) { P.nord(['gr', 'px:2', 'fr', 'jb'], 2); P.ilots('bt', 2, 1, 4, 3, { y: 2, x: 1 }); },
+  chambre(P) { P.nord(['ld:2x2', 'ar', 'cf', 'ld:2x2', 'lw'], 1); P.ilots('fa', 1, 1, 4, 3, { y: 4, x: 1, part: .6 }); },
+  salon(P) { P.nord(['bi', 'ch', 'pl', 'pi', 'ho'], 2); P.ilots('cn', 2, 1, 5, 3, { y: 2, x: 1 }); P.epars(['pl', 'gu'], 2); },
+  bar(P) { P.nord(['ab:4', 'jb', 'fl'], 1); P.ilots('br', 4, 1, 9, 9, { y: 2, x: 0 }); P.ilots('tg', 2, 1, 4, 3, { y: 4, x: 1 }); },
+  dortoir(P) { P.nord(['lf:1x2', '', 'lf:1x2', '', 'as', 'lf:1x2'], 0); P.sud(['lf:1x2', '', '', 'lf:1x2', ''], 0); },
+  soins(P) { P.nord(['as', 'ap', 'lw', 'as'], 2); P.ilots('lf', 1, 2, 4, 5, { y: 2, x: 1 }); },
+  attente(P) { P.nord(['pl', 'dt', 'ft', 'pl'], 3); P.ilots('ha', 3, 1, 5, 3, { y: 2, x: 1 }); P.mur('cp', P.l - 4, 2, 3, 1); },
+  labo(P) { P.nord(['kl', 'as', 'im', 'ap'], 2); P.ilots('px', 3, 1, 5, 3, { y: 2, x: 1 }); },
+  stock(P) { P.nord(['em', 'em', 'ct', 'em', 'ct'], 1); P.ilots('rk', 1, 3, 3, 5, { y: 2, x: 1 }); },
+  quai(P) { P.nord(['ct', 'em', 'fu:2'], 3); P.ilots('pa', 2, 1, 4, 3, { y: 2, x: 1, part: .8 }); P.epars(['fk:1x2', 'fu', 'ct'], 3); },
+  machines(P) { P.nord(['cb', 'ca', 'em', 'cb'], 2); P.ilots('mc', 2, 1, 4, 3, { y: 3, x: 1, part: .85 }); },
+  atelier(P) { P.nord(['ek:2', 'el', 'ti', 'pe'], 2); P.ilots('ek', 2, 1, 5, 3, { y: 3, x: 1 }); P.epars(['pu', 'fu'], 2); },
+};
+
+// ---------- les thèmes ---------- grandes : [meublage, genre (sol et murs), nom] ; petites : pour les rangées ; couloir : genre du sol
+export const THEMES = {
+  lycee: { couloir: 'centre', entree: ['hall', 'centre', 'L’entrée'], grandes: [['cantine', 'superette', 'La cantine'], ['gymnase', 'refuge', 'Le gymnase'], ['bureau', 'bureaux', 'La bibliothèque']], petites: [['classe', 'enfant', 'La classe'], ['classe', 'bureaux', 'La salle d’anglais'], ['labo', 'pharmacie', 'Le laboratoire'], ['vestiaire', 'bains', 'Les vestiaires'], ['bureau', 'bureaux', 'La salle des profs'], ['cuisine', 'cuisine_pro', 'Les cuisines']] },
+  galerie: { couloir: 'banque', entree: ['hall', 'banque', 'L’atrium'], grandes: [['resto', 'diner', 'Les restaurants'], ['arcade', 'bar', 'La salle de jeux'], ['boutique', 'superette', 'Le supermarché']], petites: [['mode', 'centre', 'Le prêt-à-porter'], ['boutique', 'epicerie', 'L’épicerie'], ['boutique', 'pharmacie', 'La pharmacie'], ['stock', 'reserve', 'La réserve'], ['mode', 'salon', 'Les chaussures'], ['atelier', 'quincaillerie', 'La quincaillerie']] },
+  hotel: { couloir: 'salon', entree: ['salon', 'banque', 'La réception'], grandes: [['bar', 'bar', 'Le bar'], ['cantine', 'salon', 'La salle à manger'], ['salon', 'salon', 'Le grand salon']], petites: [['chambre', 'chambre', 'La chambre'], ['chambre', 'chambre', 'La suite'], ['chambre', 'enfant', 'La chambre bleue'], ['machines', 'laverie', 'La buanderie'], ['cuisine', 'cuisine_pro', 'Les cuisines']] },
+  hopital: { couloir: 'pharmacie', entree: ['attente', 'pharmacie', 'Les urgences'], grandes: [['dortoir', 'pharmacie', 'La grande salle'], ['cantine', 'centre', 'La cafétéria'], ['attente', 'centre', 'La salle d’attente']], petites: [['soins', 'pharmacie', 'La salle de soins'], ['labo', 'cuisine_pro', 'Le laboratoire'], ['bureau', 'bureaux', 'Les archives'], ['dortoir', 'pharmacie', 'La chambre commune'], ['stock', 'reserve', 'La pharmacie centrale']] },
+  usine: { couloir: 'garage', entree: ['quai', 'entrepot', 'La réception des marchandises'], grandes: [['stock', 'entrepot', 'Les rayonnages'], ['machines', 'garage', 'La salle des machines'], ['quai', 'entrepot', 'Le quai de chargement']], petites: [['atelier', 'garage', 'L’atelier'], ['bureau', 'bureaux', 'Les bureaux'], ['vestiaire', 'bains', 'Les vestiaires'], ['stock', 'reserve', 'La chambre froide'], ['cantine', 'superette', 'Le réfectoire']] },
+};
+
+export function dessiner(rng, theme, l, p, e, s) {
+  const Q = THEMES[theme], g = Array.from({ length: p }, () => Array(l).fill('..')), alea = (a, b) => a + Math.floor(rng() * (b - a + 1)), pioche = liste => { let r = []; return () => { if (!r.length) r = liste.map(v => [rng(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]); return r.pop(); }; };
+  const grande = pioche(Q.grandes), petite = pioche(Q.petites), salles = [], cols = [], MI = p >> 1;
+  // ---------- les travées ----------
+  const large = []; { let reste = l; const n = Math.max(4, Math.round(l / 13)); for (let i = 0; i < n; i++) { const v = i === n - 1 ? reste : Math.max(9, Math.min(17, Math.round(reste / (n - i)) + alea(-2, 2))); large.push(v); reste -= v + 1; } }
+  const sortes = large.map((_, i) => (i === 0 || i === large.length - 1 ? 'salle' : null)); for (let i = 1; i < large.length - 1; i++) sortes[i] = sortes[i - 1] === 'couloir' ? (rng() < .5 ? 'salle' : 'deux') : rng() < .75 ? 'couloir' : 'deux';
+  let x = 0; large.forEach((w, i) => {
+    const salle = (c, r, a, b, [sorte, genre, nom]) => salles.push({ c, r, l: a, p: b, sorte, genre, nom, travee: i }), cloison = (c, r, a, b) => { for (let j = r; j < r + b; j++) for (let k = c; k < c + a; k++) g[j][k] = '##'; };
+    if (i) { cloison(x - 1, 0, 1, p); cols.push(x - 1); }
+    if (sortes[i] === 'salle') salle(x, 0, w, p, i === 0 ? Q.entree : grande());
+    else if (sortes[i] === 'deux') { const m = MI + alea(-2, 2); cloison(x, m, w, 1); salle(x, 0, w, m, petite()); salle(x, m + 1, w, p - m - 1, petite()); }
+    else {
+      const a = MI - 2, b = MI + 2; cloison(x, a, w, 1); cloison(x, b, w, 1); salle(x, a + 1, w, b - a - 1, ['couloir', Q.couloir, 'Le couloir']);
+      for (const [r, h] of [[0, a], [b + 1, p - b - 1]]) { if (w >= 13) { const m = x + (w >> 1) + alea(-1, 1); cloison(m, r, 1, h); salle(x, r, m - x, h, petite()); salle(m + 1, r, x + w - m - 1, h, petite()); } else salle(x, r, w, h, petite()); }
+    }
+    x += w + 1;
+  });
+  // ---------- les passages ----------
+  const ouvert = new Set(), pres = new Set(), K = (c, r) => r * l + c, liens = salles.map(() => new Set());
+  const percer = (c, r, enX) => { for (let k = 0; k < OUVRE; k++) { const a = enX ? c : c + k, b = enX ? r + k : r; g[b][a] = '[]'; ouvert.add(K(a, b)); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) + Math.abs(j) < 4) pres.add(K(a + i, b + j)); } };
+  // deux salles de part et d'autre d'un mur d'une case : [colonne ou rangée du mur, début, fin, vertical]
+  const mitoyen = (a, b) => { const v = (u, w) => [Math.max(u[0], w[0]), Math.min(u[1], w[1])]; if (a.c + a.l + 1 === b.c) { const [d, f] = v([a.r, a.r + a.p], [b.r, b.r + b.p]); return f - d >= 4 ? [a.c + a.l, d, f, true] : null; } if (a.r + a.p + 1 === b.r) { const [d, f] = v([a.c, a.c + a.l], [b.c, b.c + b.l]); return f - d >= 4 ? [a.r + a.p, d, f, false] : null; } return null; };
+  const relier = (i, j, m) => { const [mur, d, f, v] = m, k = alea(d + 1, f - OUVRE - 1); percer(v ? mur : k, v ? k : mur, v); liens[i].add(j); liens[j].add(i); };
+  const paires = []; for (let i = 0; i < salles.length; i++) for (let j = 0; j < salles.length; j++) { const m = i !== j && mitoyen(salles[i], salles[j]); if (m) paires.push([i, j, m]); }
+  const passe = q => q.sorte === 'couloir' || q.p === p;
+  for (const [i, j, m] of paires) { const a = salles[i], b = salles[j], axe = passe(a) && passe(b); if (axe || (passe(a) !== passe(b) ? rng() < .86 : rng() < .6)) { relier(i, j, m); if (axe && a.p === p && b.p === p) { /* deux grandes salles : un second passage, loin du premier */ const [mur, d, f] = m, k = d + 1 + ((f - d) >> 1); relier(i, j, [mur, rng() < .5 ? d : k, rng() < .5 ? k : f, true]); } } }
+  for (;;) {                                          // tout doit communiquer
+    const vu = new Set([0]), file = [0]; while (file.length) for (const n of liens[file.pop()]) if (!vu.has(n)) { vu.add(n); file.push(n); }
+    if (vu.size === salles.length) break; const q = paires.find(([i, j]) => vu.has(i) !== vu.has(j)); if (!q) break; relier(...q);
+  }
+  for (const [c, r] of [[0, e], [l - 1, s]]) for (let j = -3; j <= 3; j++) for (let i = -4; i <= 4; i++) pres.add(K(c + i, r + j));
+  // ---------- les meubles ----------
+  const libre = () => { let n = 0; for (const q of g) for (const t of q) if (t === '..' || t === '[]') n++; return n; };
+  const atteints = () => { const vu = new Uint8Array(l * p), f = [K(0, e)]; vu[f[0]] = 1; for (let i = 0; i < f.length; i++) { const c = f[i] % l, r = Math.floor(f[i] / l); for (const [a, b] of VOISINS) { const C = c + a, R = r + b; if (C < 0 || R < 0 || C >= l || R >= p || vu[K(C, R)] || (g[R][C] !== '..' && g[R][C] !== '[]')) continue; vu[K(C, R)] = 1; f.push(K(C, R)); } } return f.length; };
+  let maj = 0;
+  for (const q of salles) {
+    const poser = (jeton, c, r, a = 1, b = 1) => {
+      const C = q.c + c, R = q.r + r; if (c < 0 || r < 0 || c + a > q.l || r + b > q.p) return false; for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) if (g[R + j][C + i] !== '..' || pres.has(K(C + i, R + j))) return false;
+      const t = maj++ % 2 ? jeton.toUpperCase() : jeton, colle = (i, j) => (g[j] && g[j][i]) === t; let u = t; for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) if (colle(C + i + 1, R + j) || colle(C + i - 1, R + j) || colle(C + i, R + j + 1) || colle(C + i, R + j - 1)) u = t === jeton ? jeton.toUpperCase() : jeton;
+      for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) g[R + j][C + i] = u; if (atteints() === libre()) return true;
+      for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) g[R + j][C + i] = '..'; return false;
+    };
+    const lire = t => { const [j, d = '1'] = t.split(':'), [a, b = 1] = d.split('x').map(Number); return [j, a, b]; }, rang = (liste, pas, part, sud) => { let c = alea(0, 1), i = alea(0, liste.length - 1); while (c < q.l) { const t = liste[i++ % liste.length]; if (!t) { c++; continue; } const [j, a, b] = lire(t); if (rng() < part) poser(j, c, sud ? q.p - b : 0, a, b); c += a + pas; } };
+    MEUBLER[q.sorte]({ rng, l: q.l, p: q.p, mur: poser, nord: (liste, pas, part = .85) => rang(liste, pas, part, false), sud: (liste, pas, part = .85) => rang(liste, pas, part, true),
+      ilots: (j, a, b, dx, dy, { x: x0 = 1, y: y0 = 2, part = .9 } = {}) => { for (let r = y0; r + b < q.p; r += dy) for (let c = x0; c + a < q.l; c += dx) if (rng() < part) poser(j, c, r, a, b); },
+      epars: (liste, n) => { for (let i = 0; i < n; i++) { const [j, a, b] = lire(liste[alea(0, liste.length - 1)]); poser(j, alea(1, q.l - 2), alea(2, q.p - 2), a, b); } } });
+  }
+  return { g, pieces: salles.map(q => [q.genre, q.c, q.r, q.l, q.p, q.nom]), salles, cols, sortes };
+}
+
+// ---------- le bâtiment dans sa carte ----------
+const COUR = 4;                                       // cases dehors, devant chaque entrée
+function interieur({ nom, theme, enseigne, repere, couleur, l = 62, p = 24, danger = 2, sol = PAVE }) {
+  const w = l + 2 + COUR * 2, h = p + 4, e = 2 + (p >> 1);
+  return { nom, w, h, e, s: e, danger, repere, dedans: true, batir(L) {
+    L.sol(sol, 0, 0, w, h); L.bord('muret', { e, s: e }); const v = p >> 1, D = dessiner(L.rng, theme, l, p, v, v), b = L.grand({ c: COUR, r: 1, l: l + 2, p: p + 2, plan: { id: theme, taille: [l, p], pour: [], porte: null, arriere: null, portes: [['W', v - 1], ['W', v], ['E', v - 1], ['E', v]], niveaux: { 0: { g: D.g, pieces: D.pieces } } }, enseigne, couleur });
+    L.arbres([[1, 2], [w - 2, 2], [1, h - 3], [w - 2, h - 3]]); L.lampe(1, e - 4); L.lampe(w - 2, e + 4);
+    // de quoi tenir, jamais dans les meubles : des caisses de munitions en vue, un soin, une arme au fond d'une pièce à l'écart
+    const pris = [], place = (q, bord = 1) => { for (let n = 0; n < 60; n++) { const c = q.c + bord + Math.floor(L.rng() * Math.max(1, q.l - 2 * bord)), r = q.r + bord + Math.floor(L.rng() * Math.max(1, q.p - 2 * bord)), bon = [[0, 0], ...VOISINS].every(([i, j]) => D.g[r + j] && D.g[r + j][c + i] === '..') && !pris.some(([a, d]) => Math.abs(a - c) + Math.abs(d - r) < 3); if (bon) { pris.push([c, r]); return [COUR + 1 + c, 2 + r]; } } return null; };
+    const S = D.salles, n = Math.max(...S.map(q => q.travee)), poser = (f, q, plus) => { const o = place(q); if (o) f(...o, plus); }, dedans = { dedans: true }, petites = S.filter(q => q.sorte !== 'couloir' && q.p < p);
+    S.forEach((q, i) => { if (q.sorte === 'couloir') return; if (i % 2 === 0 || q.p === p) poser(L.munitions, q, dedans); if (q.travee && L.si(.5)) poser((c, r) => L.baril(c, r), q); });
+    for (const t of [Math.round(n * .35), Math.round(n * .75)]) { const q = S.filter(o => o.travee === t); if (q.length) poser(L.soin, L.unDe(q), dedans); }
+    for (const q of L.melange(petites).slice(0, 2)) poser((c, r) => L.arme(c, r, 1, dedans), q); poser((c, r) => L.arme(c, r, 2, dedans), petites.length > 2 ? L.unDe(petites.slice(-2)) : S[S.length - 1]);
+    return b;
+  } };
+}
+export const DEDANS = {
+  lycee: interieur({ nom: 'Le lycée', theme: 'lycee', enseigne: ['HIGH SCHOOL', '#2c4a63'], repere: 'Le gymnase', couleur: '#8d5a45', sol: PAVE }),
+  galerie: interieur({ nom: 'La galerie marchande', theme: 'galerie', enseigne: ['SHOPPING MALL', '#7a2230'], repere: 'L’atrium', couleur: '#a48a6c', l: 66 }),
+  hotel: interieur({ nom: 'Le grand hôtel', theme: 'hotel', enseigne: ['GRAND HOTEL', '#5a3a22'], repere: 'Le bar', couleur: '#7d3f36', l: 58, p: 22 }),
+  hopital: interieur({ nom: 'L’hôpital', theme: 'hopital', enseigne: ['CITY HOSPITAL', '#a33a2c'], repere: 'Les urgences', couleur: '#9aa2a4', l: 64, danger: 3 }),
+  usine: interieur({ nom: 'La conserverie', theme: 'usine', enseigne: ['HARBOR CANNERY', '#33291f'], repere: 'La salle des machines', couleur: '#6f7a7d', l: 66, p: 26, sol: SOL }),
+};

@@ -7,6 +7,7 @@
 //   ouvrir(state, c) : casier ou caisse cadenassée : state.rogue.ouverture = { c, arme } ; la partie s'arrête (game.js) jusqu'à conclure(state, garder).
 import { WEAPONS } from './config.js';
 import { reglee, usureMax } from './ameliorations.js';
+import { FUSILS } from './progres.js';
 
 export const RARETES = [
   { id: 'commun', nom: 'Commun', couleur: '#4fbf5a', degats: 1, solidite: 1 },
@@ -23,12 +24,12 @@ export const emplacement = id => PLACE[id];
 export const portee = (state, e) => EMPLACEMENTS[e].armes.find(id => state.arsenal[id].unlocked) || null;
 export const reserve = (state, e) => state.arsenal[portee(state, e) || (e === 'poing' ? 'pistol' : 'double')];
 export const rareteDe = st => (st && st.plus && st.plus.rarete) || 0;
-export const capacite = id => WEAPONS[id].max || (id === 'pistol' ? 200 : Infinity);
+export const capacite = id => (FUSILS[id] && FUSILS[id].max) || WEAPONS[id].max || (id === 'pistol' ? 200 : Infinity);
 
 // Chances de chaque rareté [%], par quartier ; à partir du cinquième, plus rien ne change.
 const CHANCES = [[54, 31, 12, 3], [46, 34, 15, 5], [38, 36, 19, 7], [30, 37, 23, 10], [22, 38, 27, 13]];
 const CONTENU = [['pistol', 'bat', 'pied', 'barre', 'pistol'], ['pistol', 'hache', 'pied', 'barre', 'shotgun'], ['hache', 'katana', 'dual', 'shotgun'], ['katana', 'dual', 'autoshotgun', 'shotgun']];
-const MUNITIONS = { pistol: 27, dual: 60, double: 12, shotgun: 20, autoshotgun: 30 };
+const MUNITIONS = { pistol: 27, dual: 60, double: 40, shotgun: 50, autoshotgun: 60 };
 export function tirer(rng, quartier = 1) {
   const c = CHANCES[Math.min(CHANCES.length, Math.max(1, quartier)) - 1]; let x = rng() * 100, rarete = 0;
   while (rarete < 3 && (x -= c[rarete]) >= 0) rarete++;
