@@ -16,7 +16,7 @@ export const GLISSE = { duree: .42, vite: 1.65, fin: .8, tient: .45, cout: 12, c
 
 export function commencerGlissade(state, input) {
   const p = state.player, m = Math.hypot(input.moveX || 0, input.moveY || 0); if (p.glisse) return true;
-  if (p.accroupi || p.marche || !p.moving || m < .5 || p.porte || p.soin || p.exec || p.saut || p.marches || p.grimpe || p.sansJambe || state.rogue && (state.rogue.fouille || state.rogue.pousse)) return false;
+  if (p.accroupi || p.marche || !p.moving || m < .5 || p.porte || p.soin || p.exec || p.saut || p.marches || p.grimpe || p.jambe || state.rogue && (state.rogue.fouille || state.rogue.pousse)) return false;
   if (p.glisseCd > 0) return true;
   p.endurance ??= ENDURANCE.max; if (p.endurance < GLISSE.cout) { if (!p.essouffle) state.events.push({ type: 'essouffle' }); p.essouffle = true; return true; }
   p.essouffle = false; p.endurance -= GLISSE.cout; p.reposEndurance = 0;

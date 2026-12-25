@@ -4,6 +4,8 @@
 //    le membre manque ; un membre rendu retrouve l'échelle qu'avait son os. Moignon : une couche de cubes rouges
 //    accrochée à l'os parent, à la place des premiers cubes disparus. Peut être rappelée à
 //    chaque image : ne fait rien si les pertes n'ont pas changé ;
+//  - cribler(character, cote) : la jambe 'L' ou 'R' criblée de balles, trous sombres et sang, de la cuisse au pied ; null : intacte.
+//    Peut être rappelée à chaque image. Duel : une jambe n'y est jamais arrachée ;
 //  - lossesOf(o) : flags d'un ennemi ou d'un cadavre de la simulation (un cracheur a armL = armR = false sans avoir
 //    perdu ses bras). Objet réutilisé : à lire tout de suite ;
 //  - limbGeometry(loadedPack, role, part) : morceau rigide (part : PARTIES), en MÈTRES comme le modèle, centré sur
@@ -116,6 +118,41 @@ export function applyMissing(character, flags) {
   // l'animation ne réécrit un os que si sa valeur change : le zéro est donc redonné, et l'échelle rendue, ici
   character.apresPose = coupes ? () => { for (const p of NOMS) if (etat[p].coupe) etat[p].os.scale.setScalar(0); } : null;
   if (coupes) character.apresPose();
+}
+
+// ---------- jambe criblée ----------
+const PLAIES = ['#5e0a0a', '#8c1010', '#a51a16'], TROU = '#1c0505', EPAISSEUR = .1;   // la couche de sang dépasse d'un dixième de cube
+const plaies = new WeakMap();                      // géométrie voxel → { L, R : [[os, géométrie], …] }
+const hasard = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+function geometriesPlaies(voxel, bones, cote) {
+  let m = plaies.get(voxel); if (!m) plaies.set(voxel, m = {}); if (m[cote]) return m[cote];
+  const g = voxel.userData.grille, { n, os } = g, liste = [];
+  for (const nom of ['thigh_', 'calf_']) {
+    const parent = nom + cote.toLowerCase(), o = bones.findIndex(b => b.name === parent), cubes = []; if (o < 0) continue;
+    for (let k = 0; k < os.length; k++) if (os[k] === o) cubes.push(k);
+    if (!cubes.length) continue;
+    const xyz = k => [k % n[0], Math.floor(k / n[0]) % n[1], Math.floor(k / (n[0] * n[1]))], centres = Array.from({ length: 9 }, (_, i) => xyz(cubes[Math.floor(hasard(i + 1, o) * cubes.length)]));
+    const garde = new Uint8Array(os.length), rgb = g.rgb.slice(); let pris = 0;
+    for (const k of cubes) {
+      const p = xyz(k), d = Math.min(...centres.map(c => Math.hypot(...c.map((v, a) => v - p[a])))); if (d > .5 && hasard(k, o) > (d < 1.8 ? .75 : .2)) continue;
+      garde[k] = 1; pris++; rgb.set(new THREE.Color(d < .5 ? TROU : PLAIES[Math.floor(hasard(o, k) * 3)]).toArray(), k * 3);
+    }
+    if (!pris) continue;
+    const geo = mailler({ ...g, rgb }, garde, [], new THREE.Matrix4()), P = geo.attributes.position, N = geo.attributes.normal, e = g.taille * EPAISSEUR;
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * e, P.getY(i) + N.getY(i) * e, P.getZ(i) + N.getZ(i) * e);
+    geo.name = 'plaies:' + parent; liste.push([parent, geo]);
+  }
+  return m[cote] = liste;
+}
+const cribles = new WeakMap();                     // personnage → { L: [maillages], R, cote }
+export function cribler(character, cote) {
+  let c = cribles.get(character); if (!c) { if (!cote) return; cribles.set(character, c = { cote: null }); }
+  if (c.cote === (cote || null)) return;
+  if (cote && !c[cote]) {
+    const voxel = character.object3D.getObjectByName('voxel'); if (!voxel) return;
+    c[cote] = geometriesPlaies(voxel.geometry, voxel.skeleton.bones, cote).map(([os, geo]) => { const m = new THREE.Mesh(geo, materiauVoxel()); m.name = 'plaies'; m.receiveShadow = true; attachToBone(voxel, os, m); return m; });
+  }
+  c.cote = cote || null; for (const k of ['L', 'R']) for (const m of c[k] || []) m.visible = k === cote;
 }
 
 // ---------- morceaux ----------

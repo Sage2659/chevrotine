@@ -40,11 +40,11 @@ export function buildArena() {
 }
 
 // Un projectile est-il arrêté en ce point du monde ? Hors carte = mur. (Marche : solidCell, game.js.)
-// Mur plus mince que sa case (parois.js, carte du duel) : map.parois, case → { rects [[x0, y0, x1, y1]…] }. Ailleurs, un mur remplit sa case.
+// Mur plus mince que sa case (parois.js, carte du duel) : map.parois, case → { rects [[x0, y0, x1, y1]…], bas (fenêtre : les balles passent) }. Ailleurs, un mur remplit sa case.
 export function dansParoi(q, x, y) { for (const b of q.rects) if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return true; return false; }
 export function isWall(map, x, y) {
   const c = Math.floor(x / map.tile), r = Math.floor(y / map.tile);
   if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return true;
-  const q = map.parois && map.parois.get(r * map.cols + c); if (q) return dansParoi(q, x, y);
+  const q = map.parois && map.parois.get(r * map.cols + c); if (q) return !q.bas && dansParoi(q, x, y);
   return blocksShot(map, r * map.cols + c);
 }

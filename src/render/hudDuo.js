@@ -24,6 +24,7 @@ const css = () => `
   .duo { transition: opacity .2s; } .duo.dessous { opacity: .25; }
   .duo.j1 { left: 20px; --moi: ${COULEUR_J1}; } .duo.j2 { right: 20px; --moi: ${COULEUR_J2}; }
   .duel .duo.j1 { --moi: ${COULEURS_DUEL[0]}; } .duel .duo.j2 { --moi: ${COULEURS_DUEL[1]}; }
+  .duel .duo-tete, .duel .duo-vie { display: none; } .duel .duo.coup .duo-mun { color: #ff3b30; }   /* duel : ni portrait ni cœurs */
   .duo-haut, .duo-vie, .duo-arme, .duo-poches, .duo-armes { display: flex; align-items: center; } .duo-haut { gap: 12px; align-items: flex-start; }
   .duo.j2 .duo-haut, .duo.j2 .duo-vie, .duo.j2 .duo-arme, .duo.j2 .duo-poches, .duo.j2 .duo-armes { flex-direction: row-reverse; }
   .duo-tete { position: relative; flex: none; width: 88px; height: 88px; box-sizing: border-box; border: 4px solid var(--moi); border-radius: 50%; background: #1b1716; box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 3px 8px rgba(0,0,0,.6); }

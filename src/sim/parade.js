@@ -1,8 +1,11 @@
 // Duel : les coups d'arme blanche et leurs contres. Un coup porte PARADE.arme s après son départ : si l'autre frappe vers lui avant, les deux s'annulent dans
 // un tintement et chacun est repoussé. Un coup donné au bon moment renvoie aussi un couteau lancé, et deux couteaux qui se croisent se renvoient. Pur.
 //   frapperDuel(state, p, q, arme, sens) : p atteint q (weapons.js : fireMelee) ; updateFrappes(state, dt, porter) : porter(frappe) au coup qui porte ;
+//   repousser(state, p, F) : le coup de pied (porter.js : PIED) ; il éloigne l'autre sans le blesser ; vrai s'il a porté
 //   pare(state, q, l) : q frappait-il vers ce couteau ? ; devier(state, l, ang) : il repart au hasard, en sens opposé, et ne blesse plus
 // Événement : contre { x, y, ang, lames }.
+import { ligneDeTir } from './duel.js';
+
 export const PARADE = { arme: .09, garde: .16, demi: 1.3, recul: 520, portee: 95, devie: 170 };
 
 const ecart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -22,6 +25,11 @@ function contrer(state, p, q) {
   for (const [o, s] of [[p, -1], [q, 1]]) { o.rvx = Math.cos(a) * PARADE.recul * s; o.rvy = Math.sin(a) * PARADE.recul * s; o.glisse = null; }
   state.arret = Math.max(state.arret || 0, .08);
   state.events.push({ type: 'contre', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, ang: a, lames: false });
+}
+export function repousser(state, p, F) {
+  const q = state.joueurs[1 - p.n], d = Math.hypot(q.x - p.x, q.y - p.y), a = d > 1 ? Math.atan2(q.y - p.y, q.x - p.x) : p.angle;
+  if (q.aTerre || q.agonie || q.enExec || q.exec || d > F.portee + q.r || d > p.r + q.r && ecart(a, p.angle) > F.arc * Math.PI / 360 || !ligneDeTir(state.map, p.x, p.y, q.x, q.y)) return false;
+  q.rvx = Math.cos(a) * F.recul; q.rvy = Math.sin(a) * F.recul; q.glisse = null; return true;
 }
 export function updateFrappes(state, dt, porter) {
   const D = state.duel;

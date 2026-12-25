@@ -44,6 +44,7 @@ import { createChienRendu } from './render/chien.js';
 import { createProjectiles, hauteurVisee } from './render/projectiles.js';
 import { createDouilles } from './render/douilles.js';
 import { createDuelRendu } from './render/duel.js';
+import { aAchever } from './sim/duelCorps.js';
 import { createDuelHud } from './render/duelHud.js';
 import { createChoixLaser, createLaser } from './render/laser.js';
 import { createVisee } from './render/visee.js';
@@ -85,7 +86,7 @@ const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
-const CARTE = ['city', 'arena', 'suburbs', 'duel'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
+const CARTE = ['city', 'arena', 'suburbs', 'duel', 'stand'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
 const EN_L_AIR = Math.sqrt(1.5);                      // déplacement au sol, en x et en y, qui vaut à l'écran une unité de hauteur (caméra à 30°)
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const SPECIAL = params.get('special');              // ?special=marchand (convoi, maudit) : le premier quartier en est un (essais)
@@ -371,7 +372,7 @@ try {
       state.player.repos = !!cmd.repos;   // affichage seulement : arme baissée (actors.js)
       [cmd.vueL, cmd.vueH] = view.visibleSize();       // la simulation n'y fait rien apparaître
       let entree = cmd, c2 = null;
-      if (TACTILE && state.duel && J[0].stand && (cmd.pied || J[0].feu === 'pistol')) { cmd.interagir = true; cmd.pied = false; }   // au doigt : le bouton PIED ; la première arme se prend en passant
+      if (TACTILE && state.duel && (cmd.pied && aAchever(state, J[0]) || J[0].stand && (cmd.pied || J[0].feu === 'pistol'))) { cmd.interagir = true; cmd.pied = false; }   // au doigt : le bouton PIED ; la première arme se prend en passant
       if (J.length > 1 && !contreOrdi()) {             // à deux : chaque manette commande son héros
         c2 = input2.read(null, J[1]);
         visee2[0] = c2.aimX; visee2[1] = c2.aimY; visee2[2] = 36 + (J[1].z0 || 0); J[1].repos = !!c2.repos;

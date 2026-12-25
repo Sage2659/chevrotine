@@ -62,7 +62,7 @@ const STYLE = `
   .hud-duo .hud-score .hud-titre { color: var(--hud-chiffres); } .hud-duo .hud-score { position: static; zoom: 1; margin-top: 4px; text-align: center; } .hud-duo .hud-combo i { margin-left: auto; margin-right: auto; } .hud-duo .hud-combo i i { margin: 0; }
   .hud-duo .hud-vague .hud-xp, .hud-duo .hud-vague .hud-focus { width: 170px; margin-left: auto; margin-right: auto; padding: 0; } .hud-duo .hud-vague .hud-xp span { display: inline-block; margin: 0; } .hud-duo .hud-xp > span:first-child { color: #ffd24a; font-size: 12px; } .hud-duo .hud-bonus { justify-content: center; }
   .hud-rue { display: none; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--hud-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .duel .hud-vague, .duel .hud-score, .duel .hud-grenades, .duel .hud-armes { display: none !important; }
+  .duel .hud-vague, .duel .hud-score, .duel .hud-grenades, .duel .hud-armes, .duel .hud-coeur { display: none !important; } .duel .hud-endurance { padding-left: 0; }
   .hud-vague { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
   .hud-vague .hud-titre { font-size: 21px; line-height: 22px; color: var(--hud-accent); }
   .hud-chrono { display: none; margin-top: 5px; font-family: ${POLICE_TITRE}; font-size: 34px; line-height: 36px; letter-spacing: 1px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,.75); } .hud-chrono.vu { display: block; }

@@ -128,12 +128,12 @@ export function dismemberDead(state, e, cause) {
   }
   if (rng() < (TETE[cause] || 0)) { e.headless = true; spawnGib(state, e, 'head', 1); }
   if (cause === 'explosion' || cause === 'heavy' || cause === 'blade') {
-    const pJambe = cause === 'explosion' ? .35 : .12;
+    const pJambe = e.jambesFixes ? 0 : cause === 'explosion' ? .35 : .12;   // jambesFixes : le duel (mortHeros.js)
     // katana : le bras par où la lame entre part toujours ; en diagonale, la jambe du côté où elle ressort, souvent
     const entre = e.coupe > 0 ? 'L' : e.coupe < 0 ? 'R' : null, sort = entre && (entre === 'L' ? 'R' : 'L');
     if (e.armL && rng() < (entre === 'L' ? 1 : .45)) { e.armL = false; spawnGib(state, e, 'arm', 1.1, 'L'); }
     if (e.armR && rng() < (entre === 'R' ? 1 : .45)) { e.armR = false; spawnGib(state, e, 'arm', 1.1, 'R'); }
-    if (e.coupeBas && sort && e['leg' + sort] && e.type !== 'brute' && rng() < .6) { e['leg' + sort] = false; spawnGib(state, e, 'leg', 1.1, sort); }
+    if (e.coupeBas && !e.jambesFixes && sort && e['leg' + sort] && e.type !== 'brute' && rng() < .6) { e['leg' + sort] = false; spawnGib(state, e, 'leg', 1.1, sort); }
     if (e.legL && rng() < pJambe) { e.legL = false; spawnGib(state, e, 'leg', 1.1, 'L'); }
     if (e.legR && rng() < pJambe) { e.legR = false; spawnGib(state, e, 'leg', 1.1, 'R'); }
     for (let i = 0; i < 2; i++) spawnGib(state, e, 'chunk', 1.2);

@@ -1,41 +1,44 @@
-// La carte du mode duel : La Scierie, un atelier de sciage abandonné, à ciel ouvert. Dessin original.
-//   buildScierie() → carte du jeu (arena.js), plus : mode 'duel', nom, stands [{ id, x, y, camp }] (où se tenir devant chaque arme d'un établi),
-//   apparitions [[x, y]…] (deux par deux, un camp puis l'autre ; la troisième paire : le départ), rondes (points de passage du bot, duelBot.js).
-// Les murs alternent : béton (épais, rien ne le perce) et contreplaqué (mince, il s'effrite et cède) ; leur place exacte : parois.js.
-// Seule une moitié est décrite ; l'autre est la même, tournée d'un demi-tour : les deux camps ont le même chemin à faire.
+// La Scierie, une des deux cartes du mode duel (l'autre : shoothouse.js) : le hangar d'une ancienne scierie devenu salle d'entraînement. Dessin original.
+//   buildScierie() → carte du jeu (arena.js), plus : mode 'duel', nom, ouArmes (texte du décompte), stands [{ id, x, y, camp }] (où se tenir devant chaque arme d'un établi),
+//   sortes (le signe de chaque case, ci-dessous : scierieMesh.js), fenetres (cases), apparitions [[x, y]…] (deux par deux, un camp puis l'autre ; la troisième paire : le départ),
+//   rondes (points de passage du bot, duelBot.js).
+// Au milieu, une maison factice : deux grandes pièces, deux chambres, une entrée de chaque côté, un séjour où tout se croise. Autour, quatre allées : au nord et au sud,
+// un conteneur coupe la longue ligne de tir ; à l'ouest et à l'est, l'écran de chaque armurerie. Les murs porteurs sont en parpaings (rien ne les perce), les cloisons
+// en contreplaqué (elles s'effritent et cèdent, parois.js) ; par les fenêtres on tire, on ne passe pas.
+// Seule la moitié nord est dessinée ; l'autre est la même, tournée d'un demi-tour : les deux camps ont le même chemin à faire.
 import { TILE } from './config.js';
 import { poserParois } from './parois.js';
 
 export const BETON = 1, CONTREPLAQUE = 18;
-const TYPES = { '#': 6, B: BETON, P: CONTREPLAQUE, G: 21, t: 15, s: 16, E: 15 };   // enceinte, béton, contreplaqué, grumes (hautes), planches, sacs de sciure (bas), établi des armes
-const COLS = 32, ROWS = 22;
-// [sorte, colonne, rangée, colonne, rangée] : d'un bout à l'autre, compris.
+// # enceinte, B parpaings, P contreplaqué, F fenêtre, E établi des armes, G conteneur, C caisses hautes ; bas, on tire par-dessus : t palettes, c canapé, p pneus, s sacs de sable
+const TYPES = { '.': 0, '#': 6, B: BETON, P: CONTREPLAQUE, F: 15, E: 15, G: 21, C: 21, t: 15, c: 15, p: 15, s: 16 };
 const MOITIE = [
-  ['E', 1, 7, 1, 13],
-  ['B', 5, 8, 5, 10], ['P', 5, 11, 5, 13],                       // l'écran devant l'établi : on sort par le nord ou par le sud, ou au travers
-  ['B', 10, 4, 10, 6], ['P', 11, 4, 14, 4],                      // l'affûtage
-  ['B', 21, 4, 21, 6], ['P', 22, 4, 25, 4],                      // le séchoir
-  ['B', 9, 8, 9, 9], ['P', 9, 10, 9, 11],
-  ['B', 14, 8, 14, 9], ['P', 14, 10, 14, 11],                    // autour de la grande scie
-  ['P', 16, 7, 18, 7],
-  ['t', 15, 10, 16, 10],                                         // la scie elle-même
-  ['G', 15, 1, 16, 1], ['G', 3, 17, 4, 17],
-  ['t', 3, 4, 4, 4], ['t', 19, 2, 19, 3], ['t', 7, 6, 7, 6],
-  ['s', 11, 12, 11, 13], ['s', 24, 2, 24, 2], ['s', 12, 7, 12, 7],
+  '################################',
+  '#..............GGGG............#',
+  '#..............GGGG...p........#',
+  '#.........ss..........p........#',
+  '#..tt......................CC..#',
+  '#........BPFP.BPPFB.PPB........#',
+  '#........P........P..tP........#',
+  '#E...B...F.....cc.P...F.C......#',
+  '#E...P...P........B...P...B...E#',
+  '#E...P...BP.PB........B...P...E#',
+  '#E...B.s.....P.t........s.P...E#',
 ];
+export const COLS = MOITIE[0].length, ROWS = MOITIE.length * 2;
 // Sur l'établi, du haut en bas.
 export const ARMES_ETABLI = ['m1911', 'double', 'spas', 'katana', 'verrou', 'sniper', 'deagle'];
 
 export function buildScierie() {
-  const grid = new Uint8Array(COLS * ROWS), tour = ([c, r]) => [COLS - 1 - c, ROWS - 1 - r], etablis = new Set();
-  for (let c = 0; c < COLS; c++) grid[c] = grid[(ROWS - 1) * COLS + c] = 6; for (let r = 0; r < ROWS; r++) grid[r * COLS] = grid[r * COLS + COLS - 1] = 6;
-  for (const [t, c0, r0, c1, r1] of MOITIE) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) for (const [x, y] of [[c, r], tour([c, r])]) { grid[y * COLS + x] = TYPES[t]; if (t === 'E') etablis.add(y * COLS + x); }
+  const sortes = [...MOITIE.join('')]; sortes.push(...sortes.slice().reverse());
+  const cases = t => new Set(sortes.flatMap((s, k) => (s === t ? [k] : []))), tour = ([c, r]) => [COLS - 1 - c, ROWS - 1 - r];
   const point = ([c, r]) => [(c + .5) * TILE, (r + .5) * TILE], deux = p => [p, tour(p)];
   const map = {
-    id: 'duel', name: 'La Scierie', mode: 'duel', spawnMode: 'doors', fieldMax: Infinity, cols: COLS, rows: ROWS, tile: TILE, grid, spawns: [], barrels: [], etablis,
+    id: 'duel', name: 'La Scierie', mode: 'duel', ouArmes: 'vos armes sont sur l’établi, à côté de vous', spawnMode: 'doors', fieldMax: Infinity, cols: COLS, rows: ROWS, tile: TILE,
+    grid: Uint8Array.from(sortes, s => TYPES[s]), spawns: [], barrels: [], sortes, etablis: cases('E'), fenetres: cases('F'),
     apparitions: [[3, 2], [2, 15], [3, 10], [2, 19], [3, 6]].flatMap(deux).map(point),
     stands: [0, 1].flatMap(camp => ARMES_ETABLI.map((id, i) => { const [x, y] = point(camp ? tour([2, 7 + i]) : [2, 7 + i]); return { id, x, y, camp }; })),
-    rondes: [[7, 3], [7, 9], [7, 14], [12, 6], [12, 10], [13, 2], [8, 19], [13, 18], [15, 9], [18, 5]].flatMap(deux).map(point),
+    rondes: [[7, 3], [7, 8], [7, 16], [11, 7], [13, 7], [16, 9], [11, 10], [20, 7], [13, 3], [20, 3], [18, 3], [23, 2]].flatMap(deux).map(point),
   };
   map.start = map.apparitions[4]; poserParois(map);
   return map;

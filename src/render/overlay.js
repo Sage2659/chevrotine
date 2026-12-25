@@ -288,7 +288,7 @@ export function createOverlay(canvas, opts = {}) {
         else if (e.type === 'wave') banniere(`VAGUE ${e.n}`, e.n === 1 ? (estVille(state.map) ? 'Ils arrivent de toutes les rues' : 'Ils arrivent par les portes') : `${state.toSpawn} ennemis`, ORANGE);
         else if (e.type === 'joueurATerre') banniere(`JOUEUR ${e.n + 1} À TERRE`, `Restez ${REANIME_S} s près de lui pour le relever`, ROUGE, 3);
         else if (e.type === 'joueurReleve') banniere(`JOUEUR ${e.n + 1} RELEVÉ`, '', VERT, 1.8);
-        else if (e.type === 'duelCompte') banniere(String(e.n), `Premier à ${state.duel.but} · vos armes sont sur l’établi, à côté de vous`, ORANGE, .95);
+        else if (e.type === 'duelCompte') banniere(String(e.n), `Premier à ${state.duel.but} · ${state.map.ouArmes}`, ORANGE, .95);
         else if (e.type === 'duelDepart') banniere('COMBAT !', '', VERT, 1);
         else if (e.type === 'duelMort' && (!state.duel.bot || !e.par)) texteFlottant(e.x, e.y, '+1', JAUNE, 22, 1);
         else if (e.type === 'start') banniere('BRESSUIRE', '28 rue Duguesclin · tenez bon', ORANGE, 3.2);

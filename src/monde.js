@@ -7,6 +7,7 @@
 // quartier : rang dans la partie roguelite (avec ?graine=n, la graine n + quartier - 1). L'abri (sim/abri.js) est toujours le même.
 import { buildArena } from './sim/arena.js';
 import { buildScierie } from './sim/scierie.js';
+import { buildShoothouse } from './sim/shoothouse.js';
 import { buildCity } from './sim/city.js';
 import { buildSuburbs } from './sim/suburbs.js';
 import { buildStripmall } from './sim/stripmall.js';
@@ -18,6 +19,7 @@ import { semerChaos } from './sim/chaos.js';
 import { semerElements } from './sim/elements.js';
 import { buildArenaMesh, libererArene } from './render/arenaMesh.js';
 import { createScierieMesh } from './render/scierieMesh.js';
+import { createShoothouseMesh } from './render/shoothouseMesh.js';
 import { createCityMesh } from './render/cityMesh.js';
 import { eclairerArene } from './render/lights.js';
 import { CONSTRUIRE } from './sim/lieux.js';
@@ -37,7 +39,7 @@ const GENERATEURS = new URLSearchParams(location.search).get('anciens') ? { subu
 async function lireCarte(id, quartier) {
   if (GENERATEURS[id]) { const g = graineVoulue() + quartier - 1; return semerElements(semerChaos(GENERATEURS[id](g, mesureur(), quartier), g, quartier), g, quartier); }
   if (id === 'abri') return buildAbri();
-  if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : id === 'duel' ? buildScierie() : buildArena();
+  if (!cartes[id]) cartes[id] = id === 'city' ? buildCity((await import('../assets/maps/bressuire.js')).default, mesureur()) : id === 'duel' ? buildScierie() : id === 'stand' ? buildShoothouse() : buildArena();
   return cartes[id];
 }
 
@@ -60,7 +62,7 @@ export function createMonde(view) {
         api.liberer();
         const { scene } = view, avant = new Set(scene.children);
         try {
-          if (voulu === 'duel') { const v = createScierieMesh(scene, m, view); ville = v; oter = () => v.dispose(); }
+          if (m.mode === 'duel') { const v = (voulu === 'stand' ? createShoothouseMesh : createScierieMesh)(scene, m, view); ville = v; oter = () => v.dispose(); }
           else if (voulu !== 'arena') { const v = createCityMesh(scene, m, view); ville = v; oter = () => v.dispose(); }
           else {
             const g = buildArenaMesh(m), l = eclairerArene(scene, m, view.quality); scene.add(g);

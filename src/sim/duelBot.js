@@ -87,6 +87,7 @@ export function commandeBot(state, dt) {
   cmd.vise = dist > 180;
   if (w.type === 'melee' && dist < tir && pret && vise < .6) { cmd.fire = b.arsenal[w.id].cd <= 0 && rng() < dt * 9; return cmd; }
   if (couteau && dist < 62 && pret && vise < .5) { cmd.cac = true; return cmd; }
+  if (dist < 58 && pret && vise < .5 && !(b.piedCd > 0)) { cmd.pied = true; return cmd; }   // son couteau est loin : il le repousse
   if (couteau && pret && dist > 80 && dist < 340 && vise < .09 && (recharge ? rng() < dt * 4 : rng() < dt * .12)) { cmd.lancer = true; return cmd; }
   I.pauseT -= dt;
   if (w.type !== 'melee' && pret && !recharge && I.pauseT <= 0 && dist < tir && vise < Math.max(.05, 20 / dist)) { cmd.fire = true; if (st.cd <= 0) I.pauseT = Math.max(w.rate, w.semi ? .24 : 0) + .05 + rng() * .22; }

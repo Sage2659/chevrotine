@@ -30,6 +30,7 @@ import { spawnGib, loseHead } from './gibs.js';
 import { chuter } from './ragdoll.js';
 import { user } from './weapons.js';
 import { achever } from './duel.js';
+import { chevrotine } from './duelCorps.js';
 
 // duree : s où le héros est pris ; coups : instants où ils portent ; mort : instant où la victime est lâchée et meurt ;
 // dist : où il se place, du centre de la victime debout ou de la tête de celle qui est à terre ; sol : la victime est à terre.
@@ -103,13 +104,13 @@ export function commencerExecution(state, e, arme) {
 }
 
 function coup(state, x, G) {
-  const { e, genre } = x, t = tete(e), n = x.k++, final = x.k === G.coups.length, sol = aTerre(e);
+  const { e, genre } = x, t = tete(e), n = x.k++, final = x.k === G.coups.length, sol = aTerre(e), arrache = !state.duel || chevrotine(x.arme);
   e.hitAng = x.ang;
   state.arret = Math.max(state.arret || 0, final ? ARRET_FINAL : ARRET);
   state.events.push({ type: 'execCoup', x: t.x, y: t.y, z0: e.z0 || 0, id: e.id, etype: e.type, weapon: x.arme, genre, ang: x.ang, cut: !!WEAPONS[x.arme].cut, sol, final, cote: final && !!G.tranche && !sol, gicle: !!G.gicle });
-  if (final && G.tranche && !e.headless) { e.hitAng = x.ang + Math.PI / 2; e.coupe = 1; loseHead(state, e); e.coupe = 0; e.hitAng = x.ang; }   // la tête part du côté de la lame
+  if (final && G.tranche && arrache && !e.headless) { e.hitAng = x.ang + Math.PI / 2; e.coupe = 1; loseHead(state, e); e.coupe = 0; e.hitAng = x.ang; }   // la tête part du côté de la lame
   if (G.couche && n === 0 && !aTerre(e)) { chuter(state, e); e.auSol = 9; }
-  if (final && G.broie && !e.headless) {              // le crâne éclate
+  if (final && G.broie && arrache && !e.headless) {              // le crâne éclate
     e.headless = true;
     const ici = { ...e, x: t.x, y: t.y };
     for (let i = 0; i < 4; i++) spawnGib(state, ici, 'chunk', .7);

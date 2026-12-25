@@ -214,11 +214,16 @@ function corps(state, e, cause) {
   const c = {
     id: e.id, type: e.type, heros: e.heros, x: e.x, y: e.y, ang, r: e.r, z0, deathT: 0,
     armL: e.armL, armR: e.armR, legL: e.legL, legR: e.legR, headless: !!e.headless, crawl: !!e.crawl, cause, hitAng: e.hitAng, burnt: cause === 'fire' || e.burn > 0,
-    H, pts, L, tronc: L[1] + L[4], settled: false, version: 0, still: 0, life: 0, box: new Int32Array(4), cuit: false,
+    jambe: e.jambe || null, H, pts, L, tronc: L[1] + L[4], settled: false, version: 0, still: 0, life: 0, box: new Int32Array(4), cuit: false,
   };
   return c;
 }
 
+// Un corps qui s'en va sans laisser de trace (duel.js : son joueur revient).
+export function retirerCorps(state, id) {
+  const i = state.corpses.findIndex(c => c.id === id); if (i < 0) return;
+  const [c] = state.corpses.splice(i, 1); if (c.cuit) apresRetrait(state);
+}
 // Le plus ancien corps figé (à défaut, le plus ancien) devient une tache au sol.
 function aplatir(state) {
   const i = Math.max(0, state.corpses.findIndex(c => c.settled)), c = state.corpses.splice(i, 1)[0], etait = c.cuit;

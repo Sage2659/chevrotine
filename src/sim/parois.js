@@ -1,4 +1,5 @@
-// Murs plus minces que leur case (carte du duel) : map.parois, case → { rects [[x0, y0, x1, y1]…], pv, max, impacts [{ x, y, force }], version }.
+// Murs plus minces que leur case (carte du duel) : map.parois, case → { rects [[x0, y0, x1, y1]…], pv, max, impacts [{ x, y, force }], version, bas }.
+// Une fenêtre (map.fenetres : cases) est un muret mince (bas : vrai) : on ne passe pas, les balles passent au-dessus.
 // Béton : rien ne l'entame (pv infinis). Contreplaqué : chaque balle l'effrite, la chevrotine bien plus ; à moins de SEUIL de ses points, des balles passent
 // par les trous ; à 0, le panneau tombe et le passage est ouvert. Le Deagle traverse le contreplaqué, affaibli (b.perce). Pur, hasard par state.rng.
 //   poserParois(map) : au début de chaque partie, tout est neuf ; percerParoi(state, b) : la balle touche un mur ; vrai : elle continue.
@@ -11,15 +12,16 @@ export const PAROI = { pv: 60, seuil: .5, passe: .7, impacts: 40 };
 const ENTAILLE = { pistol: 7, m1911: 8, deagle: 16, double: 8, spas: 6, verrou: 24, sniper: 30 };
 
 export function poserParois(map) {
+  if (map.pleins) return;                              // carte aux murs épais : rien ne cède
   if (map.grilleNeuve) map.grid.set(map.grilleNeuve); else map.grilleNeuve = map.grid.slice();
   const { cols, grid, tile: T } = map; map.parois = new Map(); map.paroisN = (map.paroisN || 0) + 1;
   for (let k = 0; k < grid.length; k++) {
-    const t = grid[k], e = EPAIS[t]; if (!e) continue;
-    const c = k % cols, x = c * T, y = (k - c) / cols * T, a = (T - e) / 2, b = (T + e) / 2, tient = i => TIENT.has(grid[i]);
+    const t = grid[k], bas = !!map.fenetres && map.fenetres.has(k), e = bas ? EPAIS[BOIS] : EPAIS[t]; if (!e) continue;
+    const c = k % cols, x = c * T, y = (k - c) / cols * T, a = (T - e) / 2, b = (T + e) / 2, tient = i => TIENT.has(grid[i]) || !!map.fenetres && map.fenetres.has(i);
     const g = tient(k - 1), d = tient(k + 1), h = tient(k - cols), s = tient(k + cols), rects = [];
     if (g || d || !h && !s) rects.push([x + (g ? 0 : a), y + a, x + (d ? T : b), y + b]);
     if (h || s) rects.push([x + a, y + (h ? 0 : a), x + b, y + (s ? T : b)]);
-    map.parois.set(k, { k, rects, pv: t === BOIS ? PAROI.pv : Infinity, max: PAROI.pv, impacts: [], version: 0 });
+    map.parois.set(k, { k, rects, pv: t === BOIS ? PAROI.pv : Infinity, max: PAROI.pv, impacts: [], version: 0, bas });
   }
 }
 

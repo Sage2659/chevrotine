@@ -11,6 +11,7 @@ import { ENDURANCE, fire } from './weapons.js';
 import { WEAPONS } from './config.js';
 import { projeter } from './chocs.js';
 import { force } from './progres.js';
+import { repousser } from './parade.js';
 import { oterBarricade, poserBaril, poserBarricade, prendreBaril } from './siege.js';
 
 export const LENTEUR = .84;                          // part de sa vitesse
@@ -79,7 +80,7 @@ export function coupDePied(state) {
   }
 }
 function frapper(state, F) {
-  const p = state.player; let hits = 0;
+  const p = state.player; let hits = state.duel && F === PIED && repousser(state, p, F) ? 1 : 0;
   for (const e of state.enemies.slice()) {
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy); if (e.dead || d > F.portee + e.r) continue;
     const a = Math.atan2(dy, dx), k = Math.abs(Math.atan2(Math.sin(a - p.angle), Math.cos(a - p.angle)));

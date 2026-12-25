@@ -75,12 +75,14 @@ export function createManetteMenu(api = globalThis.navigator) {
 // ---------- présentation ----------
 // en s : chute du héros avant l’écran de fin ; puis touches ignorées (joueur encore en train de tirer) ; attente avant de proposer de réessayer
 const DELAI_FIN = .9, GARDE = .4, DELAI_CHARGE = 15, DELAI_CHARGE_MOBILE = 60;
-// La première est l'aventure : grande carte du titre, choisie d'office ; les autres modes (mineur) tiennent en deux petites lignes dessous.
+// La première est l'aventure : grande carte du titre, choisie d'office ; les autres modes (mineur) tiennent en petit dessous, les cartes du duel sur leur propre ligne.
+// jouer : ce qui s'écrit sous JOUER, si ce n'est pas le nom de la carte.
 const CARTES = [
   { id: 'suburbs', nom: 'SUBURBS', type: 'AVENTURE', detail: 'Des rues différentes à chaque partie · seul ou à deux', attente: 'Génération du quartier…' },
   { id: 'city', mineur: true, nom: 'BRESSUIRE', type: 'VILLE', detail: 'Survie par vagues, en ville',attente: 'Construction des rues de Bressuire…' },
   { id: 'arena', mineur: true, nom: 'ARÈNE', type: 'BUNKER', detail: 'Survie par vagues, en bunker',attente: 'Ouverture de l’arène…' },
-  { id: 'duel', mineur: true, nom: 'DUEL', type: '1 CONTRE 1', detail: 'Un contre un, seul ou à deux', regle: 'Premier à 10', attente: 'Ouverture de la scierie…' },
+  { id: 'duel', mineur: true, duel: true, nom: 'LA SCIERIE', jouer: 'Duel à La Scierie', detail: 'Hangar d’entraînement', regle: 'Premier à 10', attente: 'Ouverture de la scierie…' },
+  { id: 'stand', mineur: true, duel: true, nom: 'LE STAND', jouer: 'Duel au Stand', detail: 'Champ de tir en plein air', regle: 'Premier à 10', attente: 'Ouverture du stand…' },
 ];
 const COMMANDES = [
   ['Clavier et souris', [[['ZQSD', 'WASD', '↑↓←→'], 'Se déplacer'], [['Souris'], 'Viser · clic gauche : tirer, frapper'], [['Clic droit'], 'Viser plus loin'], [['1', '…', '7', 'Molette', 'E'], 'Changer d’arme'], [['Y'], 'Reprendre l’arme d’avant ; tenu : la roue des armes, grenade comprise'], [['R'], 'Recharger'], [['G'], 'Lancer une grenade'], [['Espace', 'B'], 'Coup de pied : éloigne et jette à terre'], [['V'], 'Corps à corps : l’arme de mêlée en main, sinon la crosse'], [['C', 'Ctrl'], 'En courant : glisser au sol ; sinon s’accroupir'], [['L'], 'Visée laser (dès la vague 3)'], [['Échap', 'P'], 'Pause'], [['M'], 'Couper le son']]],
@@ -88,7 +90,7 @@ const COMMANDES = [
 ];
 // Mode roguelite : ce qui s'ajoute aux commandes ci-dessus.
 const COMMANDES_SUBURBS = ['Suburbs', [[['E', 'X'], 'Fouiller, prendre, ouvrir, partir ; enjamber une fenêtre brisée'], [['X', 'LT', 'RB'], 'Assassiner (au clavier X, à la manette LT + RB) : un zombie qui n’a pas encore réagi, ou à terre'], [['C', 'Clic stick G'], 'En courant : glisser au sol, sous les coups ; sinon s’accroupir, presque aucun bruit'], [['N', 'Clic molette', 'LT', 'LB'], 'Ralentir le temps (à la manette LT + LB) : la jauge bleue, remplie par chaque mort'], [['Maj', 'Stick à moitié'], 'Marcher : moins de bruit'], [['H', 'Croix ←'], 'Se soigner'], [['T', 'LB'], 'Lancer l’arme en main, ou la grenade ; marcher dessus la reprend'], [['F', 'Croix ↑'], 'Lampe frontale'], [['I', 'Croix ↓'], 'Sac à dos'], [['1 à 4'], 'Couteau, mêlée, poing, épaule'], [['Tab', 'M', 'Select'], 'Carte']]];
-const COMMANDES_DUEL = ['Duel', [[['E', 'X'], 'Prendre une arme sur l’établi de son camp'], [['T', 'LB'], 'Lancer le couteau ; marcher dessus pour le reprendre'], [['V', 'RB'], 'Coup de couteau rapide, ou du katana ; frapper en même temps que l’autre annule les deux coups ; près d’un blessé à terre : l’achever'], [['1', '2', 'Molette'], 'Grande arme, couteau'], [['Clic droit', 'LT'], 'Viser : tirs plus serrés, lunette du sniper']]];
+const COMMANDES_DUEL = ['Duel', [[['E', 'X'], 'Prendre une arme, sur l’établi de son camp ou au mur des armes'], [['T', 'LB'], 'Lancer le couteau ; marcher dessus pour le reprendre'], [['V', 'RB'], 'Coup de couteau rapide, ou du katana ; frapper en même temps que l’autre annule les deux coups ; près d’un blessé à terre : l’achever'], [['Espace', 'B', 'A'], 'Coup de pied : repousse l’autre sans le blesser'], [['1', '2', 'Molette'], 'Grande arme, couteau'], [['Clic droit', 'LT'], 'Viser : tirs plus serrés, lunette du sniper']]];
 const COMMANDES_SUBURBS_TACTILES = ['Suburbs', [[['Bouton doré'], 'Fouiller, acheter, partir'], [['SE BAISSER'], 'En courant : glisser au sol ; sinon s’accroupir'], [['RALENTIR'], 'Ralentir le temps, tant que dure la jauge bleue'], [['Pouce gauche'], 'À moitié : marcher, moins de bruit'], [['SOIN'], 'Se soigner'], [['LAMPE'], 'Lampe frontale'], [['CARTE'], 'Ouvrir ; toucher pour fermer']]];
 const COMMANDES_TACTILES = ['Écran tactile', [[['Pouce gauche'], 'Se déplacer'], [['Pouce droit'], 'Glisser : viser et tirer'], [['Appui à droite'], 'Tirer sur l’ennemi le plus proche'], [['Barre du bas'], 'Changer d’arme'], [['GREN.'], 'Lancer une grenade vers la visée'], [['PIED'], 'Coup de pied : éloigne et jette à terre'], [['SE BAISSER'], 'En courant : glisser au sol ; sinon s’accroupir'], [['CORPS'], 'Corps à corps, coup de crosse'], [['TUER'], 'Assassiner le zombie à portée'], [['LANCER'], 'Lancer l’arme en main'], [['↻'], 'Recharger le double canon'], [['LASER'], 'Visée laser (dès la vague 3)'], [['❚❚'], 'Pause']]];
 const fichier = chemin => new URL('../assets/' + chemin, import.meta.url).href;
@@ -127,7 +129,7 @@ const STYLE = `
   .m-carte { display: block; width: 100%; padding: 0; border: 0; border-radius: .7em; overflow: hidden; text-align: left; background: rgba(18,16,18,.82); color: var(--doux); box-shadow: 0 0 0 2px var(--trait); cursor: pointer; }
   .m-carte:focus { outline: 0; box-shadow: 0 0 0 3px #fff; }
   .m-carte[aria-checked=true] { box-shadow: 0 0 0 3px var(--accent), 0 .6em 2em rgba(0,0,0,.6); } .m-carte[aria-checked=true]:focus { box-shadow: 0 0 0 3px var(--accent), 0 0 0 6px #fff; }
-  .m-autres { display: flex; align-items: center; gap: .5em; margin-top: .9em; font-size: .86em; color: var(--doux); } .m-autres > span { flex: none; margin-right: .3em; }
+  .m-autres { display: flex; align-items: center; gap: .5em; margin-top: .9em; font-size: .86em; color: var(--doux); } .m-autres > span { flex: none; width: 8.6em; margin-right: .3em; } .m-autres + .m-autres { margin-top: .5em; }
   .m-carte.m-mineure { flex: 1 1 0; min-width: 0; padding: .5em .8em; border-radius: .5em; background: rgba(18,16,18,.6); box-shadow: 0 0 0 1px var(--trait); opacity: .72; transition: opacity .12s; } .m-carte.m-mineure:hover, .m-carte.m-mineure:focus, .m-carte.m-mineure[aria-checked=true] { opacity: 1; }
   .m-carte.m-mineure:focus { box-shadow: 0 0 0 2px #fff; } .m-carte.m-mineure[aria-checked=true] { box-shadow: 0 0 0 2px var(--accent); } .m-carte.m-mineure[aria-checked=true]:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px #fff; }
   .m-carte.m-mineure b { padding: 0; font: 700 1em/1.3 Rubik, sans-serif; } .m-carte.m-mineure small { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .m-carte.m-mineure .m-record { margin: 0; }
@@ -226,7 +228,7 @@ export function createMenu(racine, opts) {
     n.setAttribute('role', 'radio');
     return { ...c, n, rec };
   });
-  const groupe = el('div.m-cartes', {}, ...cartes.filter(c => !c.mineur).map(c => c.n), el('div.m-autres', {}, el('span', {}, 'Autres modes'), ...cartes.filter(c => c.mineur).map(c => c.n))); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Mode de jeu');
+  const groupe = el('div.m-cartes', {}, ...cartes.filter(c => !c.mineur).map(c => c.n), ...[['Autres modes', false], ['Duel, 1 contre 1', true]].map(([t, duel]) => el('div.m-autres', {}, el('span', {}, t), ...cartes.filter(c => c.mineur && !!c.duel === duel).map(c => c.n)))); groupe.setAttribute('role', 'radiogroup'); groupe.setAttribute('aria-label', 'Mode de jeu');
   const mot = (action, texte, detail, classe = '') => el('button.m-mot' + classe, { action }, texte, el('small', {}, detail));
   const pointsB = [mot('points', '', 'Au-dessus des zombies'), bouton('points', '')];
   const rechargeB = [mot('rechargeAuto', '', 'Après 3 s sans tirer'), bouton('rechargeAuto', '')];
@@ -295,7 +297,7 @@ export function createMenu(racine, opts) {
   function choisirCarte(id) {
     carte = id;
     for (const c of cartes) { c.n.setAttribute('aria-checked', String(c.id === id)); c.n.tabIndex = c.id === id ? 0 : -1; }
-    const { nom, mineur } = CARTES.find(c => c.id === id); jouer.lastChild.textContent = mineur ? nom[0] + nom.slice(1).toLowerCase() : 'L’aventure'; jouer2.lastChild.textContent = `${mineur ? nom[0] + nom.slice(1).toLowerCase() : 'L’aventure'} à deux`;   // ce qui va se lancer
+    const c = CARTES.find(c => c.id === id), t = c.jouer || (c.mineur ? c.nom[0] + c.nom.slice(1).toLowerCase() : 'L’aventure'); jouer.lastChild.textContent = t; jouer2.lastChild.textContent = `${t}${c.duel ? ', ' : ' '}à deux`;   // ce qui va se lancer
   }
   const autreCarte = (sens = 1) => { const i = CARTES.findIndex(c => c.id === carte); choisirCarte(CARTES[(i + sens + CARTES.length) % CARTES.length].id); };
   const ecrire = (b, t) => { if (b.firstChild && b.firstChild.nodeType === 3 && b.classList.contains('m-mot')) b.firstChild.data = t; else b.textContent = t; };

@@ -118,7 +118,7 @@ export function sonsAction(events, state) {
 }
 
 // ---------- fond de la carte ----------
-const CARTES = { arena: 'arene', duel: 'arene', city: 'bressuire', suburbs: 'banlieue', stripmall: 'stripmall', tripledeckers: 'triple', downtown: 'centre', port: 'port', abri: 'refuge' };
+const CARTES = { arena: 'arene', duel: 'arene', stand: 'arene', city: 'bressuire', suburbs: 'banlieue', stripmall: 'stripmall', tripledeckers: 'triple', downtown: 'centre', port: 'port', abri: 'refuge' };
 const ZONES = { etage: 'hopital', morgue: 'hopital', quai: 'arene' };
 export function lieu(state) {
   const { map, player: p } = state, z = map.zones ? map.zones[zoneEn(map, p.x, p.y)] : null;

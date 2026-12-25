@@ -1,7 +1,7 @@
-// Mode duel : un contre un sur la carte scierie.js. Pur : ni DOM ni Three.js, hasard par state.rng.
+// Mode duel : un contre un, sur l'une des cartes scierie.js ou shoothouse.js (map.mode : 'duel'). Pur : ni DOM ni Three.js, hasard par state.rng.
 // Chacun a DUEL.pv points de vie (deux balles de pistolet, une d'arme lourde, deux ou trois cartouches), revient très vite avec le petit pistolet, et prend mieux sur
 // l'établi de son camp. Une seule grande arme à la fois (p.feu, katana compris) ; le couteau est toujours l'arme secondaire : il se lance, et se reprend en marchant
-// dessus (ou revient seul). Membres perdus, baroud d'honneur : duelCorps.js ; contres : parade.js ; murs qui cèdent : parois.js.
+// dessus (ou revient seul). Bras perdu, jambe criblée, baroud d'honneur : duelCorps.js ; contres : parade.js ; murs qui cèdent : parois.js.
 //   state.duel = { but (victoires à atteindre), scores [j1, j2], bot (l'adversaire est joué par duelBot.js), attente (s avant le départ),
 //                  lames (couteaux lancés), frappes (coups partis, pas encore portés), vuT (s où le joueur 1 voit encore l'autre), finT (s avant la fin, −1 : la partie continue), gagnant (−1 : personne), ia (duelBot.js) }
 //   Chaque héros : feu (son arme à feu), retourT (s avant son retour), protegeT (s d'invulnérabilité), stand (arme de l'établi à portée de main, ou null) et place (où elle est).
@@ -20,7 +20,8 @@ import { lancerRalenti } from './ralenti.js';
 import { collideWalls } from './game.js';
 import { commandeBot, oublier } from './duelBot.js';
 import { abattre } from './mortHeros.js';
-import { aAchever, allure, BAROUD, cause, deuxMains, entier, manchot, membre, tomberEnBaroud } from './duelCorps.js';
+import { retirerCorps } from './ragdoll.js';
+import { aAchever, allure, BAROUD, cause, chevrotine, deuxMains, entier, manchot, membre, tomberEnBaroud } from './duelCorps.js';
 import { devier, pare, PARADE, tinter, updateFrappes } from './parade.js';
 import { poserParois } from './parois.js';
 import { protege } from './couvert.js';
@@ -49,7 +50,7 @@ function arsenalDuel() {
 }
 function equiper(state, p) {
   p.arsenal = arsenalDuel(); if (state.player === p) state.arsenal = p.arsenal;
-  entier(p); Object.assign(p, { glisse: null, accroupi: false, gachette: true, pressT: 0, exec: null, execT: 0, enExec: null, frappeA: -9, place: null, feu: ARME_DEPART, weapon: ARME_DEPART, hp: DUEL.pv, lastHit: -99, grenades: 0, grenadeMain: false, specials: null, endurance: ENDURANCE.max, essouffle: false, dispersion: 1, rvx: 0, rvy: 0, suiviArme: null, armeAvant: null, lameCd: 0, stand: null });
+  entier(p); Object.assign(p, { glisse: null, accroupi: false, gachette: true, pressT: 0, exec: null, execT: 0, enExec: null, frappeA: -9, place: null, feu: ARME_DEPART, weapon: ARME_DEPART, hp: DUEL.pv, lastHit: -99, grenades: 0, grenadeMain: false, specials: null, endurance: ENDURANCE.max, essouffle: false, dispersion: 1, rvx: 0, rvy: 0, suiviArme: null, armeAvant: null, lameCd: 0, piedT: -1, piedCd: 0, stand: null });
 }
 export function initDuel(state) {
   state.chien = null; state.laser.niveau = 0; poserParois(state.map);
@@ -85,8 +86,8 @@ function lacher(state, p) { p.arsenal[p.feu].unlocked = false; p.arsenal[ARME_DE
 export function achever(state, cible, auteur, arme) { if (cible.aTerre) return; cible.enExec = null; tuer(state, cible, auteur.n, arme, cible.hitAng ?? auteur.angle, { entier: true }); }
 function tuer(state, cible, par, arme, ang, opts) {
   const D = state.duel; if (D.finT >= 0) return;
-  cible.hp = 0; cible.aTerre = true; cible.moving = false; cible.retourT = DUEL.retour; cible.stand = null; cible.agonie = null; cible.exec = null; cible.execT = 0; D.scores[par]++;
-  abattre(state, cible, cause(arme), ang, opts);
+  cible.hp = 0; cible.aTerre = true; cible.moving = false; cible.retourT = DUEL.retour; cible.stand = null; cible.agonie = null; cible.exec = null; cible.execT = 0; cible.piedT = -1; D.scores[par]++;
+  abattre(state, cible, cause(arme), ang, { ...opts, entier: opts.entier || !chevrotine(arme) });
   state.events.push({ type: 'duelMort', x: cible.x, y: cible.y, n: cible.n, par, weapon: arme });
   if (D.scores[par] < D.but) return;
   D.finT = DUEL.fin; D.vainqueur = par;                // le dernier coup au ralenti, puis la fin
@@ -111,6 +112,7 @@ function reapparaitre(state, p) {
     if (n > note) { note = n; mieux = [x, y]; }
   }
   state.duel.lames = state.duel.lames.filter(l => l.n !== p.n);   // il revient avec le sien
+  if (p.corps) retirerCorps(state, p.corps); state.gibs = state.gibs.filter(g => g.etype !== 'hero' || g.src !== p.n);   // son cadavre et ses morceaux s'en vont, le sang reste
   equiper(state, p); [p.x, p.y] = mieux; p.angle = Math.atan2(q.y - p.y, q.x - p.x); p.aTerre = false; p.retourT = 0; p.protegeT = DUEL.protege;
   if (p.n && state.duel.bot) oublier(state);
   state.events.push({ type: 'duelRetour', x: p.x, y: p.y, n: p.n });
@@ -174,14 +176,15 @@ export function commandesDuel(state, p, input) {
   const c = { aimX, aimY, moveX: input.moveX || 0, moveY: input.moveY || 0, fire: !!input.fire, accroupi: !!input.accroupi, reload: input.reload && !(input.interagir && p.stand) }, w = WEAPONS[p.weapon], t = TENUE[p.weapon] || [1, .85];
   p.dispersion = input.vise ? t[1] : t[0];
   if (input.vise && w.lunette) { c.moveX *= PAS_LUNETTE; c.moveY *= PAS_LUNETTE; }
-  const v = (input.crosse || input.cac || input.achever || input.pied || input.interagir) && aAchever(state, p); if (v) { p.protegeT = 0; commencerExecution(state, v, p.weapon); return {}; }
+  const v = (input.crosse || input.cac || input.achever || input.interagir) && aAchever(state, p); if (v) { p.protegeT = 0; commencerExecution(state, v, p.weapon); return {}; }
   if (input.interagir && p.stand) prendre(state, p, p.stand);
   // 1 : l'arme à feu ; 2 : le couteau ; E, Y ou la molette : l'autre
   const autre = input.weaponStep || input.echange, k = input.weaponIndex;
   if (k === 0 || autre && p.weapon === 'couteau') c.arme = p.feu;
   else if (k === 1 || autre) c.arme = 'couteau';
   if (input.lancer || input.grenade) lancerCouteau(state, p);
-  else if (input.crosse || input.cac || input.pied) { p.protegeT = 0; if (p.weapon === 'katana') c.fire = true; else coupDeCouteau(state); }   // un coup rapide, sans quitter son arme
+  else if (input.pied) { p.protegeT = 0; c.pied = true; }   // il repousse, sans blesser (parade.js)
+  else if ((input.crosse || input.cac) && !(p.piedT >= 0)) { p.protegeT = 0; if (p.weapon === 'katana') c.fire = true; else coupDeCouteau(state); }   // un coup rapide, sans quitter son arme
   if (c.fire) p.protegeT = 0;
   return c;
 }
@@ -197,7 +200,7 @@ export function updateDuel(state, dt) {
   for (const p of state.joueurs) {
     if (p.lameCd > 0) p.lameCd -= dt;
     if (p.protegeT > 0) p.protegeT -= dt;
-    p.allure = allure(p);
+    p.allure = allure(p, state.time);
     if (p.agonie && !p.enExec && (p.agonie.t -= dt) <= 0) tuer(state, p, p.agonie.par, p.agonie.arme, p.agonie.ang, { entier: true });   // vidé de son sang
     if (p.agonie) continue;
     if (p.aTerre) { if (D.finT < 0 && (p.retourT -= dt) <= 0) reapparaitre(state, p); continue; }
