@@ -5,19 +5,27 @@
 // texels entiers de la carte d'ombres, sinon le bord des ombres tremblerait quand le joueur marche.
 import * as THREE from 'three';
 
-const DIR = new THREE.Vector3(500, 900, 200), RECUL = DIR.length(), PORTEE_BASE = 1200;
+const DIR = new THREE.Vector3(500, 900, 200), RECUL = DIR.length(), PORTEE_BASE = 1200, BASE = DIR.clone();
 DIR.normalize();
 // axes de la carte d'ombres (ceux que lookAt donne à la caméra du soleil)
 const DROITE = new THREE.Vector3(0, 1, 0).cross(DIR).normalize(), HAUT = DIR.clone().cross(DROITE);
 
+// Avec l'image finale (image.js) : ciel et sol n'éclairent pas pareil ; le soleil descend avec l'heure et vient de côté, les ombres s'allongent
+export const CIEL = { actif: false, rasant: false, force: .85, ombre: new THREE.Color("#86a0dc"), sol: new THREE.Color(.74, .62, .56) };
+function diriger(v) { DIR.copy(v).normalize(); DROITE.set(0, 1, 0).cross(DIR).normalize(); HAUT.copy(DIR).cross(DROITE); }
+const _d = new THREE.Vector3(), BLANC = new THREE.Color(1, 1, 1);
+export const rasantA = h => { const k = THREE.MathUtils.smoothstep(h, 12, 19.5), l = THREE.MathUtils.smoothstep(h, 19.8, 21); const m = 1 - THREE.MathUtils.smoothstep(h, 6, 11); return _d.set(640, 760 - 400 * k + 420 * l - 300 * m, -160 - 120 * k); };
+export const midiA = h => THREE.MathUtils.smoothstep(h, 7, 11) * (1 - THREE.MathUtils.smoothstep(h, 14.5, 18));   // 1 en plein jour : lumière plus blanche et plus forte
+
 export function eclairerArene(scene, map, quality) {
-  const l = createLights(scene, quality);
+  const l = createLights(scene, quality); if (CIEL.rasant) l.diriger(rasantA(16.5));
   l.follow(map.cols * map.tile / 2, map.rows * map.tile / 2);
   return l;
 }
 
 export function createLights(scene, quality = 'haute', portee = 1000) {
-  const g = new THREE.Group(), soleil = new THREE.DirectionalLight(0xfff2dd, 2.2), s = soleil.shadow, px = quality === 'basse' ? 1024 : 2048, ambiance = new THREE.AmbientLight(0xffffff, .9);
+  diriger(BASE); const g = new THREE.Group(), soleil = new THREE.DirectionalLight(0xfff2dd, 2.2), s = soleil.shadow, px = quality === 'basse' ? 1024 : 2048, ambiance = CIEL.actif ? new THREE.HemisphereLight(0xffffff, 0xffffff, .9) : new THREE.AmbientLight(0xffffff, .9);
+  ambiance.name = 'ambiance'; const sol = () => { if (ambiance.groundColor) ambiance.groundColor.copy(ambiance.color).multiply(CIEL.actif ? CIEL.sol : BLANC); }; sol();
   g.name = 'lumieres'; soleil.name = 'soleil'; soleil.castShadow = true;
   s.mapSize.set(px, px); s.bias = -0.0005; s.camera.near = 100;
   g.add(ambiance, soleil, soleil.target);
@@ -26,6 +34,7 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
   let dernier = [0, 0], recul = RECUL;
   const api = {
     soleil,
+    diriger(v) { diriger(v); s.radius = CIEL.actif ? 2.4 : 1; api.follow(...dernier); },   // soleil rasant
     follow(x, y) {
       dernier = [x, y]; cible.set(x, 0, y);
       const texel = 2 * portee / s.mapSize.x, a = cible.dot(DROITE), b = cible.dot(HAUT);
@@ -46,7 +55,10 @@ export function createLights(scene, quality = 'haute', portee = 1000) {
       dedans *= 1 - .62 * cave - .14 * noir; sombre = Math.max(sombre, cave * .9);
       ambianceDe(h, _a); teinter(_a, carte); ambiance.color.copy(_a.ac).lerp(NEON, eclaire); ambiance.intensity = _a.ai * (1 - .86 * sombre) * (1 - eclaire) + 1.5 * eclaire;
       soleil.color.copy(_a.sc); soleil.intensity = _a.si * (1 - .94 * cave);
+      api.diriger(CIEL.rasant ? rasantA(h) : BASE);
       const manque = Math.max(0, 1 - ambiance.intensity / LUEUR) * dedans; ambiance.intensity += (LUEUR - ambiance.intensity) * (manque > 0 ? dedans : 0); ambiance.color.lerp(LUNE, manque * .7);
+      if (CIEL.actif) { const plein = (1 - sombre) * (1 - eclaire) * (1 - dedans); const midi = midiA(h) * plein; ambiance.color.lerp(CIEL.ombre, .5 * plein).lerp(BLANC, .3 * midi); ambiance.intensity *= 1 + .12 * plein + .4 * midi; soleil.color.lerp(BLANC, .4 * midi); soleil.intensity *= 1 + CIEL.force * plein + .45 * midi; }   // dehors : l’ombre froide, le soleil franc
+      sol();
       return manque; },
     dispose() { scene.remove(g); soleil.dispose(); },
   };

@@ -190,7 +190,7 @@ export function createTactile(racine, opts = {}) {
       const r = !!WEAPONS[state.player.weapon].mag, l = WEAPONS[state.player.weapon].type === 'melee' || !state.laser.niveau ? 0 : state.laser.actif ? 2 : 1;
       if (r !== vuRecharge) { vuRecharge = r; recharge.hidden = !r; }
       if (l !== vuLaser) { vuLaser = l; laser.hidden = !l; laser.classList.toggle('allume', l === 2); }
-      const S = state.player.specials && state.player.specials[0], lame = !!state.duel, g = lame ? +state.player.arsenal.couteau.unlocked : S ? S.n : state.player.grenades || 0, cleG = (lame ? 'lame' : S ? S.id : '') + g;   // duel : ce bouton lance le couteau
+      const S = state.player.specials && state.player.specials[0], lame = !!state.duel, g = lame ? +state.player.lameSienne + +state.player.lameAutre : S ? S.n : state.player.grenades || 0, cleG = (lame ? 'lame' : S ? S.id : '') + g;   // duel : ce bouton lance le couteau
       if (cleG !== vuGrenades) { vuGrenades = cleG; grenade.firstChild.textContent = lame ? 'LAME' : S ? SPECIALS[S.id].bref : 'GREN.'; grenade.classList.toggle('long', !!S); nbGrenades.textContent = g; grenade.classList.toggle('vide', !g); }
       const bas = !!state.player.accroupi; if (bas !== vuBas) { vuBas = bas; baisser.classList.toggle('allume', bas); }
       majRogue(state);

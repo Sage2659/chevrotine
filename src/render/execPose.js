@@ -17,6 +17,10 @@ const MARTEAU = { main: [-6, 44, 13], arme: [10, 60, 0], gauche: [7, 15, 18], bu
 const EPIEU = { main: [-3, 60, 12], arme: [0, -88, 0], gauche: [3, 50, 14], buste: -4, penche: .05, plie: 0 }, EMPALE = { main: [-2, 34, 16], arme: [0, -88, 0], gauche: [3, 25, 17], buste: 4, penche: .45, plie: 9 };
 const DEMI = { main: [-2, 48, 7], arme: [0, 78, 0], buste: -6, penche: .3, plie: 4 };                         // à mi-hauteur, prêt à retomber
 const CEINTURE = { gauche: [2, 54, 22] }, FRONT = { gauche: [4, 60, 20] };                                    // le bras autour du cou ; la main sur le front
+const GRACE = { main: [-5, 45, 13], arme: [6, -68, 0], buste: -10, penche: .16, plie: 3 };                      // debout, le canon vers la tête au sol
+const GENOU = { main: [-4, 27, 10], arme: [4, -52, 0], gauche: [6, 14, 21], buste: -6, penche: .42, plie: 20 };    // un genou au sol, une main sur lui
+const APPUI = { main: [-6, 43, 5], arme: [4, -55, 0], buste: -14, penche: .24, plie: 6 }, EPAULEE = { main: [-6, 52, 8], arme: [4, -50, 0], buste: -18, penche: .16, plie: 2 };   // arme longue : le canon contre lui ; épaulée vers le sol
+const ENCLOUE = { main: [-2, 36, 17], arme: [0, -87, 0], buste: 4, penche: .38, plie: 11 };                      // le katana au travers du corps
 const k = (t, pose, sec = false) => ({ t, sec, ...pose });   // sec : on y arrive de plus en plus vite (le coup), sinon en douceur
 const CLES = {
   rein: [
@@ -91,6 +95,41 @@ const CLES = {
     k(.56, { main: [-6, 34, 4], arme: [0, 60, 0], buste: -26, penche: .24, plie: 11 }), k(.74, { main: [-1, 57, 14], arme: [0, 155, 0], buste: 16, penche: 0, plie: 0 }, true), k(.86, { main: [-1, 62, 10], arme: [0, 168, 0], buste: 18, penche: -.12, plie: 0 }),
   ],
   enfonce: [k(0, { ...PILON, main: [-5, 46, 10], arme: [0, 60, 0] }), k(.16, PILON), k(.28, PILONNE, true), k(.4, { ...PILON, main: [-3, 46, 13] }), k(.54, PILONNE, true), k(.73, { ...PILON, main: [-3, 60, 10], penche: -.08 }), k(.88, { ...PILONNE, main: [-2, 20, 15], plie: 15 }, true), k(1, { ...PILONNE, main: [-2, 21, 15], plie: 14 })],
+  coupDeGrace: [
+    k(0, { main: [-6, 48, 13], arme: [0, -10, 0], buste: -10, penche: 0, plie: 0 }), k(.16, { ...GRACE, main: [-6, 52, 12], arme: [6, -30, 0], penche: .02 }), k(.3, GRACE), k(.46, { ...GRACE, main: [-5, 44, 14] }),
+    k(.5, { ...GRACE, main: [-6, 53, 8], arme: [8, -22, 0], buste: -18, penche: .02 }, true), k(.66, { ...GRACE, main: [-5, 47, 12], arme: [6, -56, 0] }), k(.82, { ...GRACE, main: [-9, 38, 9], arme: [-6, -48, 0], buste: -14, penche: .06, plie: 1 }),
+  ],
+  genouTir: [
+    k(0, { ...GENOU, main: [-7, 44, 10], arme: [0, -10, 0], gauche: [6, 34, 16], penche: .1, plie: 6 }), k(.2, { ...GENOU, main: [-8, 38, 6], arme: [0, 20, 0], buste: -20, penche: .3 }), k(.38, GENOU, true), k(.5, { ...GENOU, main: [-4, 26, 11] }), k(.56, { ...GENOU, main: [-4, 26, 11] }),
+    k(.61, { ...GENOU, main: [-8, 38, 4], arme: [4, 8, 0], gauche: [7, 24, 18], buste: -24, penche: .22, plie: 18 }, true), k(.8, { ...GENOU, main: [-6, 32, 8], arme: [4, -30, 0], gauche: [8, 24, 16], penche: .3, plie: 15 }), k(.98, { main: [-7, 40, 9], arme: [0, -30, 0], gauche: [6, 32, 14], buste: -10, penche: .1, plie: 6 }),
+  ],
+  boutPortant: [
+    k(0, { main: [-6, 44, 8], arme: [0, 0, 0], buste: -14, penche: 0, plie: 0 }), k(.18, { ...APPUI, main: [-8, 50, 2], arme: [2, -20, 0], buste: -22, penche: .02 }), k(.36, APPUI, true), k(.5, { ...APPUI, main: [-6, 41, 7], plie: 8 }),
+    k(.55, { ...APPUI, main: [-9, 54, -4], arme: [6, -8, 0], buste: -32, penche: -.12, plie: 3 }, true), k(.75, { ...APPUI, main: [-7, 49, 2], arme: [4, -26, 0], buste: -20, penche: .04, plie: 2 }), k(.95, { ...APPUI, main: [-7, 44, 6], arme: [0, -20, 0], penche: .04, plie: 1 }),
+  ],
+  deuxCartouches: [
+    k(0, { main: [-6, 42, 6], arme: [0, -10, 0], buste: -14, penche: 0, plie: 1 }), k(.16, { ...APPUI, main: [-7, 40, 3], arme: [4, -46, 0] }), k(.28, { ...APPUI, main: [-7, 39, 4], arme: [4, -48, 0] }), k(.33, { ...APPUI, main: [-9, 49, -5], arme: [6, -10, 0], buste: -30, penche: -.06, plie: 3 }, true),
+    k(.48, { ...APPUI, main: [-8, 50, 4], arme: [10, 26, 20], buste: -20, penche: 0, plie: 1 }), k(.56, { ...APPUI, main: [-8, 47, 0], arme: [10, 30, 20], buste: -24, penche: 0, plie: 2 }, true), k(.64, { ...APPUI, main: [-8, 50, 5], arme: [8, 22, 14], buste: -18, penche: 0, plie: 1 }, true),   // il réarme
+    k(.8, { ...APPUI, arme: [4, -58, 0] }, true), k(.9, { ...APPUI, main: [-6, 42, 6], arme: [4, -58, 0], plie: 8 }), k(.95, { ...APPUI, main: [-9, 55, -4], arme: [6, -6, 0], buste: -32, penche: -.12, plie: 3 }, true), k(1.18, { ...APPUI, main: [-7, 45, 5], arme: [0, -20, 0], penche: .04, plie: 1 }),
+  ],
+  fusille: [
+    k(0, { main: [-6, 48, 8], arme: [0, 0, 0], buste: -16, penche: 0, plie: 0 }), k(.22, { ...EPAULEE, main: [-6, 55, 7], arme: [3, -34, 0], penche: .08 }), k(.36, EPAULEE), k(.5, { ...EPAULEE, main: [-6, 52, 8.5] }),
+    k(.55, { ...EPAULEE, main: [-8, 58, 1], arme: [5, -20, 0], buste: -28, penche: -.02 }, true), k(.7, { ...EPAULEE, main: [-6, 50, 6], arme: [6, -30, 0], penche: .08 }), k(.82, { ...EPAULEE, main: [-8, 48, 4], arme: [12, -14, 34], buste: -24, penche: .04 }), k(.92, { ...EPAULEE, main: [-9, 47, 0], arme: [12, -12, 36], buste: -28, penche: .04 }, true),   // la culasse
+    k(1.02, { ...EPAULEE, main: [-7, 48, 6], arme: [6, -12, 12], buste: -18, penche: .02 }, true), k(1.12, { main: [-6, 47, 7], arme: [0, -10, 0], buste: -16, penche: 0, plie: 0 }),
+  ],
+  crosseTir: [
+    k(0, { ...PILON, main: [-5, 46, 10], arme: [0, 60, 0] }), k(.16, { ...PILON, main: [-3, 58, 9] }), k(.3, PILONNE, true), k(.38, PILONNE), k(.52, { main: [-6, 50, 6], arme: [10, 40, 0], buste: -18, penche: .02, plie: 1 }), k(.72, { ...APPUI, main: [-6, 49, 3], arme: [4, -62, 0], penche: .16 }), k(.9, { ...APPUI, main: [-6, 48, 4], arme: [4, -64, 0], penche: .2 }),
+    k(.95, { ...APPUI, main: [-9, 58, -4], arme: [6, -18, 0], buste: -32, penche: -.08, plie: 2 }, true), k(1.15, { ...APPUI, main: [-7, 48, 5], arme: [0, -24, 0], penche: .04, plie: 1 }),
+  ],
+  cloueSol: [
+    k(0, { main: [-6, 50, 8], arme: [0, 20, 0], buste: -14, penche: 0, plie: 1 }), k(.22, { main: [-2, 70, 8], arme: [0, -84, 0], buste: 0, penche: -.14, plie: 0 }), k(.3, { main: [-2, 71, 7], arme: [0, -86, 0], buste: 0, penche: -.16, plie: 0 }), k(.42, ENCLOUE, true), k(.54, { ...ENCLOUE, main: [-2, 34, 17], plie: 13 }),
+    k(.7, { ...ENCLOUE, main: [-2, 35, 17], arme: [70, -86, 0], buste: 14 }), k(.8, { ...ENCLOUE, main: [-3, 37, 15], arme: [70, -80, 0], buste: 16, penche: .3 }), k(.92, { main: [-14, 56, 0], arme: [-60, 34, 90], buste: -46, penche: -.1, plie: 2 }, true), k(1.08, { main: [-16, 44, 0], arme: [-80, -24, 90], buste: -44, penche: 0, plie: 1 }),   // il l'arrache, le sang suit la lame
+  ],
+  egorgeSol: [
+    k(0, { main: [-8, 42, 8], arme: [20, 0, 0], gauche: [5, 32, 17], buste: -8, penche: .1, plie: 8 }), k(.2, { main: [-12, 30, 8], arme: [30, 0, 40], gauche: [2, 12, 20], buste: -14, penche: .56, plie: 20 }), k(.38, { main: [-3, 24, 21], arme: [80, 0, 90], gauche: [2, 25, 17], buste: 4, penche: .34, plie: 20 }),   // la tête relevée par les cheveux
+    k(.52, { main: [6, 18, 22], arme: [108, 0, 90], gauche: [2, 27, 16], buste: 14, penche: .34, plie: 20 }), k(.66, { main: [-15, 20, 15], arme: [18, 6, 90], gauche: [2, 27, 15], buste: -28, penche: .3, plie: 20 }, true),
+    k(.86, { main: [-18, 24, 9], arme: [-10, -10, 90], gauche: [2, 26, 15], buste: -28, penche: .28, plie: 19 }), k(.98, { main: [-16, 28, 8], arme: [-6, -10, 90], gauche: [4, 14, 22], buste: -14, penche: .42, plie: 17 }, true),   // il le lâche
+  ],
   egorge: [
     k(0, { main: [-9, 46, 12], arme: [50, 0, 90], gauche: [6, 52, 14], buste: 0, penche: 0, plie: 2 }),
     k(.16, { main: [7, 52, 21], arme: [105, 0, 90], gauche: [2, 57, 22], buste: 14, penche: -.08, plie: 0 }),        // la main sur le front, la lame à gauche du cou

@@ -251,7 +251,8 @@ function fireMelee(state, w, st) {
     const a = Math.hypot(e.x - p.x, e.y - p.y) > 1 ? Math.atan2(e.y - p.y, e.x - p.x) : p.angle, k = knockbackSpeed(w.dmg, w.kb);
     hurtEnemy(state, e, w.dmg, Math.cos(a) * k, Math.sin(a) * k, cause, w.id, st.side, st.incline);
   }
-  if (state.duel) { p.frappeA = state.time; if (!croiser(state, p)) for (const q of state.joueurs) if (q !== p && !q.aTerre && atteint(q)) { hits++; frapperDuel(state, p, q, w.id, st.side); } }   // il porte un instant plus tard, s'il n'est pas contré (parade.js)
+  p.frappeA = state.time;                            // parade.js : contres, balles renvoyées au katana
+  if (state.duel) { if (!croiser(state, p)) for (const q of state.joueurs) if (q !== p && !q.aTerre && atteint(q)) { hits++; frapperDuel(state, p, q, w.id, st.side); } }   // il porte un instant plus tard, s'il n'est pas contré (parade.js)
   for (const b of state.barrels) if (!b.exploded && atteint(b)) igniteBarrel(state, b, MECHE_MELEE);
   frappees.length = 0;
   if (!p.toit) for (let i = -1; i <= 1; i++) {

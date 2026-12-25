@@ -20,6 +20,11 @@
 //   croc (pied-de-biche : tiré au sol par le cou), machoire (pied-de-biche : la mâchoire arrachée), embroche (barre : empalé et soulevé) ;
 //   visage (armes de poing : trois coups de crosse), culbute (armes de poing : jeté à terre, puis la crosse), cognee (un seul grand coup au sol) ;
 //   garrot (armes d'épaule : le canon en travers de la gorge), estoc (armes d'épaule : le canon dans le dos, la crosse sous le menton), enfonce (la crosse, trois fois).
+// Duel (PAR_ARME_DUEL) : l'adversaire est toujours à terre, et chaque arme sert vraiment ; les armes à feu tirent (tire : lesquels des coups sont des tirs) :
+//   coupDeGrace (armes de poing : debout, le bras tendu vers la tête), genouTir (un genou au sol, le canon sur le front) ;
+//   boutPortant (pompe, double : les deux mains, le canon contre lui), deuxCartouches (une dans le corps, il réarme, une dans la tête) ;
+//   fusille (fusils : épaulé vers le sol, puis la culasse), crosseTir (un coup de crosse, l'arme retournée, le tir) ;
+//   cloueSol (katana : à deux mains au travers du corps, tourné, arraché d'un grand geste), egorgeSol (couteau : tête relevée par les cheveux, la gorge).
 // p.exec : { e (la victime, tenue : e.enExec), genre, t (s), k (prochain coup), arme, ang } ; p.execT : s restantes. Le héros ne
 // bouge plus et ne pare rien, mais la victime meurt même s'il est frappé. Dessin : render/execPose.js, sur les mêmes durées.
 // Événements : execution { x, y, z0, id, weapon, genre, ang } au départ ; execCoup { x, y, z0, id, etype, weapon, genre, ang, cut,
@@ -72,6 +77,14 @@ export const GENRES = {
   cognee: { duree: .95, coups: [.44], mort: .44, dist: 20, sol: true, broie: true },
   garrot: { duree: 1.3, coups: [1], mort: 1, dist: 13, reac: 'saisi' },
   estoc: { duree: 1.1, coups: [.24, .74], mort: .74, dist: 25, reac: 'torse', broie: true },
+  coupDeGrace: { duree: 1, coups: [.46], mort: .46, dist: 27, sol: true, tire: [0] },
+  genouTir: { duree: 1.15, coups: [.56], mort: .56, dist: 23, sol: true, tire: [0] },
+  boutPortant: { duree: 1.15, coups: [.5], mort: .5, dist: 28, sol: true, broie: true, tire: [0] },
+  deuxCartouches: { duree: 1.4, coups: [.28, .9], mort: .9, dist: 29, sol: true, broie: true, tire: [0, 1] },
+  fusille: { duree: 1.25, coups: [.5], mort: .5, dist: 31, sol: true, tire: [0] },
+  crosseTir: { duree: 1.35, coups: [.3, .9], mort: .9, dist: 24, sol: true, tire: [1] },
+  cloueSol: { duree: 1.25, coups: [.42, .92], mort: .92, dist: 21, sol: true },
+  egorgeSol: { duree: 1.2, coups: [.64], mort: .64, dist: 19, sol: true, gicle: true },
   enfonce: { duree: 1.15, coups: [.28, .54, .88], mort: .88, dist: 17, sol: true, broie: true },
 };
 // Par arme : [debout, à terre] ; les armes à feu, selon leur place.
@@ -81,20 +94,23 @@ export const PAR_ARME = {
   bat: [['matraque', 'homerun', 'uppercut'], ['golf', 'bouillie']], pied: [['crochete', 'croc', 'machoire'], ['arrache', 'bouillie']], barre: [['etrangle', 'embroche', 'jarret'], ['empale', 'bouillie']],
   pistol: POING, dual: POING, m1911: POING, deagle: POING, double: EPAULE, shotgun: EPAULE, autoshotgun: EPAULE,
 };
+const FEU_POING = ['coupDeGrace', 'genouTir'], POMPE = ['boutPortant', 'deuxCartouches'], FUSIL = ['fusille', 'crosseTir'];
+export const PAR_ARME_DUEL = { pistol: FEU_POING, m1911: FEU_POING, deagle: FEU_POING, spas: POMPE, double: POMPE, verrou: FUSIL, sniper: FUSIL, katana: ['cloueSol', 'plante'], couteau: ['egorgeSol', 'cloue', 'plante'] };
 export const SURSAUT = .5;                           // s : alerté, il met ce temps à réagir ; on peut encore le saisir
 const GLISSE = 14;                                   // 1/s : il se met en place sans saut
 const ARRET = .07, ARRET_FINAL = .15;                // s où le monde se fige sur un coup
 
 const aTerre = e => !!(e.crawl || e.chute || e.auSol > 0);
 // n : combien d'assassinats de cette sorte déjà faits ; la liste tourne, on ne revoit jamais deux fois de suite la même.
-export function genreExecution(arme, e, n = 0) { const l = (PAR_ARME[arme] || EPAULE)[aTerre(e) ? 1 : 0]; return l[n % l.length]; }
+export function genreExecution(arme, e, n = 0, duel = false) { const l = duel && PAR_ARME_DUEL[arme] || (PAR_ARME[arme] || EPAULE)[aTerre(e) ? 1 : 0]; return l[n % l.length]; }
 export const executable = (state, e) => !!state.rogue && !e.dead && !e.tenu && !e.enExec && !e.marches && !e.masque && e.type !== 'brute' && (aTerre(e) || e.etat && (e.etat !== 'alerte' || state.time - e.alerteT < SURSAUT));
 
-// Où frapper : la tête du corps tombé, celle du rampant (son point simulé), ou la victime debout.
-const tete = e => (e.chute ? e.chute.pts[0] : e);
+// Où frapper : la tête du corps tombé, celle du rampant (son point simulé ; un joueur à terre, lui, a la tête devant), ou la victime debout.
+const TETE_JOUEUR = 25;                              // unités
+const tete = e => (e.chute ? e.chute.pts[0] : e.agonie ? { x: e.x + Math.cos(e.angle) * TETE_JOUEUR, y: e.y + Math.sin(e.angle) * TETE_JOUEUR } : e);
 
 export function commencerExecution(state, e, arme) {
-  const p = state.player, M = state.rogue || state.duel, vus = M.execVus || (M.execVus = {}), cle = arme + (aTerre(e) ? ' sol' : ''), genre = genreExecution(arme, e, vus[cle] || 0), G = GENRES[genre];
+  const p = state.player, M = state.rogue || state.duel, vus = M.execVus || (M.execVus = {}), cle = arme + (aTerre(e) ? ' sol' : ''), genre = genreExecution(arme, e, vus[cle] || 0, !!state.duel), G = GENRES[genre];
   vus[cle] = (vus[cle] || 0) + 1;
   p.exec = { e, genre, t: 0, k: 0, arme, ang: Math.atan2(e.y - p.y, e.x - p.x) };
   p.execT = G.duree; p.soin = null; p.angle = p.exec.ang;
@@ -104,10 +120,11 @@ export function commencerExecution(state, e, arme) {
 }
 
 function coup(state, x, G) {
-  const { e, genre } = x, t = tete(e), n = x.k++, final = x.k === G.coups.length, sol = aTerre(e), arrache = !state.duel || chevrotine(x.arme);
+  const { e, genre } = x, t = tete(e), n = x.k++, final = x.k === G.coups.length, sol = aTerre(e), tir = !!G.tire && G.tire.includes(n), arrache = !state.duel || chevrotine(x.arme);
   e.hitAng = x.ang;
   state.arret = Math.max(state.arret || 0, final ? ARRET_FINAL : ARRET);
-  state.events.push({ type: 'execCoup', x: t.x, y: t.y, z0: e.z0 || 0, id: e.id, etype: e.type, weapon: x.arme, genre, ang: x.ang, cut: !!WEAPONS[x.arme].cut, sol, final, cote: final && !!G.tranche && !sol, gicle: !!G.gicle });
+  if (tir) state.events.push({ type: 'shot', x: t.x - Math.cos(x.ang) * 8, y: t.y - Math.sin(x.ang) * 8, weapon: x.arme, ang: x.ang });   // la flamme part du canon (fx.js) ; aucune balle
+  state.events.push({ type: 'execCoup', x: t.x, y: t.y, z0: e.z0 || 0, id: e.id, etype: e.type, weapon: x.arme, genre, ang: x.ang, cut: !!WEAPONS[x.arme].cut, sol, final, cote: final && !!G.tranche && !sol, gicle: !!G.gicle, tir });
   if (final && G.tranche && arrache && !e.headless) { e.hitAng = x.ang + Math.PI / 2; e.coupe = 1; loseHead(state, e); e.coupe = 0; e.hitAng = x.ang; }   // la tête part du côté de la lame
   if (G.couche && n === 0 && !aTerre(e)) { chuter(state, e); e.auSol = 9; }
   if (final && G.broie && arrache && !e.headless) {              // le crâne éclate

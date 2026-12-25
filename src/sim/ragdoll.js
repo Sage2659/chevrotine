@@ -219,7 +219,7 @@ function corps(state, e, cause) {
   return c;
 }
 
-// Un corps qui s'en va sans laisser de trace (duel.js : son joueur revient).
+// Un corps qui s'en va sans laisser de trace (duel.js : le plus ancien de son joueur).
 export function retirerCorps(state, id) {
   const i = state.corpses.findIndex(c => c.id === id); if (i < 0) return;
   const [c] = state.corpses.splice(i, 1); if (c.cuit) apresRetrait(state);

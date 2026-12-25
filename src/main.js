@@ -22,6 +22,9 @@ import { centre, incarner } from './sim/coop.js';
 import { createAmorti } from './render/amorti.js';
 import { zoneEn } from './sim/zones.js';
 import { createView } from './render/view.js';
+import { createImage } from './render/image.js';
+import { createPanneauImage } from './render/panneauImage.js';
+import { CIEL } from './render/lights.js';
 import { createChaos } from './render/chaos.js';
 import { fermerTrou } from './render/occlusion.js';
 import { createCasse } from './render/casse.js';
@@ -84,6 +87,7 @@ const params = new URLSearchParams(location.search);
 const BENCH = params.get('bench') === '1', MANUEL = params.get('manuel') === '1', DIRECT = BENCH || MANUEL;
 const TACTILE = estTactile(params);
 const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get('qualite') : TACTILE ? 'basse' : 'haute';
+const IMAGE = params.get('image') === '1' || QUALITE === 'haute' && params.get('image') !== '0';   // ombres et lumières de image.js : en qualité haute ; ?image=1 : avec le panneau de réglage, ?image=0 : sans
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
 const CARTE = ['city', 'arena', 'suburbs', 'duel', 'stand'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'suburbs';
@@ -147,17 +151,18 @@ if (!DIRECT && params.get('entree') !== '0') {
 }
 
 try {
-  const state = {}, view = createView(canvas), garde = createGarde();
+  const state = {}, view = createView(canvas, { lisse: !IMAGE }), garde = createGarde();
   const tactile = TACTILE ? createTactile(document.getElementById('tactile'), { surPause: () => partie.setPause(true), surArme: i => input.choisirArme(i) }) : null;
   const aDeux = () => !!state.joueurs && state.joueurs.length > 1;
   const input = createInput(canvas, tactile ? tactile.api : navigator, globalThis, { pad: () => (seulePad && !TACTILE && aDeux() ? -1 : 0) });
   const input2 = createInput(null, navigator, null, { pad: () => (seulePad ? 0 : 1) });   // coopération : la 2e manette branchée, pour le héros 2
   if (TACTILE) { view.densiteMax = 1.5; view.petitEcran = true; }
   view.setQuality(QUALITE);
+  const image = IMAGE ? createImage(view) : null; if (image) { CIEL.actif = CIEL.rasant = true; if (params.get('image') === '1') createPanneauImage(image); }
   const prForce = parseFloat(params.get('pr'));             // mesures : densité de pixels imposée
   if (prForce > 0) view.pixelRatio = Math.min(3, prForce);
   view.resize();
-  const resolution = DIRECT || prForce > 0 ? null : createResolution(view.setResolution);   // mesures : pixels constants
+  const resolution = DIRECT || prForce > 0 ? null : createResolution(e => { if (image && e <= .8) image.leger = true; view.setResolution(e); });   // mesures : pixels constants
   const monde = createMonde(view), records = createRecords(), studio = createStudio(view.renderer), portraits = createPortraits(view.renderer);
   const overlay = createOverlay(calque, { manette: input.manetteUtilisee, tactile: TACTILE, auDoigt: () => !!tactile && tactile.auDoigt(), points: () => points.lire() }), fx = createFx(view.scene), props = createProps(view.scene), chien = createChienRendu(view.scene), projectiles = createProjectiles(), capsules = createCapsules(view.scene);
   const audio = createAudio(), vibrations = createVibrations(navigator, input.manetteUtilisee), hud = createHud(document.getElementById('hud'), { records, manette: input.manetteUtilisee, temps: () => devManche.temps });
@@ -318,7 +323,7 @@ try {
     voile.sync(view, interieurs, manque, ouvertures.jours);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars, coop || duo && state.duel.vuT > 0 ? state.joueurs[1] : null));
     fx.applyShake(view.camera);
-    view.renderer.render(view.scene, view.camera);
+    if (image) image.rendre({ dt, heure: image.heure ?? (state.rogue ? state.rogue.heure : 12), dedans: state.rogue ? Math.max(interieurs.sombre, stripmall.sombre, downtown.sombre, lieux.sombre) : 0, lampes: state.map.lamps, x: p.x, y: p.y }); else view.renderer.render(view.scene, view.camera);
     fx.resetShake(view.camera);   // la visée de l'image suivante lit la caméra sans secousse
     const ms = performance.now() - t0;
     perf.ms += (ms - perf.ms) * 0.05; perf.max = Math.max(perf.max, ms); perf.n++;
@@ -344,7 +349,7 @@ try {
     view.follow(x, y, pas, premier);
     if (monde.ville) garde('Ville', () => { monde.ville.update(x, y, 0, undefined, pas, state.cars); fermerTrou(); });
     if (premier) { props.sync(state); chien.reset(); }
-    view.renderer.render(view.scene, view.camera);
+    if (image) image.rendre({ dt: pas, heure: 12, lampes: state.map.lamps, x, y }); else view.renderer.render(view.scene, view.camera);
   }
   function renderStudio(dt) {
     if (apercuNeuf && pack) { apercuNeuf = false; garde('Aperçu du personnage', () => studio.montrer(pack, apercu)); }
@@ -424,7 +429,7 @@ try {
 
   // tick : pilotage manuel de la boucle (tests, débogage) ; perf : ms sync + rendu
   const jeu = {
-    state, view, input, tactile, tick, renderFrame, actors, fx, hud, props, overlay, projectiles, douilles, laser, audio, perf, bench: null, gpuSync, monde, partie, menu, records, studio,
+    state, view, image, input, tactile, tick, renderFrame, actors, fx, hud, props, overlay, projectiles, douilles, laser, audio, perf, bench: null, gpuSync, monde, partie, menu, records, studio,
     get entree() { return entree; }, get map() { return monde.map; }, get ville() { return monde.ville; },
     startGame: partie.startGame, setPause: partie.setPause, toMenu: partie.toMenu,
   };

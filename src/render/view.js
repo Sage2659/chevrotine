@@ -13,8 +13,8 @@ const DIST = 2000;                 // recul de la caméra (sans effet visuel en 
 const FOLLOW = 0.15;               // lissage du suivi
 export const ZOOM = 1.99;            // grossissement de la vue (1 : 1 unité = 1 px CSS)
 
-export function createView(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+export function createView(canvas, { lisse = true } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: lisse });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();

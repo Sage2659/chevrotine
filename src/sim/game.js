@@ -35,6 +35,7 @@ import { balleArretee, balleTraverse, battantEn, forcer } from './casse.js';
 import { PORTE } from './chantier.js';
 import { chezQui } from './interieurs.js';
 import { aborder, avancer, escalader, gravir, pied as piedDe } from './marches.js';
+import { devierBalle } from './parade.js';
 import { blesser, commandesDuel, entreesDuel, initDuel, toucherDuel, updateDuel } from './duel.js';
 import { percerParoi } from './parois.js';
 import { memeZone, parLEscalier, suivre, zoneEn } from './zones.js';
@@ -651,6 +652,7 @@ function updateBullets(state, dt) {
       }
       if (!hit && b.pillard) for (const p of state.joueurs) {   // tirée par un pillard : elle blesse le héros et les zombies, pas les siens
         if (p.aTerre || Math.hypot(p.x - b.x, p.y - b.y) >= p.r || passeSous(state, p)) continue;
+        if (devierBalle(state, p, b)) { hit = true; break; }
         hurtPlayer(state, b.dmg, p, b.heavy ? 'heavy' : 'bullet', Math.atan2(b.vy, b.vx)); hit = true; break;
       }
       if (!hit && state.duel) hit = toucherDuel(state, b);

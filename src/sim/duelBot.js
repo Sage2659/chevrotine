@@ -50,8 +50,9 @@ export function commandeBot(state, dt) {
 
   // ---------- où aller ----------
   const recharge = st.reloadT > 0 && !(w.parCartouche && st.mag > 1), arme = b.feu !== 'pistol';
+  if (I.envie && I.envie.sol && !D.armes.includes(I.envie)) I.envie = null;   // l'arme du mort n'y est plus
   if (!arme && !I.envie) {
-    const bras = manchot(b), choix = map.stands.filter(s => !(bras && deuxMains(s.id))), pres = Math.min(...choix.map(s => Math.hypot(s.x - b.x, s.y - b.y))), l = choix.filter(s => Math.hypot(s.x - b.x, s.y - b.y) < pres + 300);
+    const bras = manchot(b), choix = [...map.stands, ...D.armes.filter(Boolean)].filter(s => !(bras && deuxMains(s.id))), pres = Math.min(...choix.map(s => Math.hypot(s.x - b.x, s.y - b.y))), l = choix.filter(s => Math.hypot(s.x - b.x, s.y - b.y) < pres + 300);
     I.envie = l[Math.floor(rng() * l.length)];
   }
   let ax = 0, ay = 0;
@@ -86,6 +87,7 @@ export function commandeBot(state, dt) {
   const vise = Math.abs(ecart(Math.atan2(dy, dx), I.cap)), pret = I.vuT > BOT.reaction, couteau = b.arsenal.couteau.unlocked;
   cmd.vise = dist > 180;
   if (w.type === 'melee' && dist < tir && pret && vise < .6) { cmd.fire = b.arsenal[w.id].cd <= 0 && rng() < dt * 9; return cmd; }
+  if (w.type === 'melee' && pret && vise < .6 && h.weapon === h.feu && b.endurance > 45 && b.arsenal[w.id].cd <= 0 && rng() < dt * 1.2) { cmd.fire = true; return cmd; }   // il avance sous les tirs : parfois, sa lame renvoie la balle
   if (couteau && dist < 62 && pret && vise < .5) { cmd.cac = true; return cmd; }
   if (dist < 58 && pret && vise < .5 && !(b.piedCd > 0)) { cmd.pied = true; return cmd; }   // son couteau est loin : il le repousse
   if (couteau && pret && dist > 80 && dist < 340 && vise < .09 && (recharge ? rng() < dt * 4 : rng() < dt * .12)) { cmd.lancer = true; return cmd; }

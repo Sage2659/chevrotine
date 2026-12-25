@@ -70,7 +70,7 @@ export function createDuo(racine) {
     if (B.cache.image !== m.image) { B.cache.image = m.image; B.image.replaceChildren(...(m.image ? [profilArme(m.image, 4)] : [])); } poser(B, 'nom', B.arme, m.nom, 'title');
     const S = p.specials && p.specials[0], g = S ? S.n : p.grenades || 0; poser(B, 'gren', B.grenades[1], `${g}${S ? ` ${SPECIALS[S.id].bref}` : ''}`); poser(B, 'grenCl', B.grenades[0], p.grenadeMain ? 'tenue' : g ? '' : 'aucun', 'className');
     poser(B, 'grenVu', B.grenades[0].style, D ? 'none' : '', 'display'); poser(B, 'lameVu', B.lame[0].style, D ? '' : 'none', 'display');   // duel : le couteau, en main ou lancé, à la place des grenades
-    if (D) { const la = V.arsenal.couteau.unlocked; poser(B, 'lame', B.lame[1], la ? 'COUTEAU' : 'LANCÉ'); poser(B, 'lameCl', B.lame[0], la ? '' : 'aucun', 'className'); }
+    if (D) { const la = V.arsenal.couteau.unlocked; poser(B, 'lame', B.lame[1], p.lameSienne && p.lameAutre ? 'COUTEAU ×2' : la ? 'COUTEAU' : state.duel.lames.some(l => l.prop === p.n) ? 'LANCÉ' : 'PRIS'); poser(B, 'lameCl', B.lame[0], la ? '' : 'aucun', 'className'); }
     const s = state.rogue && p.soins ? Object.values(p.soins).reduce((a, b) => a + b, 0) : -1; poser(B, 'soinsVu', B.soins[0].style, s < 0 ? 'none' : '', 'display'); poser(B, 'soins', B.soins[1], String(s)); poser(B, 'soinsCl', B.soins[0], s ? '' : 'aucun', 'className');
     poser(B, 'etats', B.etats, state.rogue ? [p.deguise && 'DÉGUISÉ', p.propreT > 0 && `SANS ODEUR ${Math.ceil(p.propreT)} s`, p.defib > 0 && 'DÉFIBRILLATEUR'].filter(Boolean)[0] || '' : '');
     let cle = m.id; for (const id in V.arsenal) if (V.arsenal[id].unlocked) cle += id + rareteDe(V.arsenal[id]);
