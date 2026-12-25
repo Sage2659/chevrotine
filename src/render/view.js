@@ -50,6 +50,9 @@ export function createView(canvas) {
     placeCamera();
   }
 
+  // Tout le décor change d'un coup sous lui (escalier : marches.js) : la caméra saute d'autant, il reste au même endroit de l'écran.
+  function decaler(dx, dy) { target.x += dx; target.z += dy; placeCamera(); }
+
   // monde (x, y, z hauteur) -> pixels CSS dans le canvas
   function groundToScreen(x, y, z = 0) {
     _v.set(x, z, y).project(camera);
@@ -86,7 +89,7 @@ export function createView(canvas) {
     view.quality = q;
   }
 
-  const view = { renderer, scene, camera, resize, follow, setZoomEnPlus, zoomEnPlus: () => zoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
+  const view = { renderer, scene, camera, resize, follow, decaler, setZoomEnPlus, zoomEnPlus: () => zoomEnPlus, groundToScreen, screenToGround, visibleSize, setQuality, setResolution, quality: 'haute', pixelRatio: 0, densiteMax: 2, petitEcran: false };
   resize();
   return view;
 }

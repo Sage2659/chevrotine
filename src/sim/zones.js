@@ -1,5 +1,5 @@
 // Cartes à étages (downtown.js) : les étages et les sous-sols sont d'autres zones de la même grille, loin de la rue, séparées par du
-// vide. On passe de l'une à l'autre par un escalier ou une porte (conteneur 'escalier' : vers, versZone). Pur.
+// vide. On passe de l'une à l'autre à pied, par un escalier ou une porte (conteneur 'escalier' : vers, versZone ; marches.js). Pur.
 //   map.zones : [{ id, nom, rect [c0, r0, c1, r1] (cases), noir (jamais de jour) }] ; la zone 0 est la rue. Absent ailleurs : tout est
 //   dans la zone 0.
 //   zoneEn(map, x, y) → rang ; memeZone(map, a, b) ; prochain(state, zone, but, de, vers) → le passage à prendre depuis `zone` vers la zone `but`
@@ -7,6 +7,7 @@
 //   Poursuite : state.rogue.traque { zone, x, y, vers, champ, t } : par où le héros vient de passer ; les zombies alertés le suivent. pistes : pareil, zone par zone, s’il a pris plusieurs escaliers.
 import { computeField, fieldStep } from './field.js';
 import { forcer } from './casse.js';
+import { suivreMarches } from './marches.js';
 
 export const TRAQUE_S = 16, ENTRE_DEUX_S = .9;       // s : temps qu'ont les zombies pour suivre ; entre deux dans l'escalier
 export const PLANCHER = .6;                          // part du bruit qui passe d’un étage à la rue
@@ -43,7 +44,7 @@ export function prochain(state, zone, but, de = state.player, vers = null) {
 // Le héros prend le passage c. Ceux qui l'ont vu partir le suivent un moment.
 export function franchir(state, c) {
   const p = state.player, r = state.rogue, { map } = state, T = map.tile;
-  (r.pistes = r.pistes || {})[c.zone] = r.traque = { zone: c.zone, x: c.x, y: c.y, vers: c.vers.slice(), t: TRAQUE_S, libreA: state.time + 1.2, champ: computeField(map, Math.floor(p.x / T), Math.floor(p.y / T), { max: map.fieldMax }) };
+  (r.pistes = r.pistes || {})[c.zone] = r.traque = { zone: c.zone, x: c.x, y: c.y, vers: c.vers.slice(), c, t: TRAQUE_S, libreA: state.time + (c.pente ? .2 : 1.2), champ: computeField(map, Math.floor((c.pied ? c.pied[0] : p.x) / T), Math.floor((c.pied ? c.pied[1] : p.y) / T), { max: map.fieldMax }) };
   delete r.pistes[c.versZone];
   [p.x, p.y] = c.vers;
   state.events.push({ type: 'passage', x: p.x, y: p.y, haut: !!c.haut });
@@ -63,7 +64,7 @@ export function suivre(state, e, dt, bouger, spawnPoint) {
   const arriver = ([x, y]) => { e.x = x; e.y = y; e.stagger = Math.max(e.stagger, .4); e.lent = 0; e.perduT2 = e.perduT = 0; r.passeA = state.time + ENTRE_DEUX_S; };
   if (t) {
     const d = Math.hypot(t.x - e.x, t.y - e.y);
-    if (d < e.r + 34) { if (state.time >= Math.max(t.libreA, r.passeA)) { arriver(t.vers); return true; } e.anim = 'idle'; return true; }
+    if (d < e.r + 34) { if (state.time >= Math.max(t.libreA, r.passeA)) { if (suivreMarches(state, e, t.c)) { e.stagger = 0; e.perduT2 = e.perduT = 0; r.passeA = state.time + ENTRE_DEUX_S; } else arriver(t.vers); return true; } e.anim = 'idle'; return true; }
     const o = fieldStep(state.map, t.champ, e.x, e.y); if (o && forcer(state, e, o.c, o.r, 1)) { bouger(state, e, dt, 0, 0); e.anim = e.atkAnim > 0 ? 'attack' : 'idle'; return true; }   // la porte était fermée
     const dx = o && d > T ? o.dc : t.x - e.x, dy = o && d > T ? o.dr : t.y - e.y, m = Math.hypot(dx, dy) || 1;
     e.ang = Math.atan2(dy, dx); bouger(state, e, dt, dx / m, dy / m); e.anim = e.crawl ? 'crawl' : e.type === 'runner' ? 'run' : 'walk'; return true;

@@ -136,10 +136,10 @@ export function laserAllume(state) {
 }
 
 // ---------- tir ----------
-export function shootBullet(state, x, y, a, w) {
+export function shootBullet(state, x, y, a, w, volee = 0) {
   const sp = w.speed * (.92 + state.rng() * .16);
   const p = state.player;
-  state.bullets.push({ x, y, ox: p.x, oy: p.y, toit: p.toit || 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id });
+  state.bullets.push({ x, y, ox: p.x, oy: p.y, toit: p.toit || 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: w.dmg, kb: w.kb || 1, life: PORTEE / sp, heavy: !!w.heavy, weapon: w.id, volee });
 }
 
 // Plombs : un par secteur égal de la gerbe, avec un léger hasard. Une balle seule : n'importe où dans l'ouverture.
@@ -150,9 +150,10 @@ function fireBullets(state, w, st) {
   // canon enfoncé dans un mur : les balles partent d'avant lui, sinon elles en ressortiraient par un coin
   let bx = p.x, by = p.y;
   for (let k = 1; k <= 6; k++) { const x = p.x + (sx - p.x) * k / 6, y = p.y + (sy - p.y) * k / 6; if (murPour(state.map, p, x, y)) break; bx = x; by = y; }
+  const volee = n > 1 ? (state.volees = (state.volees || 0) + 1) : 0;
   for (let i = 0; i < n; i++) {
     const h = state.rng() * 2 - 1, part = n > 1 ? (2 * i + 1 + h * HASARD) / n - 1 : h;
-    shootBullet(state, bx, by, p.angle + part * ouverture, w);
+    shootBullet(state, bx, by, p.angle + part * ouverture, w, volee);
   }
   if (p.accroupi) p.leveT = LEVE_TIR;                // il se relève le temps de tirer : il n'est plus à couvert
   state.events.push({ type: 'shot', x: sx, y: sy, weapon: w.id, ang: p.angle });
@@ -207,7 +208,7 @@ export function user(state, arme) {
 // Roguelite : le zombie le plus proche, devant lui, qui peut être assassiné (executions.js), ou null ; lu aussi par l'affichage (overlay.js, tactile.js).
 export const SAISIE = { portee: 52, demi: 1.2 };      // unités, rad
 export function victime(state) {
-  const p = state.player; if (!state.rogue || p.exec || p.porte || p.saut || mainsNues(state)) return null; let v = null, dmin = Infinity;
+  const p = state.player; if (!state.rogue || p.exec || p.porte || p.saut || p.marches || p.grimpe || mainsNues(state)) return null; let v = null, dmin = Infinity;
   for (const e of state.enemies) {
     const d = Math.hypot(e.x - p.x, e.y - p.y); if (d >= dmin || d > SAISIE.portee + e.r || !executable(state, e) || !aPortee(state, e, SAISIE.portee, SAISIE.demi)) continue;
     v = e; dmin = d;

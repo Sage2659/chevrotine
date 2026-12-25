@@ -119,7 +119,7 @@ export function texteVague(state) {
     const r = state.rogue;
     if (r.abri) return [state.map.nom, etape(state).texte];
     const minutes = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    if (r.rang) return [state.map.nom || 'SUBURBS', `${state.map.morceau.nom} · ${r.rang}/${RANGS}${r.essaim ? '' : r.special === 'maudit' ? ' · le temps file' : ' · avant la horde'}`, r.essaim ? `HORDE · NIVEAU ${r.essaim.niveau}` : minutes(Math.ceil(resteS(state)))];   // troisième : le chrono, en grand sous le titre
+    if (r.rang) return [state.map.nom || 'SUBURBS', `${state.map.morceau.nom} · ${r.rang}/${RANGS}${r.essaim ? '' : r.special === 'maudit' ? ' · le temps file' : ' · avant la horde'}`, r.essaim ? `HORDE · ${state.enemies.reduce((n, e) => n + (e.horde ? 1 : 0), 0)}` : minutes(Math.ceil(resteS(state)))];   // troisième : le chrono, en grand sous le titre
     if (r.siege && r.siege.etat !== 'calme') return ['LE SIÈGE', etape(state).texte];   // port
     return [state.map.nom || 'SUBURBS', etape(state).texte];
   }

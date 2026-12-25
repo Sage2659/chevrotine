@@ -5,6 +5,7 @@
 //   placerTrou(x, y, z0, zoom)  position du joueur [unités], hauteur sous ses pieds, zoom de la caméra. Une fois par image.
 //   suivreCaches(ennemis, x, y, cache, zoom, dt)  petits trous des ennemis, une fois par image ; cache(x, y, z) → vrai si
 //                      ce point est caché à la caméra. Chaque trou s'ouvre et se ferme en DUREE secondes. N'alloue rien.
+//   regards, regarder(n)  aperçus d'une pièce par une ouverture (ouvertures.js) : les n premiers sont ouverts ; x, hauteur, y, rayon [u].
 //   fermerTrou()     plus aucun effacement.
 //   materiau.userData.bati, userData.attache (avant percer) : un immeuble fermé, ou ce qui y tient (enseignes, porches, toits) : il s'efface en
 //                      entier avec lui (rase.js), au-dessus de RASE unités ; uRase : le plan des immeubles autour du héros et l'effacement de chacun.
@@ -15,13 +16,16 @@
 // toujours visible, on voit donc où l'on peut marcher.
 import * as THREE from 'three';
 
-export const RAYON_TROU = 110, RAYON_ENNEMI = 50, MAX_CACHES = 8, PORTEE_CACHES = 500;
+export const RAYON_TROU = 110, RAYON_ENNEMI = 50, MAX_CACHES = 8, REGARDS = 3, PORTEE_CACHES = 500;
 const TORSE = 32, RAMPANT = 12, PIED = 13, MARGE = 4, DUREE = .25, COTE = 70, DESSUS = 10;   // COTE : un pan de mur s'arrête de s'ouvrir à cette distance derrière lui ; DESSUS : un toit, dès celle-ci
 const PERCHE = 130;                                  // sur un toit (triple-deckers) : ce qui est sous ses pieds reste entier
-// x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Le premier est celui du joueur.
-const trous = Array.from({ length: MAX_CACHES + 1 }, () => new THREE.Vector4());
+// x, hauteur, y du milieu du corps ; rayon en unités (0 : fermé). Le premier est celui du joueur, puis les aperçus, puis les ennemis.
+const MAX_TROUS = 1 + REGARDS + MAX_CACHES, trous = Array.from({ length: MAX_TROUS }, () => new THREE.Vector4());
 const uTrous = { value: trous }, uNbTrous = { value: 1 };   // uNbTrous : rang du dernier trou ouvert + 1
-export const trousEnnemis = trous.slice(1);
+export const regards = trous.slice(1, 1 + REGARDS), trousEnnemis = trous.slice(1 + REGARDS);
+let nbRegards = 0, nbEnnemis = 0;
+const compter = () => { uNbTrous.value = nbEnnemis ? 1 + REGARDS + nbEnnemis : 1 + nbRegards; };
+export function regarder(n) { nbRegards = n; for (let i = n; i < REGARDS; i++) regards[i].w = 0; compter(); }
 
 export function placerTrou(x, y, z0 = 0, zoom = 1) { trous[0].set(x, TORSE + z0, y, RAYON_TROU / zoom); }
 
@@ -42,16 +46,16 @@ export function suivreCaches(ennemis, x, y, cache, zoom = 1, dt = 1 / 60) {
   }
   for (let i = n; i < MAX_CACHES; i++) choix[i] = null;
   for (const e of choix) if (e && qui.indexOf(e) < 0) { const libre = qui.indexOf(null); if (libre >= 0) { qui[libre] = e; ouvert[libre] = 0; } }
-  let nb = 1;
+  nbEnnemis = 0;
   for (let i = 0; i < MAX_CACHES; i++) {
     const e = qui[i], t = trousEnnemis[i]; if (!e) continue;
     ouvert[i] = Math.max(0, Math.min(1, ouvert[i] + (choix.indexOf(e) >= 0 ? dt : -dt) / DUREE));
     if (!ouvert[i]) { qui[i] = null; t.w = 0; continue; }
-    t.set(e.x, milieu(e), e.y, RAYON_ENNEMI / zoom * ouvert[i] * ouvert[i] * (3 - 2 * ouvert[i])); nb = i + 2;
+    t.set(e.x, milieu(e), e.y, RAYON_ENNEMI / zoom * ouvert[i] * ouvert[i] * (3 - 2 * ouvert[i])); nbEnnemis = i + 1;
   }
-  uNbTrous.value = nb;
+  compter();
 }
-export function fermerTrou() { for (const t of trous) t.w = 0; qui.fill(null); choix.fill(null); ouvert.fill(0); uNbTrous.value = 1; }
+export function fermerTrou() { for (const t of trous) t.w = 0; qui.fill(null); choix.fill(null); ouvert.fill(0); nbRegards = nbEnnemis = 0; compter(); }
 
 // Le point (x, hauteur, y) d'un mur est-il effacé par un trou ? Même calcul que le shader ci-dessous, à la moitié de la trame.
 export function troue(x, h, y, nx = 0, ny = 0) {
@@ -90,7 +94,7 @@ export function percer(materiau) {
         #endif
         vTrou = (modelMatrix * pTrou).xyz; }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec4 uTrous[${MAX_CACHES + 1}]; uniform int uNbTrous; varying vec3 vTrou;
+      uniform vec4 uTrous[${MAX_TROUS}]; uniform int uNbTrous; varying vec3 vTrou;
       ${tient ? `uniform sampler2D uPlan; uniform vec2 uCoin; uniform float uRases[${MAX_RASES}]; uniform int uNbRases;
       int plan(vec2 p) { ivec2 q = ivec2(floor((p - uCoin) / ${PLAN_PAS}.)); return q.x < 0 || q.y < 0 || q.x >= ${PLAN_N} || q.y >= ${PLAN_N} ? 0 : int(texelFetch(uPlan, q, 0).r * 255. + .5); }` : ''}
       float trame2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
@@ -100,7 +104,7 @@ export function percer(materiau) {
       ${tient ? `if (uNbRases > 0 && vTrou.y > ${RASE}) { ${cherche[tient]} if (n > 0 && n <= uNbRases && uRases[n - 1] > trame(gl_FragCoord.xy) * .98 + .01) discard; }` : ''}
       if (vTrou.y > ${pied}.) {
         float r = 1.; bool dessus = nTrou.y > .5;
-        for (int i = 0; i < ${MAX_CACHES + 1}; i++) {
+        for (int i = 0; i < ${MAX_TROUS}; i++) {
           if (i >= uNbTrous) break;
           vec3 d = vTrou - uTrous[i].xyz; float s = (d.x + d.z) * .70710678, cote = min(d.x, d.z);
           if (dessus ? cote < -${DESSUS}. : dot(d.xz, nTrou.xz) <= 2.) continue;

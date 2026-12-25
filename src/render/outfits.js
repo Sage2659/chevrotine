@@ -22,6 +22,9 @@
 // zones (ignorés, avec un avertissement, sur un pack sans zones). Sur un pack à matériaux nommés,
 // 'capuche' et 'gilet' s'accrochent au plus grand maillage skinné (boîtes de zones déduites du
 // squelette ; `desc.extraBones` renomme les os d'accroche spine_01 / spine_03 au besoin).
+// Coiffes et accessoires (ACCESSOIRES), mêmes accroches, leur couleur sous leur propre nom dans la tenue : casquette, casque (casqueDur, casqueVelo),
+// casquePompier, casqueFoot, chapeau, cheveuxLongs, queue, chignon, barbe, sac, sacIso, sacoche, jupe, epaulieres.
+// Motifs : 'tranche' (bande horizontale, de … à : fractions de la zone), 'taches' (part : proportion tachée ; grain : leur taille en m).
 // 'pustules' (cracheur) : bulles acides, même mécanisme. `desc.ventre` gonfle le bas du torse (gonflerVentre).
 //
 // Libération : applyOutfit renvoie { dispose, verifier } et enchaîne aussi son dispose dans
@@ -90,6 +93,13 @@ export function colourForVertex(zone, p, zones, motifs, table, boxes) {
       const top = p[1] > box.max[1] - m.haut * h && !(p[2] > cz + 0.55 * hz && p[1] < box.max[1] - m.front * h);
       const back = p[2] < cz - 0.2 * hz && p[1] > box.max[1] - m.nuque * h;
       if (top || back) hex = resolveColour(m.couleur, table);
+    } else if (m.type === 'tranche') {
+      const h = (p[1] - box.min[1]) / (box.max[1] - box.min[1]);
+      if (h >= m.de && h <= m.a) hex = resolveColour(m.couleur, table);
+    } else if (m.type === 'taches') {
+      const g = m.grain || .11, a = Math.floor(p[0] / g + 40), b = Math.floor(p[1] / g), c = Math.floor(p[2] / g + 40);
+      let x = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); x = Math.imul(x ^ (x >>> 13), 0x5bd1e995); x ^= x >>> 15;
+      if ((x >>> 0) % 1000 < m.part * 1000) hex = resolveColour(m.couleur, table);
     } else if (m.type === 'bande') {
       // dessus du membre en pose en T (bras à l'horizontale) = côté extérieur bras baissés
       const cy = (box.min[1] + box.max[1]) / 2, hh = (box.max[1] - box.min[1]) / 2;
@@ -271,8 +281,44 @@ function stdMat(hex) {
   return new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
 }
 
+// Coiffes et accessoires : nom → pièces [clé de couleur, os, géométrie]. b : la tête (cx, cz, hx, hz : milieu et demi-tailles ; haut ; bas : le menton)
+// et le corps (T : torse ; B : bassin ; J : cuisses). Des boîtes et des dômes : tout finit en cubes de 5 cm.
+const boite = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d, 2, 2, 2).translate(x, y, z);
+const dome = (rx, ry, rz, x, y, z) => new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(rx, ry, rz).translate(x, y, z);
+const disque = (rx, rz, h, x, y, z) => new THREE.CylinderGeometry(1, 1, h, 18).scale(rx, 1, rz).translate(x, y, z);
+const tete = 'Head', dos = 'spine_03', hanches = 'pelvis';
+const ACCESSOIRES = {
+  casquette: b => [['casquette', tete, dome(b.hx + .035, .12, b.hz + .03, b.cx, b.haut - .075, b.cz)], ['casquette', tete, boite(b.hx * 1.7, .04, .12, b.cx, b.haut - .06, b.cz + b.hz + .05)]],
+  casqueDur: b => [['casque', tete, dome(b.hx + .05, .16, b.hz + .05, b.cx, b.haut - .085, b.cz)], ['casque', tete, disque(b.hx + .08, b.hz + .1, .04, b.cx, b.haut - .075, b.cz + .02)]],
+  casqueVelo: b => [['casque', tete, dome(b.hx + .04, .14, b.hz + .09, b.cx, b.haut - .06, b.cz - .02)]],
+  casquePompier: b => [['casque', tete, dome(b.hx + .05, .18, b.hz + .05, b.cx, b.haut - .085, b.cz)], ['casque', tete, disque(b.hx + .09, b.hz + .15, .04, b.cx, b.haut - .075, b.cz - .05)], ['ecusson', tete, boite(.09, .12, .04, b.cx, b.haut + .02, b.cz + b.hz + .04)]],
+  casqueFoot: b => [['casque', tete, dome(b.hx + .06, .17, b.hz + .06, b.cx, b.haut - .09, b.cz)], ['casque', tete, boite((b.hx + .05) * 2, .16, b.hz * 1.3, b.cx, b.haut - .15, b.cz - b.hz * .4)], ['grille', tete, boite(b.hx * 2, .03, .03, b.cx, b.bas + .05, b.cz + b.hz + .06)], ['grille', tete, boite(b.hx * 2, .03, .03, b.cx, b.haut - .09, b.cz + b.hz + .06)]],
+  chapeau: b => [['chapeau', tete, dome(b.hx + .03, .16, b.hz + .03, b.cx, b.haut - .06, b.cz)], ['chapeau', tete, disque(b.hx + .14, b.hz + .14, .04, b.cx, b.haut - .055, b.cz)]],
+  cheveuxLongs: b => [['cheveux', tete, dome(b.hx + .03, .1, b.hz + .02, b.cx, b.haut - .07, b.cz - .02)], ['cheveux', tete, boite((b.hx + .03) * 2, .3, .07, b.cx, b.haut - .2, b.cz - b.hz - .01)], ['cheveux', tete, boite(.05, .22, b.hz, b.cx - b.hx - .02, b.haut - .16, b.cz - b.hz * .4)], ['cheveux', tete, boite(.05, .22, b.hz, b.cx + b.hx + .02, b.haut - .16, b.cz - b.hz * .4)]],
+  queue: b => [['cheveux', tete, dome(b.hx + .02, .09, b.hz + .02, b.cx, b.haut - .06, b.cz - .01)], ['cheveux', tete, boite(.09, .09, .1, b.cx, b.haut - .05, b.cz - b.hz - .05)], ['cheveux', tete, boite(.08, .24, .07, b.cx, b.haut - .18, b.cz - b.hz - .09)]],
+  chignon: b => [['cheveux', tete, dome(b.hx + .03, .1, b.hz + .03, b.cx, b.haut - .07, b.cz - .01)], ['cheveux', tete, boite(.13, .12, .12, b.cx, b.haut + .02, b.cz - b.hz * .6)]],
+  barbe: b => [['barbe', tete, boite(b.hx * 1.7, .11, .06, b.cx, b.bas + .03, b.cz + b.hz - .005)], ['barbe', tete, boite(b.hx * 1.1, .1, .05, b.cx, b.bas - .05, b.cz + b.hz)]],
+  sac: b => [['sac', dos, boite(.3, .36, .15, b.T.cx, b.T.y(.6), b.T.zmin - .055)], ['sac', dos, boite(.24, .12, .08, b.T.cx, b.T.y(.45), b.T.zmin - .16)]],
+  sacIso: b => [['sac', dos, boite(.42, .42, .3, b.T.cx, b.T.y(.68), b.T.zmin - .14)], ['bande', dos, boite(.43, .07, .31, b.T.cx, b.T.y(.68), b.T.zmin - .145)]],
+  sacoche: b => [['sac', hanches, boite(.12, .24, .28, b.B.cx - b.B.hx - .06, b.B.y(.4), b.B.cz)]],
+  // le haut tient aux hanches, chaque pan suit sa cuisse : rigide d'un bloc, elle se dresserait sur un corps tombé cambré
+  jupe: b => {
+    const rx = b.B.hx + .15, rz = b.B.hz + .17, y0 = b.J.y(.3), y1 = b.B.y(.8), ym = b.J.y(1), k = 1 - .38 * (ym - y0) / (y1 - y0);
+    const pan = de => new THREE.CylinderGeometry(k, 1, ym - y0, 12, 1, true, de, Math.PI).scale(rx, 1, rz).translate(0, (y0 + ym) / 2, 0);
+    return [['jupe', hanches, shellGeometry(rx, rz, ym, y1, .001, k, .62)], ['jupe', 'thigh_l', pan(0)], ['jupe', 'thigh_r', pan(Math.PI)]];
+  },
+  epaulieres: b => [-1, 1].map(s => ['epaule', dos, boite(.2, .13, .3, b.T.cx + s * (b.T.hx * .82), b.T.y(.97), b.T.cz)]),
+};
+function accessoire(nom, boxes, table) {
+  const d = ({ min, max }) => ({ cx: (min[0] + max[0]) / 2, cz: (min[2] + max[2]) / 2, hx: (max[0] - min[0]) / 2, hz: (max[2] - min[2]) / 2, zmin: min[2], y: f => min[1] + f * (max[1] - min[1]) });
+  const t = boxes.tete, D = d(t), hauteur = Math.min(.26, t.max[1] - t.min[1]);
+  return ACCESSOIRES[nom]({ cx: D.cx, cz: t.max[2] - .1, hx: Math.min(.11, D.hx), hz: .1, haut: t.max[1], bas: t.max[1] - hauteur + .02, T: d(boxes.torse), B: d(boxes.bassin), J: d(boxes.cuisses) })
+    .map(([cle, bone, geometry]) => ({ geometry, material: stdMat(resolveColour(cle, table)), bone }));
+}
+
 // Pièces en coordonnées de la pose de liaison (mètres, Y haut, face +Z) déduites des boîtes de zones.
 function buildExtra(name, boxes, table) {
+  if (ACCESSOIRES[name]) return accessoire(name, boxes, table);
   const t = boxes.torse, tete = boxes.tete;
   const cx = (t.min[0] + t.max[0]) / 2, cz = (t.min[2] + t.max[2]) / 2;
   const rx = (t.max[0] - t.min[0]) / 2, rz = (t.max[2] - t.min[2]) / 2;

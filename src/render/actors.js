@@ -23,7 +23,7 @@
 // opts.look : personnalisation du héros (look.js) ; absent : tenue civile du pack. Ses cubes sont construits au chargement du pack
 // et par setLook(look), jamais en jeu, et gardés d'une partie à l'autre ; ceux du look précédent sont libérés.
 // opts.voxel === false : garder les modèles d'origine (tests, comparaisons de mesure).
-import { loadPack as loadPackDefaut, ROLE_KEYS, descVariante, nbVariantes, varianteDe } from './packs.js';
+import { loadPack as loadPackDefaut, ROLE_KEYS, descVariante, nbVariantes, poserLieu, varianteDe } from './packs.js';
 import { createCharacter, CLIP_VISEE } from './characters.js';
 import { applyOutfit } from './outfits.js';
 import { applyLook, preparerLook, lookJoueur2 } from './look.js';
@@ -61,7 +61,6 @@ const HORS_VUE = 8 * 48;                   // u : à plus de cette distance du b
 const RECUL_COS = .5, PAS_RECUL = 1.35;   // héros : recule s'il va à plus de 120° de sa visée ; pas plus courts et plus rapides
 const FONDU_S = .3, ENTREE_S = .12;        // ENTREE_S : de l'animation au ragdoll quand il est renversé                        // s : de la dernière pose du ragdoll (relevé, chute d'un rampant) à l'animation
 const ACCROUPI = 16;                       // unités : le bassin descend quand il est accroupi (roguelite)
-const SAISI = new Set(['egorge', 'etrangle', 'pommeau']);   // exécutions où la victime se débat, tenue par-derrière
 const FENTE_S = .3;                        // s : l'élan du zombie qui abat son coup
 const COUP_S = .35, BOND = 6, CRACHAT_S = .4, SALUT = .3;   // morsure d'un rampant (s, unités) ; coup de tête du cracheur (s, rad)
 
@@ -78,11 +77,12 @@ function rate(clip, speed) {
   return 1;
 }
 
+const FOULE = 45;                                  // ennemis : au-delà, une pose sur deux
 export function createActors(scene, packId, opts = {}) {
   const load = opts.loadPack || loadPackDefaut;
   const corpses = opts.corpses || createCorpses(scene), gibs = createGibs(scene);
   const vivants = new Map();               // id → acteur
-  let pack = null, idCourant = null, demande = 0, stamp = 0, hero = null, hero2 = null;   // hero2 : le héros 2, à deux (coop.js)
+  let pack = null, idCourant = null, demande = 0, stamp = 0, foule = false, hero = null, hero2 = null;   // hero2 : le héros 2, à deux (coop.js)
   let look = opts.look || null, lookPret = null, look2Pret = null;   // lookPret : retient les cubes du look, même sans héros dans la scène
 
   // variante : tenue du rôle (0) ou l'une de ses variantes (packs.js : varianteDe) ; ancien : le héros de la partie précédente, devenu zombie (sim/tombe.js)
@@ -199,8 +199,8 @@ export function createActors(scene, packId, opts = {}) {
     }
     if (e) {
       if (e.enExec && !e.crawl && !e.chute) {         // il se fait exécuter
-        a.execT = (a.execT || 0) + dt; const g = e.enExec, tenu = SAISI.has(g), t = a.execT - (tenu ? .08 : GENRES[g].coups[0]);
-        if (t > 0 && (tenu || g === 'fend' || g === 'crochete')) a.character.setReaction(tenu ? 'saisi' : 'crane', Math.min(.06, t * .7) * (.9 + .1 * Math.sin(a.execT * 45)));
+        a.execT = (a.execT || 0) + dt; const G = GENRES[e.enExec], t = a.execT - (G.reac === 'saisi' ? .08 : G.coups[0]);
+        if (t > 0 && G.reac) a.character.setReaction(G.reac, Math.min(.06, t * .7) * (.9 + .1 * Math.sin(a.execT * 45)));
       } else if (e.frappeT > 0 && !e.crawl && !e.chute) {   // il lève les bras : le héros a le temps de s'écarter
         a.arme = Math.min(1, (1 - e.frappeT / e.armeS) / .55); a.arme *= 2 - a.arme; a.character.setReaction('arme', .06 * a.arme * (1 + .04 * Math.sin(e.frappeT * 60)));
       } else if (a.arme > 0 && !e.chute) {           // et les abat
@@ -214,7 +214,9 @@ export function createActors(scene, packId, opts = {}) {
       applyMissing(a.character, lossesOf(e));
     }
     a.anim = anim;
-    a.character.update(dt);
+    // dans une grande horde, la pose des zombies ordinaires est calculée une image sur deux, à tour de rôle ; leur place, à chaque image
+    a.dtPose = (a.dtPose || 0) + dt; if (foule && e && !e.enExec && !e.arme && !a.fondu && !(e.frappeT > 0) && (a.id + stamp) & 1) return;
+    a.character.update(a.dtPose); a.dtPose = 0;
     if (a.fondu) {                                   // sort du ragdoll en douceur
       a.fonduT += dt;
       if (a.fonduT >= FONDU_S) a.fondu = a.fonduDec = null;
@@ -324,8 +326,8 @@ export function createActors(scene, packId, opts = {}) {
     objectOf(id) { const a = vivants.get(id); return a ? a.character.object3D : null; },
 
     sync(state, dt) {
-      if (!pack) return;
-      stamp++;
+      if (!pack) return; if (state.map) poserLieu(state.map.id);
+      stamp++; foule = state.enemies.length > FOULE;
       corpses.purger(state);                        // avant d'ajouter les morts de l'image
       const J = state.joueurs || [state.player];
       for (let j = 0; j < J.length; j++) syncHero(state, dt, J[j], api.heroActeur(j, J[j]), j);

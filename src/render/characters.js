@@ -42,6 +42,8 @@ export const REACTIONS = {
   jambes: [['spine_01', AX, .3], ['thigh_l', AX, .55], ['calf_l', AX, -1], ['thigh_r', AX, .2], ['calf_r', AX, -.35]],          // genou qui plie
   // exécutions (sim/executions.js) : cambré, la tête tirée en arrière, les mains qui cherchent la gorge ; tête enfoncée, bras qui pendent
   saisi: [['spine_01', AX, -.12], ['spine_03', AX, -.2], ['Head', AX, -.75], ['upperarm_l', AX, -.9], ['lowerarm_l', AX, -1.3], ['upperarm_r', AX, -.7], ['lowerarm_r', AX, -1.4]],
+  // empalé : cabré sur la lame, la tête renversée, les bras écartés
+  embroche: [['spine_01', AX, -.2], ['spine_03', AX, -.3], ['Head', AX, -.55], ['upperarm_l', AX, -.55], ['upperarm_r', AX, -.45], ['upperarm_l', AZ, .5], ['upperarm_r', AZ, -.5], ['lowerarm_l', AX, -.5], ['lowerarm_r', AX, -.7], ['thigh_l', AX, .2], ['calf_l', AX, .35]],
   // il arme son coup (sim/game.js : ARMER_S) : cambré, les deux bras levés au-dessus de la tête
   arme: [['spine_01', AX, -.14], ['spine_03', AX, -.22], ['Head', AX, .12]],
   crane: [['spine_01', AX, .16], ['spine_03', AX, .2], ['neck_01', AX, .3], ['Head', AX, .45], ['thigh_l', AX, -.35], ['calf_l', AX, .7], ['thigh_r', AX, -.35], ['calf_r', AX, .7]],

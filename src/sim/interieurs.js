@@ -20,6 +20,7 @@ export const COMMERCE_PIECES = {
 };
 const TOITS = ['#4f4a48', '#5d4a40', '#3f464c', '#6a4438'], MURS = { pavillon: ['#b9b7a8', '#8fa0a3', '#a99a80', '#8c9a84', '#c2b8a2'], bourgeois: ['#d2cdbf', '#7d3f36', '#9aa2a4'], mobilhome: ['#a9b0ac', '#9fb0a0', '#b7a98c'], boutique: ['#8d5a45', '#a48a6c', '#7a6a60', '#6f7a7d'] };
 export const LOIN = 32, ENTRE = 5;                      // cases de vide entre la rue et les étages (jamais à l’écran ensemble, même très large), entre deux étages (plus que le souffle d’une grenade)
+const ETAGE_H = 100;                                 // hauteur d'un étage [unités] (render/interieurs.js : H)
 const PART_CASIER = .13, PART_CAVE = .55;            // part des maisons qui cachent un casier ou une caisse d'armes ; part de celles qui ont une cave, si leur plan en prévoit une
 const FOUILLES = { maison: 4, niveau: 3 };           // au plus tant de meubles à fouiller par niveau ; dans un commerce, tous
 const COUCHES = new Set(['litDouble', 'lit', 'litFer', 'litEnfant', 'litsSuperposes', 'matelas', 'couchette']);   // la tête au mur, pas le côté
@@ -129,8 +130,10 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
   }
 
   // Un passage entre deux niveaux : a, d'où l'on monte ; b, où l'on arrive. { zone, pied [x, y], vers (la première marche) [x, y] }
-  function relier(a, b, monter, descendre) {
-    const un = (d, v, [verbe, nom, bref]) => { const x = d.marche[0] - d.pied[0], y = d.marche[1] - d.pied[1], k = 17 / (Math.hypot(x, y) || 1); return conteneur('escalier', (d.pied[0] + x * k) / 48, (d.pied[1] + y * k) / 48, { nom, verbe, bref, zone: d.zone, versZone: v.zone, vers: v.pied.slice(), pied: d.pied.slice(), haut: bref === 'MONTER', dedans: true, maison: true }); };
+  function relier(a, b, monter, descendre, trappe = false) {
+    const un = (d, v, [verbe, nom, bref]) => { const x = d.marche[0] - d.pied[0], y = d.marche[1] - d.pied[1], k = 17 / (Math.hypot(x, y) || 1); return conteneur('escalier', (d.pied[0] + x * k) / 48, (d.pied[1] + y * k) / 48, { nom, verbe, bref, zone: d.zone, versZone: v.zone, vers: v.pied.slice(), pied: d.pied.slice(), pente: d.pente, haut: bref === 'MONTER', dedans: true, maison: true }); };
+    // on monte la première volée, puis l'on sort du plancher de l'étage : à la même place si c'est la même cage, à l'autre bout si c'est une trappe
+    const L = Math.hypot(a.marche[0] - a.pied[0], a.marche[1] - a.pied[1]), k = trappe ? .4 : .35, demi = 22; a.pente = { debut: 24, fond: 24 + k * L, haut: ETAGE_H * k, demi }; b.pente = { debut: 24, fond: trappe ? 58 : L - a.pente.fond, haut: ETAGE_H * (k - 1), demi };
     un(a, b, monter); un(b, a, descendre);
   }
 
@@ -156,7 +159,7 @@ export function createBatisseur(ch, rng, quartier = 1, { etages = null, zone0 = 
     });
     if (cave) {
       const t = bas.marches.trappe, la = poserNiveau(cave, false, null), e = la.marches.monte;
-      relier({ zone: la.zone, pied: la.centre(e.pied), marche: la.centre(e.haut) }, { zone: 0, pied: bas.centre(t.pied), marche: bas.centre(t.haut) }, ['Remonter au', 'rez-de-chaussée', 'MONTER'], ['Descendre à', 'la cave', 'DESCENDRE']);
+      relier({ zone: la.zone, pied: la.centre(e.pied), marche: la.centre(e.haut) }, { zone: 0, pied: bas.centre(t.pied), marche: bas.centre(t.haut) }, ['Remonter au', 'rez-de-chaussée', 'MONTER'], ['Descendre à', 'la cave', 'DESCENDRE'], true);
     }
     if (!enseigne && tirage() < PART_CASIER) for (const f of faits.slice().reverse()) if (f.cacher()) break;   // le plus loin de la porte : à la cave, sinon à l'étage
     return B;

@@ -35,7 +35,7 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   const miroir = rng() < .5, retourne = rng() < .5;  // miroir : hôpital à droite, départ à gauche
   const X = (c, w = 1) => (miroir ? cols - c - w : c);
   const zombies = [], barrels = [], marques = [];
-  const plan = { retourne, miroir, meubles: [], immeubles: [], perrons: [], tours: [], tentes: [], ambulances: [], sacs: [], grilles: [], piliers: [], escaliers: [], portes: [] };
+  const plan = { retourne, miroir, meubles: [], immeubles: [], tours: [], tentes: [], ambulances: [], sacs: [], grilles: [], piliers: [], escaliers: [], portes: [] };
   const melanger = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const SOLS = [ROUTE, PAVE, HERBE, TROTTOIR, CARRELAGE];
   const meuble = (c, r, l, p, sorte, type = MOBILIER) => {
@@ -98,10 +98,11 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
   const bouts = {};
   const marches = (id, zone, c, r, l, p, monte, sorte = 'marches') => {
     remplir(c, r, l, p, MOBILIER); plan.escaliers.push({ c, r, l, p, monte, sorte });
-    bouts[id] = { zone, x: (c + l / 2) * T, y: (r + p + .3) * T, px: (c + l / 2) * T, py: (r + p + .85) * T };
+    const L = p * T, f = sorte === 'porte' ? 14 : monte ? Math.min(.75 * L, 80) : Math.min(.8 * L, 70);   // la pente : marches.js
+    bouts[id] = { zone, x: (c + l / 2) * T, y: (r + p + .3) * T, px: (c + l / 2) * T, py: (r + p + .85) * T, pente: { debut: .85 * T, fond: .85 * T + f, haut: sorte === 'porte' ? 0 : monte ? 46 * f / L : -60, demi: l * T / 2 - 10 } };
   };
   function passage(a, b, [verbeA, nomA, brefA], [verbeB, nomB, brefB]) {
-    const un = (d, v, verbe, nom, bref) => conteneur('escalier', d.x / T, d.y / T, { nom, verbe, bref, zone: d.zone, versZone: v.zone, vers: [v.px, v.py], pied: [d.px, d.py], haut: bref === 'MONTER' });
+    const un = (d, v, verbe, nom, bref) => conteneur('escalier', d.x / T, d.y / T, { nom, verbe, bref, zone: d.zone, versZone: v.zone, vers: [v.px, v.py], pied: [d.px, d.py], pente: d.pente, haut: bref === 'MONTER' });
     un(bouts[a], bouts[b], verbeA, nomA, brefA); un(bouts[b], bouts[a], verbeB, nomB, brefB);
   }
   const eA = de(rdc, 'escA'), eB = de(rdc, 'escB'), fA = de(haut, 'escA'), fB = de(haut, 'escB');
@@ -205,16 +206,14 @@ export function buildDowntown(seed = 1, measureText = (t, px) => t.length * px *
       }
       const reste = fin - c, commerce = n === place && commerces.length && reste >= 9 ? commerces.pop() : null;
       const l = commerce ? 9 : reste < 9 ? 5 : unDe([5, 5, 8, 9]), brown = l === 5, m = unDe(brown ? BROWNSTONES : BRIQUES);
-      if (commerce || (brown && rng() < .75)) {      // on y entre, et l'on ressort par la ruelle
+      if (commerce || brown) {                       // on y entre, et l'on ressort par la ruelle
         const e = commerce && ENSEIGNES_VILLE[commerce];
         B.batir({ type: commerce ? 'boutique' : 'bourgeois', c0: c, r0: r, w: l, h: PROF, face: 'S', genres: commerce ? COMMERCE_PIECES[commerce] : [unDe(['salon', 'refuge', 'chambre', 'cuisine'])], enseigne: e ? [e.nom, e.bandeau] : null, couleur: m, vitres: 'NS' }).lieu = commerce || null;
         c += l; n++; if (fin - c >= 7 && rng() < .55) { remplir(c, r, 2, PROF, PAVE); c += 2; } continue;
       }
-      const b = buildings[batiment(c, r, l, PROF, brown ? 9 : 10 + alea(0, 2), 6) - 1];
-      Object.assign(b, { mur: m, toit: '#57534e', face: 'S', vitrine: !!commerce }); plan.immeubles.push({ c, r, l, p: PROF, h: b.h, sorte: commerce, mur: m });
-      if (commerce) conteneur(commerce, c + l / 2, r + PROF + .45, { lieu: commerce, ...(commerce === 'banque' ? { alarme: .6 } : {}) });
-      else if (brown) { poser(c + 1, r + PROF, MOBILIER); poser(c + 2, r + PROF, MOBILIER); plan.perrons.push({ c: c + 1, r: r + PROF, mur: m }); conteneur('appart', c + 2, r + PROF + 1.35); }
-      else conteneur(unDe(['bureau', 'appart']), c + l / 2, r + PROF + .45);
+      const b = buildings[batiment(c, r, l, PROF, 10 + alea(0, 2), 6) - 1];
+      Object.assign(b, { mur: m, toit: '#57534e', face: 'S', vitrine: false }); plan.immeubles.push({ c, r, l, p: PROF, h: b.h, sorte: null, mur: m });
+      conteneur(unDe(['bureau', 'appart']), c + l / 2, r + PROF + .45);
       c += l; n++; if (fin - c >= 7 && rng() < .55) { remplir(c, r, 2, PROF, PAVE); c += 2; }
     }
     if (fin > c) remplir(c, r, fin - c, PROF, PAVE);

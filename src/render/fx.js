@@ -524,7 +524,7 @@ export function createFx(scene, opts = {}) {
   }
   // Coup d'une exécution : longue giclée dans le sens du coup, traînées et flaque au sol, petite secousse.
   function execution(e) {
-    const teinte = sangDe(e.etype), sol = solDe(e.etype), h = (e.sol ? 8 : 54) + (e.z0 || 0), cote = e.genre === 'decapite' ? .9 : 0, a = e.ang + cote;
+    const teinte = sangDe(e.etype), sol = solDe(e.etype), h = (e.sol ? 8 : 54) + (e.z0 || 0), cote = e.cote ? .9 : 0, a = e.ang + cote;
     eclabousser(e.x, h, e.y, e.final ? 34 : 22, 70, 330, e.sol ? 120 : 80, 2.8, teinte, a, e.sol ? 1.1 : .32);
     if (e.sol) eclabousser(e.x, h, e.y, 12, 30, 160, 170, 2.4, teinte);
     for (let i = 0; i < 4; i++) {                   // traînées : de plus en plus fines en s'éloignant
@@ -533,7 +533,7 @@ export function createFx(scene, opts = {}) {
       decal(decSang, e.x + Math.cos(b) * d, e.y + Math.sin(b) * d, (e.final ? 21 : 15) - i * 3, -b, sol, 2.6);
     }
     decal(decSang, e.x, e.y, e.final ? 52 : 30, alea() * 6.28, sol);
-    if (e.genre === 'egorge') jets.set(e.id, { t: JET_GORGE.duree, rel: 0, ph: 0, gorge: true });
+    if (e.gicle) jets.set(e.id, { t: JET_GORGE.duree, rel: 0, ph: 0, gorge: true });
     secouer(e.final ? 9 : 5);
   }
   // Balle sur un mur : étincelles et parfois un éclat, qui reviennent vers le tireur.
@@ -658,6 +658,7 @@ export function createFx(scene, opts = {}) {
         else if (e.type === 'percute') {                // un corps projeté heurte un mur ou un autre zombie (sim/chocs.js)
           const f = e.force; secouer(e.quoi === 'mur' ? 5 + 6 * f : 4); eclabousser(e.x, 42, e.y, Math.round(4 + 8 * f), 20, 130, 130, 2.8, sangDe('zombie'), e.ang + Math.PI, 1.2); if (e.quoi === 'mur') { gerbe('fumee', e.x, 26, e.y, 6, 20, 80, 30, .7, 7, GRIS); decal(decSang, e.x, e.y, 30 + 26 * f, alea() * 6.28, solDe('zombie')); }
         }
+        else if (e.type === 'horde') secouer(6 + 2 * Math.min(5, e.niveau));   // le sol tremble sous la déferlante
         else if (e.type === 'coupPied') { if (e.hits > 0) secouer(6);
         } else if (e.type === 'impact') { const b = Array.isArray(bouche) ? bouche[0] : bouche; ricocher(e, e.h || (b ? b.y : HAUT_DEFAUT)); }
         else if (e.type === 'hit') {

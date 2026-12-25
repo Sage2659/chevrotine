@@ -31,7 +31,8 @@ import { cloitre } from './interieurs.js';
 import { updateFlammes } from './flammes.js';
 import { DEFS, allureElement, donnerElement, entendreElements, initElements, masque, refusElement, updateElements, utiliserElement } from './elements.js';
 import { reglee, usureMax } from './ameliorations.js';
-import { PLANCHER, dansLaRue, memeZone, franchir, zoneEn } from './zones.js';
+import { PLANCHER, dansLaRue, memeZone, zoneEn } from './zones.js';
+import { grimper } from './marches.js';
 import { coucher, endormir, planter, SOMMEIL } from './dormeurs.js';
 import { renfortType } from './especes.js';
 import { LENTEUR, PORTES, prendre, poser } from './porter.js';
@@ -44,8 +45,13 @@ import { reprendreTombe } from './tombe.js';
 
 export const AUBE = 6, NUIT = 21;                    // heures
 export const AVANT_NUIT_S = 390;                     // 6 min 30 pour les trois morceaux d'une carte, de l'aube à la nuit ; ensuite, l'essaim
-// L'essaim : il arrive des zombies sans arrêt, de plus en plus vite et de plus en plus durs, jusqu'au départ. Un niveau de plus toutes les NIVEAU_S.
-export const NIVEAU_S = 25, ESSAIM = { pas: 1.9, k: .8, min: .32, groupe: 4, vitesse: .06, sante: .12 };
+// L'essaim : une déferlante toutes les NIVEAU_S, annoncée, chacune plus grosse que la précédente et venue de plus de côtés à la fois ; entre deux, il en
+// arrive encore au compte-gouttes. Jusqu'au départ. debut, plus : zombies de la première, puis en plus à chaque fois ; quartier : part en plus par
+// quartier déjà traversé ; annonce : s entre l'alerte et les premiers ; deferle : s pour qu'elle soit là ; goutte : s entre deux zombies ensuite ;
+// vivants, vivantsPlus, plafond : debout en même temps, à la première, par déferlante, au plus ; geants : la première menée par un géant.
+export const NIVEAU_S = 25, ESSAIM = { debut: 16, plus: 12, quartier: .12, annonce: 1.4, deferle: 9, goutte: 1.5, vivants: 46, vivantsPlus: 14, plafond: 110, geants: 3, vitesse: .05, sante: .07 };
+export const tailleDeferlante = (niveau, quartier = 1) => Math.round((ESSAIM.debut + ESSAIM.plus * (niveau - 1)) * (1 + ESSAIM.quartier * (quartier - 1)));
+export const cotesDeferlante = niveau => Math.min(4, 1 + Math.floor(niveau / 2));   // 1, 2, 2, 3, 3, 4…
 // Le rythme : l'allure de tous, à laquelle l'élan du héros s'ajoute (progres.js : à fond, + 25 %) ; les simples zombies tombent plus vite que dans les autres modes.
 export const RYTHME = { heros: .92, zombie: 1, sante: .75 };
 // Bruits (m) : allures, armes (par coup ou tir), explosion. Un tir n'attire que ceux qui sont dans ce rayon.
@@ -159,20 +165,35 @@ export function texteHeure(h) { const m = Math.floor(h * 60) % 1440; return `${S
 // l'escalier ; sur une carte entière, hors de l'écran (game.js).
 const LOIN_ACCES = 9, PRES_ACCES = 6;                // cases du héros : préféré, au moins
 const PART_CAMP = .6;                                // part de la horde qui va d'abord au camp des pillards
-function pointCloture(state) {
+function pointCloture(state, cote = null) {          // cote : le point de la clôture que cette partie de la déferlante enfonce, tous ensemble
   const { map, player: p, rng, field } = state, L = map.acces, T = map.tile; if (!L || !L.length || (map.zones && zoneEn(map, p.x, p.y))) return null;
-  let mieux = null, note = -1;
+  let mieux = null, note = -1e9;
   for (let i = 0; i < 24; i++) {
     const a = L[Math.floor(rng() * L.length)], d = Math.hypot(a[0] - p.x, a[1] - p.y) / T; if (d < PRES_ACCES || !(field[Math.floor(a[1] / T) * map.cols + Math.floor(a[0] / T)] < Infinity)) continue;
-    const n = (surEcran(state, a[0], a[1]) ? 0 : 20) + Math.min(d, LOIN_ACCES) + rng() * 6; if (n > note) { note = n; mieux = a; }
+    const n = (surEcran(state, a[0], a[1]) ? 0 : 20) + (cote ? -1.6 * Math.hypot(a[0] - cote[0], a[1] - cote[1]) / T : Math.min(d, LOIN_ACCES)) + rng() * 6; if (n > note) { note = n; mieux = a; }
   }
   return mieux;
 }
-function arriver(state) {
+// Les côtés d'où vient une déferlante : n points de la clôture, les plus écartés possible vus du héros.
+function choisirCotes(state, n) {
+  const { player: p } = state, l = [];
+  for (let k = 0; k < n; k++) {
+    let mieux = null, note = -1;
+    for (let i = 0; i < 6; i++) {
+      const a = pointCloture(state); if (!a) return l; const cap = Math.atan2(a[1] - p.y, a[0] - p.x);
+      const ecart = l.reduce((m, b) => Math.min(m, Math.abs(Math.atan2(Math.sin(cap - b[2]), Math.cos(cap - b[2])))), 9); if (ecart > note) { note = ecart; mieux = [a[0], a[1], cap]; }
+    }
+    if (k && note < .6) break; l.push(mieux);          // le morceau est petit : pas deux fois le même côté
+  }
+  return l;
+}
+export const vivantsMax = niveau => Math.min(ESSAIM.plafond, ESSAIM.vivants + ESSAIM.vivantsPlus * (niveau - 1));
+function arriver(state, cote = null, meneur = false) {
+  const r = state.rogue, max = vivantsMax(r.essaim.niveau);
   let actifs = 0; for (const e of state.enemies) if (e.etat !== 'dort' && e.etat !== 'calme') actifs++;   // ceux qui dorment ou errent au loin ne comptent pas
-  if (actifs >= MAX_VIVANTS || state.enemies.length >= MAX_VIVANTS * 2) return null;
-  const r = state.rogue, a = pointCloture(state), pt = a || spawnPoint(state); if (!pt) return null;
-  const e = vif(creerEnnemi(state, renfortType(state.rng, state.map.id, r.essaim.niveau), pt[0], pt[1]), r.essaim.niveau - 1);
+  if (actifs >= max || state.enemies.length >= max + MAX_VIVANTS) return null;
+  const a = pointCloture(state, cote), pt = a || spawnPoint(state); if (!pt) return null;
+  const e = vif(creerEnnemi(state, meneur ? 'brute' : renfortType(state.rng, state.map.id, r.essaim.niveau), pt[0], pt[1]), r.essaim.niveau - 1);
   e.etat = 'alerte'; e.horde = true; r.essaim.arrives++; if (r.pillards) e.camp = state.rng() < PART_CAMP;
   if (a) { e.stagger = .4; e.lent = .3; e.ang = Math.atan2(-a[3], -a[2]); state.events.push({ type: 'escalade', x: a[0] + a[2] * state.map.tile / 2, y: a[1] + a[3] * state.map.tile / 2, dx: a[2], dy: a[3] }); }
   return e;
@@ -180,14 +201,22 @@ function arriver(state) {
 // Le temps de la carte est écoulé : tous ceux qui sont debout savent où il est, et il en arrive sans arrêt.
 function updateEssaim(state, dt) {
   const r = state.rogue, niveau = 1 + Math.floor((r.t - AVANT_NUIT_S) / NIVEAU_S); let E = r.essaim;
+  // Une déferlante de plus. Ce qui restait de la précédente s'y ajoute, dans la limite de sa taille.
+  const deferler = () => {
+    const n = tailleDeferlante(niveau, r.quartier), cotes = choisirCotes(state, cotesDeferlante(niveau));
+    Object.assign(E, { niveau, reste: n + Math.min(n, E.reste), taille: n, cotes, pasT: ESSAIM.annonce, meneurs: niveau < ESSAIM.geants ? 0 : 1 + Math.floor((niveau - ESSAIM.geants) / 3) });
+    state.events.push({ type: 'horde', niveau, n, cotes: cotes.map(c => [c[0], c[1]]) });
+  };
   if (!E) {
-    E = r.essaim = { niveau, pasT: .6, arrives: 0 }; state.events.push({ type: 'horde', niveau });
+    E = r.essaim = { niveau: 0, pasT: 0, arrives: 0, reste: 0, cotes: [] }; deferler();
     if (r.pillards) { const { ralliement: q, tile: T } = state.map; r.pillards.champ = computeField(state.map, Math.floor(q.x / T), Math.floor(q.y / T)); }   // la rue du camp
     for (const e of state.enemies) if (e.etat !== 'dort' && e.type !== 'pillard') { e.etat = 'alerte'; e.horde = true; }
-  } else if (niveau > E.niveau) { E.niveau = niveau; state.events.push({ type: 'horde', niveau }); }
+  } else if (niveau > E.niveau) deferler();
   if ((E.pasT -= dt) > 0) return;
-  E.pasT = Math.max(ESSAIM.min, ESSAIM.pas * ESSAIM.k ** (E.niveau - 1)) * (.7 + state.rng() * .6);
-  for (let i = 1 + Math.floor(state.rng() * Math.min(ESSAIM.groupe, E.niveau)); i > 0; i--) if (!arriver(state)) break;
+  if (E.reste <= 0) { E.pasT = ESSAIM.goutte * (.7 + state.rng() * .6); arriver(state); return; }
+  E.pasT = .3;                                       // par paquets, chacun d'un seul côté : une masse, pas une file
+  const cote = E.cotes.length ? E.cotes[Math.floor(state.rng() * E.cotes.length)] : null;
+  for (let i = Math.max(1, Math.round(E.taille * E.pasT / ESSAIM.deferle + state.rng() - .5)); i > 0 && E.reste > 0; i--) { if (!arriver(state, cote, E.meneurs > 0)) break; E.reste--; if (E.meneurs > 0) E.meneurs--; }
 }
 
 export function updateRogue(state, dt) {
@@ -243,7 +272,7 @@ export function allureRogue(state, input, dt) {
   if (p.soin) k = Math.min(k, VITESSE.soin);
   if (p.porte) k *= LENTEUR;
   if (auSeuil(state, p)) k *= SEUIL;
-  if (r.fouille) k = 0;
+  if (r.fouille || p.grimpe) k = 0;
   return k * RYTHME.heros * vitesseProgres(state) * allureElement(state, dt);
 }
 
@@ -260,7 +289,7 @@ export function actionsRogue(state, input, dt) {
   if (r.glaciere && !state.map.issue) r.cles = !!p.porte || (r.trouvee && Math.hypot(r.glaciere.x - state.map.sortie.x, r.glaciere.y - state.map.sortie.y) < GLACIERE_PRES);
   let proche = null, dmin = Infinity;
   for (const c of state.conteneurs) {
-    if (c.fouille || c.hors || !memeNiveau(c, p) || (p.porte && c.sorte !== 'escalier' && c.sorte !== 'pickup' && !c.mains) || p.belier || p.saut) continue;
+    if (c.fouille || c.hors || c.sorte === 'escalier' || !memeNiveau(c, p) || (p.porte && c.sorte !== 'pickup' && !c.mains) || p.belier || p.saut || p.marches || p.grimpe) continue;   // un escalier : on y marche (marches.js)
     const d = Math.hypot(c.x - p.x, c.y - p.y), max = c.portee ? c.portee : r.abri || c.sorte === 'voiture' || c.sorte === 'police' || c.sorte === 'pickup' || c.k >= 0 ? PORTEE_VOITURE : PORTEE_FOUILLE;
     if (c.ouverte && (Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) < 26 || d > 58)) continue;   // refermer une porte : tout près, mais pas dans l'embrasure
     const n = c.ouverte ? d + 40 : d; if (d < max && n < dmin && (c.k >= 0 || c.toit || !state.map.interieurs || !cloitre(state.map, p, c))) { dmin = n; proche = c; }   // pas à travers un mur
@@ -289,15 +318,14 @@ function commencerFouille(state, c) {
   if (c.antivol && !r.sonnees.has(c.voiture)) { if (!p.accroupi || state.rng() < ALARME_DOUCE) sonner(state, c.x, c.y, c.voiture); }
   else if (c.alarme && state.rng() < c.alarme) sonner(state, c.x, c.y, c.voiture);
   p.accroupi = p.accroupi && c.sorte !== 'pickup';
-  if (c.duree > 0) r.fouille = { c, t: 0 }; else finirFouille(state, c);   // le butin est immédiat ; seuls quelques gestes durent (chantier.js : SORTES)
+  if (c.duree > 0 && c.sorte !== 'echelle') r.fouille = { c, t: 0 }; else finirFouille(state, c);   // le butin est immédiat ; seuls quelques gestes durent (chantier.js : SORTES)
 }
 
 function finirFouille(state, c) {
   const r = state.rogue, p = state.player;
   if (r.abri && c.sorte !== 'pickup') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); servir(state, c); return; }
   if (c.sorte === 'element') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); utiliserElement(state, c); return; }
-  if (c.sorte === 'echelle') { [p.x, p.y] = c.vers; p.toit = c.versToit; state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); decouvrir(state); return; }   // sur le toit, ou en bas
-  if (c.sorte === 'escalier') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); franchir(state, c); r.zone = c.versZone; state.fieldT = 0; decouvrir(state); return; }
+  if (c.sorte === 'echelle') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); grimper(state, p, c); return; }   // vers le toit, ou vers la rue
   if (c.sorte === 'ferry' && r.siege.etat === 'calme') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); demarrer(state, c); return; }
   if (c.sorte === 'chien') { state.events.push({ type: 'fouilleFin', x: c.x, y: c.y, sorte: c.sorte }); soignerChien(state, c); return; }
   if (CADENAS[c.sorte]) { ouvrir(state, c); return; }   // l'écran du cadenas (butinEcran.js) finit le geste

@@ -25,6 +25,7 @@ import { createCasse } from './render/casse.js';
 import { createElements } from './render/elements.js';
 import { createInterieurs } from './render/interieurs.js';
 import { createVoile } from './render/voile.js';
+import { createOuvertures } from './render/ouvertures.js';
 import { createRase } from './render/rase.js';
 import { PACKS, PACK_DEFAUT, loadPack } from './render/packs.js';
 import { loadLook, saveLook } from './render/look.js';
@@ -75,6 +76,7 @@ const QUALITE = ['basse', 'haute'].includes(params.get('qualite')) ? params.get(
 const QUARTIER = Math.max(1, Math.min(QUARTIERS, parseInt(params.get('quartier'), 10) || 1));   // ?quartier=2 : la partie roguelite commence là (essais)
 const RANG = Math.max(1, Math.min(RANGS, parseInt(params.get('rang'), 10) || 1)), MORCEAU = parseInt(params.get('morceau'), 10);   // ?rang=3&morceau=2 : l'étape et le morceau de la première carte (essais)
 const CARTE = ['city', 'arena', 'suburbs'].includes(params.get('carte')) ? params.get('carte') : DIRECT ? 'arena' : 'city';
+const EN_L_AIR = Math.sqrt(1.5);                      // déplacement au sol, en x et en y, qui vaut à l'écran une unité de hauteur (caméra à 30°)
 const VERS_LE_HAUT = .95;                           // part de la hauteur d'un toit dont la caméra recule ; 1,22 le mettrait au milieu de l'écran, sans la rue
 const SPECIAL = params.get('special');              // ?special=marchand (convoi, maudit) : le premier quartier en est un (essais)
 const tombeau = createTombeau();                    // la tombe de la partie précédente (sim/tombe.js)
@@ -154,7 +156,7 @@ try {
   let carteFaite; const premiereCarte = new Promise(r => { carteFaite = r; });
   const chargerCarte = (id, neuve = false, quartier = 1) => monde.charger(id, neuve, quartier).finally(carteFaite);
   // mode roguelite (suburbs) : conteneurs au sol, lampe torche (créée à la première partie), carte plein écran
-  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), speciaux = createSpeciaux(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
+  const rase = createRase(view.scene), conteneurs = createConteneurs(view.scene), carte = createCartePlein(document.body, { tactile: TACTILE }), abri = createAbri(view.scene), speciaux = createSpeciaux(view.scene), stripmall = createStripmall(view.scene), tripledeckers = createTripledeckers(view.scene), downtown = createDowntown(view.scene), port = createPort(view.scene), interieurs = createInterieurs(view.scene), voile = createVoile(view.scene), ouvertures = createOuvertures(), chaos = createChaos(view.scene), alarmes = createAlarmes(view.scene), casse = createCasse(view.scene, { interieurs, chaos, groupes: ['tripledeckers', 'downtown', 'port', 'stripmall'], decor: () => monde.ville && monde.ville.decor }), elements = createElements(view.scene), morceaux = createMorceaux(view.scene); let lampe = null;
 
   // l'armurier et le marchand de l'abri : panneau par-dessus le jeu, qui ne lit plus les commandes du héros tant qu'il est ouvert
   const relacherTout = () => { input.relacher(); if (tactile) tactile.montrer(partie.etat === 'play' && !panneauOuvert()); };
@@ -242,7 +244,7 @@ try {
   const VISER = { avance: 85, zoom: .14, vite: 9 }; let mire = 0, mireX = 0, mireY = 0, enJoue = false;   // en visant (LT, clic droit) : la caméra s'avance de tant d'unités vers la visée et grossit un peu ; mire : 0 à 1
   const visee2 = [0, 0, 0]; let zoomCoop = 1;      // coopération : point visé par le héros 2 ; recul de la caméra pour les montrer tous les deux
   const viseur = createVisee(view), sousCurseur = (x, y) => viseur.viser(state, x, y), visee = [0, 0, 0]; let viseeBornee = false;   // souris au-delà de VISEE_MAX : le viseur reste au bord   // visee : point visé, pour le viseur de la manette
-  let curseur = '', zoneCam;                       // zoneCam : la zone que montre la caméra (zones.js) ; de l'une à l'autre, elle saute
+  const ouEtait = [0, 0, 0]; let curseur = '', zoneCam;                       // zoneCam : la zone que montre la caméra (zones.js) ; de l'une à l'autre, elle saute
   const perf = { ms: 0, max: 0, n: 0, fps: 60 };
   function renderFrame(dt) {
     const p = state.player, ville = monde.ville, dtMonde = dt * state.echelleTemps;
@@ -272,7 +274,7 @@ try {
     garde('Effets', () => fx.update(dtMonde, state, projectiles, dt));
     garde('Barils et caisses', () => props.sync(state));
     garde('Chien', () => chien.sync(state, dtMonde));
-    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); speciaux.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
+    garde('Conteneurs', () => { rase.sync(state, dt); conteneurs.sync(state, dtMonde); if (lampe) lampe.sync(state, dt); abri.sync(state, dtMonde); speciaux.sync(state, dtMonde); chaos.sync(state, dtMonde); stripmall.sync(state, dtMonde); tripledeckers.sync(state, dtMonde); downtown.sync(state, dtMonde); port.sync(state, dtMonde); alarmes.sync(state, dtMonde); ouvertures.sync(state, dt); interieurs.sync(state, dt); casse.sync(state, dtMonde); elements.sync(state, dtMonde); morceaux.sync(state, dtMonde); });
     if (dt > 0) perf.fps += (1 / dt - perf.fps) * 0.05;
     { const k = Math.min(1, dt * VISER.vite); mire += ((enJoue ? 1 : 0) - mire) * k; if (mire < .002) mire = 0; mireX += (Math.cos(p.angle) - mireX) * k; mireY += (Math.sin(p.angle) - mireY) * k; }
 
@@ -282,10 +284,12 @@ try {
       const [a, b] = state.joueurs, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       zoomCoop += (zoomCoop2(view, a, b) - zoomCoop) * Math.min(1, dt * 3);
       view.setZoomEnPlus(zoomCoop); view.follow(mx, my, dt);
-    } else { view.setZoomEnPlus(1 + VISER.zoom * mire); const v = VISER.avance * mire, k = p.toit ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, saut = z !== zoneCam; zoneCam = z; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui
+    } else { view.setZoomEnPlus(1 + VISER.zoom * mire); const v = VISER.avance * mire, k = p.toit || p.marches || p.grimpe ? p.z0 * VERS_LE_HAUT : 0, z = state.rogue ? state.rogue.zone : 0, change = z !== zoneCam, saut = change && !p.marches; zoneCam = z;
+      if (change && p.marches) view.decaler(p.x - ouEtait[0] - (p.z0 - ouEtait[2]) * EN_L_AIR, p.y - ouEtait[1] - (p.z0 - ouEtait[2]) * EN_L_AIR);   // dans l'escalier, d'un étage à l'autre : aucune coupure
+      ouEtait[0] = p.x; ouEtait[1] = p.y; ouEtait[2] = p.z0; view.follow(p.x - k + mireX * v, p.y - k + mireY * v, dt, saut); }   // sur un toit, la caméra monte avec lui
     let manque = 0;
     if (ville && state.rogue && ville.lumieres) manque = ville.lumieres.regler(state.rogue.heure, Math.max(stripmall.sombre, downtown.sombre, interieurs.sombre * .35), stripmall.eclaire, state.map.id, interieurs.sombre, interieurs.cave);   // l'heure se lit dans la lumière
-    voile.sync(view, interieurs, manque);
+    voile.sync(view, interieurs, manque, ouvertures.jours);
     if (ville) garde('Ville', () => ville.update(p.x, p.y, p.z0, state.enemies, dt, state.cars));
     fx.applyShake(view.camera);
     view.renderer.render(view.scene, view.camera);

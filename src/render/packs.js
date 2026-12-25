@@ -48,6 +48,16 @@ const CORPS = 'MI_Superhero_Male';
 // Pillards : foulard sur le bas du visage, puis coiffe (haut du crâne et arrière de la tête).
 const FOULARD = [{ type: 'devant', zones: ['tete'], largeur: 1.2, plafond: .52, couleur: 'foulard' }, { type: 'calotte', zones: ['tete'], couleur: 'coiffe', haut: .34, front: .2, nuque: .62 }];
 
+// Une tenue de plus : zones (par défaut veste et pantalon), motifs, accessoires (outfits.js), lieux où on la croise surtout (cartes ; rien : partout).
+const tenue = (outfit, { zones, motifs = [], extras = [], lieux, ...reste } = {}) => ({ outfit, extras, lieux, recolor: { corps: CORPS, zones: { ...zonesHaut('veste', 'pantalon'), ...zones }, motifs }, ...reste });
+const CHEVEUX = { type: 'calotte', zones: ['tete'], couleur: 'cheveux', haut: .3, front: .14, nuque: .62 };
+const NUS = { avantbras: 'peau' }, JAMBES = { cuisses: 'peau', mollets: 'peau' }, SHORT = { mollets: 'peau' };
+const devant = (couleur, largeur, zones = ['torse'], plus = {}) => ({ type: 'devant', zones, largeur, couleur, ...plus });
+const tranche = (couleur, de, a, zones = ['torse']) => ({ type: 'tranche', zones, de, a, couleur });
+const JUPE = tranche('jupe', .4, 1, ['cuisses']);
+const CEINTURE = tranche('ceinture', .74, 1, ['bassin']);
+const sang = (part, ...zones) => ({ type: 'taches', zones: zones.length ? zones : ['torse', 'bras'], couleur: '#5a1616', part });
+
 // Pack choisi quand rien n'est enregistré (et pour la mesure) : indépendant de l'ordre des clés.
 export const PACK_DEFAUT = 'realiste';
 
@@ -81,6 +91,18 @@ export const PACKS = {
           { outfit: 'rodeurChasse' },                                             // marinière verte et kaki
           { outfit: 'rodeurPyjama', extras: ['mariniere'],                        // pyjama rayé, pieds nus
             recolor: { corps: CORPS, zones: { ...zonesHaut('veste', 'pantalon'), pieds: 'peau' } } },
+          tenue('zPolice', { zones: { avantbras: 'peau' }, motifs: [devant('cravate', .08), CEINTURE, sang(.08)], extras: ['casquette'], lieux: ['suburbs', 'stripmall', 'tripledeckers', 'downtown'] }),
+          tenue('zInfirmiere', { zones: { ...NUS, pieds: 'blanc' }, motifs: [CHEVEUX, sang(.14)], extras: ['cheveuxLongs'], lieux: ['downtown'] }),
+          tenue('zPatient', { zones: { ...NUS, ...JAMBES, pieds: 'peau' }, motifs: [{ ...CHEVEUX, couleur: 'bandage' }, JUPE, sang(.12, 'torse', 'tete')], extras: ['jupe'], lieux: ['downtown'] }),
+          tenue('zFacteur', { zones: { ...NUS, ...SHORT }, motifs: [CEINTURE, sang(.08)], extras: ['casquette', 'sacoche'], lieux: ['suburbs', 'tripledeckers'] }),
+          tenue('zChantier', { zones: { bras: 'chemise', avantbras: 'chemise' }, motifs: [tranche('bande', .3, .42), tranche('bande', .66, .78), sang(.06)], extras: ['casqueDur'], lieux: ['stripmall', 'downtown', 'port'] }),
+          tenue('zPompier', { motifs: [tranche('bande', .12, .26), tranche('bande', .6, .74), tranche('bande', .3, .5, ['mollets'])], extras: ['casquePompier'], lieux: ['suburbs', 'tripledeckers', 'downtown'] }),
+          tenue('zMotard', { motifs: [devant('maillot', .3), { ...CHEVEUX, couleur: 'bandana' }], extras: ['barbe'], lieux: ['stripmall', 'port'] }),
+          tenue('zSoldat', { motifs: [{ type: 'taches', zones: ['torse', 'bras', 'avantbras', 'bassin', 'cuisses', 'mollets'], couleur: 'camo', part: .34, grain: .1 }], extras: ['gilet', 'casqueDur'], lieux: ['downtown', 'port'] }),
+          tenue('zDocker', { zones: { bassin: 'veste', cuisses: 'veste', mollets: 'veste' }, motifs: [tranche('bande', .44, .58), tranche('bande', .5, .7, ['mollets']), sang(.06)], extras: ['casqueDur'], lieux: ['port'] }),
+          tenue('zMamie', { zones: { ...JAMBES }, motifs: [CHEVEUX, devant('chemisier', .24), JUPE], extras: ['jupe', 'chignon'], lieux: ['suburbs', 'tripledeckers'] }),
+          tenue('zMarin', { motifs: [tranche('bottes', 0, .8, ['mollets']), sang(.06)], extras: ['chapeau', 'barbe'], lieux: ['port'] }),
+          tenue('zEtudiant', { zones: { bras: 'manche', avantbras: 'manche' }, motifs: [CHEVEUX, devant('maillot', .16), sang(.06)], extras: ['sac'], lieux: ['suburbs', 'stripmall', 'tripledeckers', 'downtown'] }),
         ],
       },
       runner: {
@@ -88,7 +110,14 @@ export const PACKS = {
         recolor: { corps: CORPS, zones: { ...zonesHaut('survetement', 'short'), mollets: 'peau' } },
         extras: ['bandes'],
         clips: { ...zombieClips, run: 'Sprint_Loop' },
-        variantes: [{ outfit: 'coureurBleu' }, { outfit: 'coureurVert' }],
+        variantes: [{ outfit: 'coureurBleu' }, { outfit: 'coureurVert' },
+          tenue('cFootball', { zones: { avantbras: 'peau' }, motifs: [devant('numero', .3, ['torse'], { plancher: .35, plafond: .75 }), sang(.06)], extras: ['casqueFoot', 'epaulieres'], lieux: ['suburbs'] }),
+          tenue('cJoggeuse', { zones: { bras: 'peau', avantbras: 'peau', pieds: 'veste' }, motifs: [CHEVEUX, tranche('peau', 0, .3), sang(.06)], extras: ['queue'], lieux: ['suburbs', 'tripledeckers'] }),
+          tenue('cLivreur', { motifs: [tranche('bande', .5, .62)], extras: ['casqueVelo', 'sacIso'], lieux: ['stripmall', 'downtown'] }),
+          tenue('cBasket', { zones: { bras: 'peau', avantbras: 'peau', ...SHORT, pieds: 'numero' }, motifs: [CHEVEUX, devant('numero', .3, ['torse'], { plancher: .35, plafond: .75 })], lieux: ['tripledeckers', 'downtown'] }),
+          tenue('cSecouriste', { motifs: [tranche('bande', .3, .42), tranche('bande', .3, .5, ['mollets']), CHEVEUX, sang(.12)], extras: ['sac'], lieux: ['downtown'] }),
+          tenue('cCagoule', { zones: { tete: 'cagoule', mains: 'cagoule' }, motifs: [devant('peau', .8, ['tete'], { plancher: .5, plafond: .74 })], extras: ['sac'], lieux: ['stripmall', 'port'] }),
+        ],
       },
       brute: {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'brute', yeux: YEUX_ENNEMI,
@@ -97,7 +126,12 @@ export const PACKS = {
                    motifs: [{ type: 'devant', zones: ['torse'], largeur: 0.32, couleur: 'peau' }] },
         extras: ['gilet'],
         clips: { ...zombieClips, attack: 'Melee_Hook' },
-        variantes: [{ outfit: 'bruteJaune' }, { outfit: 'bruteCuir' }],
+        variantes: [{ outfit: 'bruteJaune' }, { outfit: 'bruteCuir' },
+          tenue('gBucheron', { motifs: [{ type: 'rayures', zones: ['torse', 'bras'], couleurs: ['veste', 'carreau'], pas: .2 }], extras: ['barbe', 'casquette'], lieux: ['suburbs', 'port'] }),
+          tenue('gVideur', { motifs: [devant('chemise', .22), devant('cravate', .06), sang(.06)], lieux: ['downtown', 'stripmall'] }),
+          tenue('gFootball', { zones: { avantbras: 'peau' }, motifs: [devant('numero', .34, ['torse'], { plancher: .35, plafond: .75 }), sang(.08)], extras: ['casqueFoot', 'epaulieres'], lieux: ['suburbs', 'tripledeckers'] }),
+          tenue('gGrutier', { zones: { bras: 'peau', avantbras: 'peau' }, motifs: [tranche('bande', .4, .55)], extras: ['casqueDur', 'barbe'], lieux: ['port'] }),
+        ],
       },
       spitter: {
         url: BODY, animUrls: [UAL2, UAL1], scale: BASE_SCALE, outfit: 'cracheur', yeux: '#e9ff9a',
@@ -112,7 +146,9 @@ export const PACKS = {
                             { type: 'devant', zones: ['cuisses'], largeur: 0.8, plancher: 0.45, couleur: 'tablier' }] },
         extras: ['pustules'],
         clips: { ...zombieClips },
-        variantes: [{ outfit: 'cracheurBoucher' }, { outfit: 'cracheurBlouse' }],
+        variantes: [{ outfit: 'cracheurBoucher' }, { outfit: 'cracheurBlouse' },
+          tenue('sChimique', { zones: { tete: 'veste', mains: 'gant', pieds: 'gant' }, motifs: [devant('visiere', .8, ['tete'], { plancher: .3, plafond: .8 }), { type: 'taches', zones: ['torse', 'bassin'], couleur: 'acide', part: .12 }], extras: ['pustules'] }),
+        ],
       },
       // humain armé des triple-deckers (sim/pillards.js) : gilet pare-balles, foulard rouge sur le nez, casque, bonnet ou casquette
       pillard: {
@@ -157,6 +193,29 @@ export const OUTFITS = {
   bruteCuir: { peau: '#b09a8c', gilet: '#2b2522', bande: '#8a8f94', pantalon: '#3a3a3e' },
   cracheurBoucher: { peau: '#a9b08f', haut: '#cfd2c4', pantalon: '#2e2f33', tablier: '#9e3b34', acide: '#9be04a' },
   cracheurBlouse: { peau: '#9fa985', haut: '#4f8f8a', pantalon: '#4a7f7a', tablier: '#8a8f86', acide: '#9be04a' },
+  zPolice: { veste: '#2b3a5c', pantalon: '#1f2738', cravate: '#10151f', ceinture: '#14110e', casquette: '#1f2a45', peau: '#8c9c80' },
+  zInfirmiere: { veste: '#55b3a8', pantalon: '#4aa297', blanc: '#e4e2da', cheveux: '#c79a4a', peau: '#a3b095' },
+  zPatient: { veste: '#b9d2dc', pantalon: '#b9d2dc', jupe: '#b9d2dc', bandage: '#e6e0cf', peau: '#9aa899' },
+  zFacteur: { veste: '#8db4d6', pantalon: '#2f4266', ceinture: '#1d1a17', casquette: '#2f4266', sac: '#7d5a36', peau: '#7f7a5c' },
+  zChantier: { veste: '#d9dc2e', chemise: '#5a6f88', bande: '#dfe3e6', pantalon: '#3d5679', casque: '#f2a81d', peau: '#94a07f' },
+  zPompier: { veste: '#3d382b', pantalon: '#3d382b', bande: '#e2dc3c', casque: '#a8231b', ecusson: '#e8c14a', peau: '#8f9f7e' },
+  zMotard: { veste: '#211e1e', pantalon: '#35455f', maillot: '#8e8c85', bandana: '#96211f', barbe: '#4b3728', peau: '#97a07d' },
+  zSoldat: { veste: '#686f4c', camo: '#434a32', pantalon: '#686f4c', gilet: '#4a5038', bande: '#5d6446', casque: '#4d5439', peau: '#8a9779' },
+  zDocker: { veste: '#d8692b', pantalon: '#d8692b', bande: '#e6e2c8', casque: '#e9e8e2', peau: '#7a7558' },
+  zMamie: { veste: '#8f6fa2', chemisier: '#ece4d2', pantalon: '#5f5270', jupe: '#5f5270', cheveux: '#dcd9d2', peau: '#a9b09b' },
+  zMarin: { veste: '#e0b62a', pantalon: '#3a4656', bottes: '#20262c', chapeau: '#e0b62a', barbe: '#c9c4b8', peau: '#93a084' },
+  zEtudiant: { veste: '#812232', manche: '#ddd6c3', maillot: '#cfcfca', pantalon: '#46608a', sac: '#34546f', cheveux: '#231a15', peau: '#78745a' },
+  cFootball: { veste: '#2456b0', numero: '#f0ece2', pantalon: '#dcd8cd', casque: '#e4b52c', grille: '#8d9196', epaule: '#2456b0', peau: '#8f9d7d' },
+  cJoggeuse: { veste: '#e6579c', pantalon: '#24262d', cheveux: '#d9b25a', peau: '#a2ae91' },
+  cLivreur: { veste: '#2f3338', bande: '#e9e6de', pantalon: '#24272b', casque: '#e9e6de', sac: '#1fae8a', peau: '#8d9b7c' },
+  cBasket: { veste: '#e0c23a', numero: '#f3f0e8', pantalon: '#e0c23a', cheveux: '#17130f', peau: '#6f6c52' },
+  cSecouriste: { veste: '#cc3a2f', bande: '#eef0ee', pantalon: '#27324a', cheveux: '#4a3322', sac: '#d6402f', peau: '#99a686' },
+  cCagoule: { veste: '#34363b', cagoule: '#1b1c1f', pantalon: '#4a4f3e', sac: '#6a5b3c', peau: '#93a07f' },
+  gBucheron: { veste: '#a52a24', carreau: '#2a1b1a', pantalon: '#3e5270', barbe: '#5c3a22', casquette: '#5a4a33', peau: '#a08e7c' },
+  gVideur: { veste: '#1f2024', pantalon: '#1f2024', chemise: '#e2dfd6', cravate: '#15161a', peau: '#7c6e5a' },
+  gFootball: { veste: '#8a1f2a', numero: '#f0ece2', pantalon: '#d9d4c6', casque: '#8a1f2a', grille: '#b9bcc0', epaule: '#8a1f2a', peau: '#98927c' },
+  gGrutier: { veste: '#ec7a1c', bande: '#e3e5df', pantalon: '#33425c', casque: '#efede6', barbe: '#8a4a26', peau: '#a38f7f' },
+  sChimique: { veste: '#e5cf2c', pantalon: '#e5cf2c', gant: '#2b2e31', visiere: '#33413a', acide: '#9be04a', peau: '#a3ab86' },
   pillard: { veste: '#6b6148', gilet: '#33373a', bande: '#4a4f52', pantalon: '#3d4250', peau: '#d8a47c', foulard: '#b3261e', coiffe: '#4d5a3a' },
   pillardCuir: { veste: '#2b2726', gilet: '#5a4a36', bande: '#6f5d45', pantalon: '#46505e', peau: '#8a5a3c', foulard: '#c02c22', coiffe: '#1f1f22' },
   pillardTreillis: { veste: '#55603f', gilet: '#2f3a2b', bande: '#454f36', pantalon: '#6a6248', peau: '#e6b893', foulard: '#a8231c', coiffe: '#3c4238' },
@@ -173,11 +232,23 @@ export function descVariante(desc, i = 0) {
   return variantesFaites.get(desc)[(i - 1) % n];
 }
 export const nbVariantes = desc => 1 + (desc && desc.variantes ? desc.variantes.length : 0);
+// Le lieu de la partie (identifiant de carte ; actors.js) : les tenues qui y sont chez elles y reviennent plus souvent, celles des autres lieux n'y sont pas.
+let lieu = null;
+const tirages = new WeakMap(), POIDS = 3, POIDS_LIEU = 5;   // poids d'une tenue de partout, d'une tenue du lieu
+export function poserLieu(id) { lieu = id || null; }
+function tirageDe(desc) {
+  if (!tirages.has(desc)) tirages.set(desc, new Map());
+  const T = tirages.get(desc); if (T.has(lieu)) return T.get(lieu);
+  const l = [], connu = (desc.variantes || []).some(v => v.lieux && v.lieux.includes(lieu));
+  for (let i = 0; i < nbVariantes(desc); i++) { const { lieux: L } = i ? desc.variantes[i - 1] : {}; for (let k = !connu ? 1 : L && !L.includes(lieu) ? 0 : L ? POIDS_LIEU : POIDS; k > 0; k--) l.push(i); }
+  T.set(lieu, l); return l;
+}
 // Variante d'un ennemi d'identifiant id : la même toute sa vie (cadavre et morceaux compris), voisins mélangés.
 export function varianteDe(id, desc) {
+  const l = tirageDe(desc);
   let x = id >>> 0;
   x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
-  return (x >>> 0) % nbVariantes(desc);
+  return l[(x >>> 0) % l.length];
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;

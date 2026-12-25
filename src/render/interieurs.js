@@ -12,7 +12,7 @@ import { BOIS, BOIS_2, BOUGIES, LUEUR, METAL, METAL_2, NOIR, RECUL, SANG, gout, 
 import { APPUI, LINTEAU, escalier, habit, pan, sol, tapis } from './pieces.js';
 
 const H = 100, PIED = 7, EP = 9, PORTE = 80;   // hauteurs [u] : pièce, mur coupé, ouvertures ; EP : épaisseur montrée d'un mur, côté pièce (sa case en fait 48)
-const CLOISON = 24, EP_C = 8, ENTIER = 48, CLAIR = .45, PERCEE = .55;   // cloisons : hauteur, épaisseur ; ENTIER : meubles et murs ne se percent qu'au-dessus ; CLAIR, PERCEE : lumière en plus chez lui, et chez les autres quand une brèche y laisse voir
+const CLOISON = 24, EP_C = 8, ENTIER = 48, CLAIR = .45, PERCEE = .55, APERCU = .5;   // cloisons : hauteur, épaisseur ; ENTIER : meubles et murs ne se percent qu'au-dessus ; CLAIR, PERCEE : lumière en plus chez lui, et chez les autres quand une brèche y laisse voir ; APERCU : quand il regarde dedans par une ouverture (ouvertures.js, b.vue), même la nuit
 const PRES = 9 * T, FONDU = .22;                     // l'intérieur se dessine à moins de PRES ; s d'effacement
 const VIDE = '#0a0c10', BLANC = '#b9b5a8', VERRE = '#2b3a40', COUPE = '#d8d0bb', PLATRE = '#9a927f', TRANCHE = '#8f8878', SEUIL = '#8a5a34';
 const HAUTS = new Set(Object.values(JETONS).filter(q => q[2]).map(q => q[0])), OPPOSE = { N: 'S', S: 'N', E: 'W', W: 'E' }, VERS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };   // meubles hauts : rien au mur derrière
@@ -88,7 +88,7 @@ export function createInterieurs(scene) {
       pan(o, u, e - o, EP_C); pan(u, no, EP_C, u - no); pan(u, v, EP_C, s - v);
     });   // entre deux pièces, une ouverture nue
     for (const e of b.escaliers) escalier(I, e, S, k => { const [dx, dy] = VERS[k], l = []; for (let j = 0; j < e.p; j++) for (let i = 0; i < e.l; i++) l.push([e.c + i + dx, e.r + j + dy]); return l.some(([c, r]) => map.grid[r * map.cols + c] === 13); }, HH, b.etage < 0);
-    if (!etage) { entrees(b, F, I, D, clair, boutique); toit(b, D, HT, q, joint); }
+    if (!etage) { entrees(b, F, I, D, clair, boutique); toit(b, D, HT, q, joint); if (etages > 2) balcons(b, D, HH, HT, clair); }
     for (const m of b.meubles) { noter(m, () => poserMeuble(I, m, S)); if (m.sorte === 'bougies') { const P = repere(bougies, m, m.mince ? RECUL : 0); for (const [a, z, h] of BOUGIES) P(a + .5, 16.6 + h, z + .5, 2, 4.4, 2, LUEUR); } }
 
     const G = etage ? new THREE.Group() : g, dessusG = new THREE.Group(); if (etage) { G.visible = false; g.add(G); } G.add(dessusG);
@@ -120,6 +120,14 @@ export function createInterieurs(scene) {
         if (!boutique) D.push([x1, PORTE + 10, Z - 12, 34, 5, T + 24, b.toit], [x1 + 24, 5, Z - 10, 4, PORTE + 5, 4, clair], [x1 + 24, 5, Z + T + 6, 4, PORTE + 5, 4, clair]);
       } else F.push(k === 'W' ? [X - 22, 0, Z, 22, 4, T, PERRON] : [X, 0, Z - 22, T, 4, 22, PERRON]);
     }
+  }
+
+  // Les triple-deckers : un porche à chaque étage, empilés sur la rue ; on passe dessous.
+  function balcons(b, D, HH, HT, clair) {
+    const sud = b.face !== 'E', [c0, r0, c1, r1] = b.rect, long = (sud ? c1 - c0 : r1 - r0) * T, P = 40, B = (u, y, s, l, h, p, k) => D.push(sud ? [c0 * T + u, y, r1 * T + s, l, h, p, k] : [c1 * T + s, y, r0 * T + u, p, h, l, k]);
+    for (const u of [2, long - 8]) B(u, 0, P - 6, 6, HT, 6, clair);
+    for (let y = HH; y < HT; y += HH) { B(0, y - 6, 0, long, 6, P, teinte(clair, .82)); B(0, y - 7, P, long, 7, 2, clair); B(0, y + 22, P - 4, long, 3, 4, clair); for (let u = 14; u < long - 10; u += 13) B(u, y, P - 3, 2.6, 22, 2.6, clair); }
+    B(-4, HT - 6, 0, long + 8, 7, P + 6, clair); B(-2, HT + 1, 0, long + 4, 3, P + 3, teinte(b.toit, .9));
   }
 
   function toit(b, D, HT, q, joint) {
@@ -160,7 +168,7 @@ export function createInterieurs(scene) {
   function vitrer(o, c, r, p) {
     [o.coque, o.interieur, o.lot, o.jour].forEach((m, j) => { if (!m) return; const M = m.instanceMatrix.array; for (let i = p[0][j]; i < p[1][j]; i++) { const y = M[i * 16 + 13], h = M[i * 16 + 5]; if (y > APPUI + 1 && y < LINTEAU && h < 60) effacerBoites(m, i, i + 1); } });
   }
-  const eclaircir = (o, k) => { o.coque.material.color.setScalar(k); o.interieur.material.color.setScalar(k); };
+  const eclaircir = (o, k) => { if (o.clair === k) return; o.clair = k; o.coque.material.color.setScalar(k); o.interieur.material.color.setScalar(k); };
   // La maison a cache-t-elle celle où il est ? (la caméra regarde depuis +x, +z : ce qui est haut de h couvre le sol jusqu'à h / ,82 derrière lui)
   function devant(a, ici) {
     const [c0, r0, c1, r1] = a.rect, [e0, f0, e1, f1] = ici.rect, n = Math.ceil(((a.haut || 1) * 100 + 60) / .82 / T);
@@ -194,11 +202,11 @@ export function createInterieurs(scene) {
         const but = o.b === ici || o.b.rase || (ici && devant(o.b, ici)) ? 0 : 1; o.b.masse = !but && o.b !== ici; o.coque.visible = !(o.dalle.visible = o.b.masse);
         o.interieur.visible = !o.b.masse && Math.hypot(o.x - p.x, o.z - p.y) < o.r + PRES; if (o.jour) o.jour.visible = o.interieur.visible; if (o.flammes) { o.flammes.visible = o.interieur.visible; o.flammes.material.color.setScalar(feu); }
         if (o.b === ici && ouvert !== o) { if (ouvert) eclaircir(ouvert, 1); ouvert = o; }
-        if (o.b.percee && o !== ouvert) eclaircir(o, 1 + PERCEE * clarte);
+        if (o !== ouvert) eclaircir(o, 1 + Math.max(o.b.percee ? PERCEE * clarte : 0, APERCU * (o.b.vue || 0)));
         if (o.k === but) continue;
         o.k = dt ? Math.max(0, Math.min(1, o.k + (but ? dt : -dt) / FONDU)) : but; o.b.ferme = o.k; o.dessus.visible = o.k > .01; for (const m of o.mats) m.opacity = o.k;
       }
-      if (ouvert) eclaircir(ouvert, 1 + (ouvert.b.etage < 0 ? 0 : CLAIR * sombre));
+      if (ouvert) eclaircir(ouvert, 1 + (ouvert.b.etage < 0 ? 0 : Math.max(CLAIR * sombre, APERCU * (ouvert.b.vue || 0))));
     },
   };
 }

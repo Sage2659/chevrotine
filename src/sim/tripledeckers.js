@@ -20,12 +20,12 @@ import { createEspeces } from './especes.js';
 const MARGE = 3, BLOC_L = 26, BANDE = 19, COLONNES = [3, 35, 67], AVENUES = [29, 61], RANGS = 4;
 export const COLS = 96, ROWS = 82;
 const NIVEAUX = 120;                                 // lignes gardées sous la carte pour les étages (interieurs.js)
-export const H_BOIS = 8.4, H_BRIQUE = 10, Z_TOIT = 132;         // mètres (hauteurMur, buildingMesh.js) ; dessus du toit de brique [u]
+export const H_BRIQUE = 10, Z_TOIT = 132;         // mètres (hauteurMur, buildingMesh.js) ; dessus du toit de brique [u]
 export const LOIN_DEPART = 24;                       // cases : aucun pillard plus près du départ
 // Rangées d'un bloc, depuis son bord nord : ruelle 0-1, arrière-cour 2-3, bâtiments 4-10, porches 11, pelouse 12, trottoir 13, chaussée 14-17, trottoir 18.
 const COUR = 2, BATI = 4, PROF = 7, PORCHE = 11, PELOUSE = 12, QUAI = 13, RUE = 14, QUAI2 = 18;
 export const BARDAGES = ['#d9cda8', '#b9c4bd', '#c7b299', '#9fb0b8', '#d8d5cb', '#b7bf9a', '#c9a58c', '#a8a2ad'];
-const TOITS_BOIS = ['#4a4c52', '#54504c', '#3f444b', '#5a5450'], BRIQUES = ['#8e4a3a', '#7d3f33', '#9a5744', '#86503f'];
+const BRIQUES = ['#8e4a3a', '#7d3f33', '#9a5744', '#86503f'];
 // Commerces au pied des immeubles : enseigne, couleurs
 export const ENSEIGNES = {
   centre: { nom: 'COMMUNITY CENTER', bandeau: '#2c4a63', encre: '#f3ead2' },
@@ -50,7 +50,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   const { grid, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, cars, conteneurs, buildings, lamps } = L;
   const retourne = rng() < .5, depGauche = rng() < .5;
   const zombies = [], barrels = [], marques = [], toits = [];
-  const plan = { retourne, porches: [], immeubles: [], sacs: [], grilles: [], palissades: [], clims: [], poubelles: [], tentes: [], brasero: null, terrain: null, police: [], pelouses: [], tireurs: [] };
+  const plan = { retourne, immeubles: [], sacs: [], grilles: [], palissades: [], clims: [], poubelles: [], tentes: [], brasero: null, terrain: null, police: [], pelouses: [], tireurs: [] };
   const Y = k => MARGE + k * BANDE;
   const melanger = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const sac = (c, r) => { poser(c, r, SAC); plan.sacs.push([c, r]); };
@@ -90,7 +90,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
   const [cBasket, kBasket] = libres.find(([c]) => c === 1) || libres[0];
   const commerces = melanger(Object.keys(ENSEIGNES)), lieux = libres.filter(([c, k]) => !(c === cBasket && k === kBasket)).slice(0, commerces.length);
 
-  // On entre dans les commerces et dans une partie des maisons, celles dont les porches sont tombés.
+  // On entre dans les commerces et dans toutes les maisons ; seuls les immeubles de brique restent fermés, on monte sur leur toit.
   const B = createBatisseur(L, rng, quartier, { etages: [rows, rows + NIVEAUX] });
   function boutique(c, r, w, sorte) {
     const e = ENSEIGNES[sorte]; remplir(c, r + PROF, w, 2, TROTTOIR);
@@ -119,17 +119,13 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     if (rng() < .75) { const x = conteneur('caisse', c + 1.6, r + PROF - 2.4); x.toit = t.id; x.z = Z_TOIT; x.butin.push({ k: 'cartouches', n: alea(2, 4) }); }
     return t;
   }
-  // Maison de bois : pignon et porches empilés au sud, arrière-cour fermée par une palissade percée.
-  function maison(c, r, w) {                         // on n'y entre pas, à cause des porches : on fouille son entrée
-    const id = batiment(c, r, w, PROF, H_BOIS, 5), mur = unDe(BARDAGES);
-    Object.assign(buildings[id - 1], { mur, toit: unDe(TOITS_BOIS), face: 'S' });
-    remplir(c, r + PROF, w, 1, MOBILIER); plan.porches.push({ c, r: r + PROF, l: w, mur, v: alea(0, 2) });
-    conteneur('appart', c + w / 2, r + PROF + 1.3);
+  // Maison de bois à deux étages : on entre dans toutes. Derrière, parfois, une arrière-cour fermée par une palissade percée.
+  function maison(c, r, w) {
+    logis(c, r, w); if (rng() < .6) return;
     const trou = alea(0, w - 2);
     if (rng() < .75) for (let i = 0; i < w; i++) if (i !== trou && i !== trou + 1) palissade(c + i, r - 2);
     if (rng() < .35) arbre(c + alea(0, w - 1), r - 1);
     else if (rng() < .5) conteneur(unDe(['caisse', 'garage', 'caisse']), c + 1 + rng() * (w - 2), r - .5);
-    plan.pelouses.push([c, r + PROF + 1, w]);
   }
   function blocHabite(ci, k, sorte) {
     const bx = COLONNES[ci], r = Y(k) + BATI, fin = bx + BLOC_L; let c = bx, place = sorte ? alea(0, 1) : -1, n = 0;
@@ -137,7 +133,7 @@ export function buildTripledeckers(seed = 1, measureText = (t, px) => t.length *
     while (fin - c >= 5) {
       if (n === place || n === brique && fin - c >= 8) { const w = sorte ? 10 : 8; if (fin - c < w) break; if (n === place && sorte) boutique(c, r, w, sorte); else immeuble(c, r, w, n === place ? sorte : null, n === place ? rng() < .5 : true); c += w + 1; if (n === place) place = -1; n++; continue; }
       if (sorte && place >= 0 && fin - c < 5 + 11) { place = n; continue; }
-      if (rng() < .6) logis(c, r, 5); else maison(c, r, 5); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
+      maison(c, r, 5); c += 5 + (rng() < .7 || fin - c < 11 ? 1 : 2); n++;
     }
     if (fin - c >= 3 && rng() < .8) arbre(fin - 1 - alea(0, 1), r + alea(1, 6));
     for (let i = 0; i < 2; i++) { const a = bx + 1 + i * 12 + alea(0, 9), b = Y(k) + (i ? 1 : 0); if (rng() < .5 && lire(a, b) === PAVE && lire(a + 1, b) === PAVE) { poser(a, b, MOBILIER); poser(a + 1, b, MOBILIER); plan.poubelles.push([a, b, true]); conteneur('benne', a + 1, b + (i ? -.3 : 1.3)); } }

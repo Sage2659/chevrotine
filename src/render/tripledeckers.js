@@ -1,4 +1,4 @@
-// Les triple-deckers (sim/tripledeckers.js) vus par le joueur : porches empilés, escaliers de secours, enseignes, sacs de sable,
+// Les triple-deckers (sim/tripledeckers.js) vus par le joueur : escaliers de secours, enseignes, sacs de sable,
 // palissades, grillage et paniers de basket, camp des pillards, gyrophares ; et le trait de visée des pillards (sim/pillards.js).
 //   createTripledeckers(scene) → { preparer(map), sync(state, dt) } ; preparer : à chaque changement de carte : construit le décor si
 //   c'est cette carte, le retire sinon.
@@ -12,8 +12,7 @@ import { VOXEL_U } from './voxel.js';
 import { percer } from './occlusion.js';
 import { alea, detruire, ecrire, maillage, sacs, semer } from './decor.js';
 
-const ETAGES = [12, 54, 88], HAUT_PORCHE = 122;      // planchers des porches et leur toit [u] ; les fenêtres sont entre
-const BLANC = '#e9e5da', BLANC_2 = '#d3cec0', NOIR = '#25272b', NOIR_2 = '#34373d', MARCHE = '#a59a86';
+const NOIR = '#25272b', NOIR_2 = '#34373d', MARCHE = '#a59a86';
 const PLANCHE = ['#7a5a38', '#6e5032', '#86653f'], ZINC = '#8b9297';
 const VISEURS = 24, MORCEAU = 26 * T;                // traits de visée montrés à la fois ; côté d'un lot de décor [u]
 
@@ -24,27 +23,6 @@ export function createTripledeckers(scene) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _x = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
 
   function retirer() { if (!g) return; detruire(scene, g); g = map = feu = null; gyros = []; }
-
-  function porche(B, { c, r, l, mur, v }) {
-    const X = c * T + 5, W = l * T - 10, Z = r * T, P = T - 4;
-    for (const [i, y] of ETAGES.entries()) {
-      B.push([X, y - 5, Z, W, 5, P, BLANC_2], [X, y - 5, Z + P, W, 4, 2, BLANC]);
-      if (!i) B.push([X, 0, Z, W, 7, P, '#8c8272']);
-      // garde-corps : ouvert devant l'escalier au rez-de-chaussée
-      for (const [a, b] of i ? [[X, X + W]] : [[X, X + W / 2 - 22], [X + W / 2 + 22, X + W]]) {
-        B.push([a, y + 15, Z + P - 3, b - a, 3, 4, BLANC]);
-        for (let x = a + 6; x < b - 3; x += 11) B.push([x, y, Z + P - 2, 2.5, 15, 2.5, BLANC]);
-      }
-      B.push([X + W - 3, y + 15, Z, 3, 3, P, BLANC]); for (let z = Z + 6; z < Z + P - 6; z += 11) B.push([X + W - 3, y, z, 2.5, 15, 2.5, BLANC]);
-      const haut = (ETAGES[i + 1] ?? HAUT_PORCHE) - 5;
-      for (const x of [X, X + W / 3 - 2, X + W * 2 / 3 - 2, X + W - 5]) if (i || (x !== X + W / 2)) B.push([x, y, Z + P - 5, 5, haut - y, 5, BLANC]);
-      if (alea(c, r, i) < .5) { const x = X + 20 + alea(c, r, i + 9) * (W - 70); B.push([x, y, Z + 12, 14, 10, 13, ['#7a3b34', '#4c5a4a', '#3f5566'][i]], [x, y + 10, Z + 10, 14, 11, 3, '#5b4a36']); }   // une chaise
-    }
-    B.push([X - 4, HAUT_PORCHE - 5, Z, W + 8, 6, P + 4, BLANC], [X - 2, HAUT_PORCHE + 1, Z, W + 4, 3, P + 2, ['#4a4c52', '#5b5550', '#41484f'][v]]);
-    for (let i = 0; i < 3; i++) B.push([X + W / 2 - 20, 0, Z + T - 4 + i * 9, 40, 11 - i * 3.5, 9, MARCHE]);   // perron
-    B.push([X, 0, (r + 2) * T - 5, W / 2 - 24, 7, 4, '#8d8878'], [X + W / 2 + 24, 0, (r + 2) * T - 5, W / 2 - 24, 7, 4, '#8d8878']);   // muret de la pelouse
-    if (mur) B.push([X - 5, 0, Z - 1, 4, HAUT_PORCHE, 2, BLANC], [X + W + 1, 0, Z - 1, 4, HAUT_PORCHE, 2, BLANC]);
-  }
 
   // Escalier de secours : paliers noirs à chaque étage, volées en biais, l'échelle qui descend jusqu'au trottoir et passe l'acrotère.
   function secours(B, { c, r, l, echelle }) {
@@ -101,7 +79,6 @@ export function createTripledeckers(scene) {
     const P = m.plan, lots = new Map(), murs = new Map(); map = m; tr = P.retourne;
     g = new THREE.Group(); g.name = 'tripledeckers'; scene.add(g);
     const lot = (c, r, dans = lots) => { const k = Math.floor(c * T / MORCEAU) + ',' + Math.floor(r * T / MORCEAU); if (!dans.has(k)) dans.set(k, []); return dans.get(k); };   // murs : ce qui tient à un immeuble
-    for (const p of P.porches) porche(lot(p.c, p.r, murs), p);
     for (const b of P.immeubles) immeuble(lot(b.c, b.r, murs), b);
     { const parLot = new Map(); for (const s of P.sacs) { const B = lot(...s); if (!parLot.has(B)) parLot.set(B, []); parLot.get(B).push(s); } for (const [B, l] of parLot) sacs(B, l); }
     for (const p of P.palissades) palissades(lot(...p), [p]);

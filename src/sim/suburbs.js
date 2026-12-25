@@ -107,7 +107,7 @@ export function squelette(rng) {
 export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * .62, quartier = 1) {
   const rng = graine(seed), sq = squelette(rng);
   const cols = NX * BLOC + 2 * MARGE, rows = NY * BLOC + 2 * MARGE;   // dessous, dans la grille : les étages et les caves (interieurs.js)
-  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, batiment, voiture, conteneur, ch } = (ch => ({ ...ch, ch }))(chantier(rng, cols, rows + NIVEAUX, measureText));
+  const { grid, bid, carAt, bHgt, bNat, buildings, trees, lamps, cars, labels, conteneurs, lire, poser, remplir, alea, unDe, arbre, voiture, conteneur, ch } = (ch => ({ ...ch, ch }))(chantier(rng, cols, rows + NIVEAUX, measureText));
   const B = createBatisseur(ch, rng, quartier, { etages: [rows, rows + NIVEAUX] }), interieurs = B.liste, decors = [];
   // les districts : deux colonnes chacun aux bouts, une au milieu
   const partage = [['pavillons', 'bourgeois', 'mobilhomes'], ['mobilhomes', 'pavillons', 'bourgeois'], ['bourgeois', 'pavillons', 'mobilhomes'], ['pavillons', 'mobilhomes', 'bourgeois']][Math.floor(rng() * 4)];
@@ -295,11 +295,6 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
   }
   // Une maison où l'on entre, au format des autres (parcelle, porte).
   function foyer(b, m) { const [c, r, k] = m.portes[0], [dx, dy] = DIR[k]; return { b, m, face: k, porte: { x: (c + .5 + dx * .95) * T, y: (r + .5 + dy * .95) * T } }; }
-  // Trop petite pour y entrer : on fouille son entrée.
-  function fermee(b, c, r, w, h, haut, face) {
-    const id = batiment(b.ox + c, b.oy + r, w, h, haut, 0), [dx, dy] = DIR[face]; buildings[id - 1].face = face; conteneur('appart', b.ox + c + w / 2 + dx * (w / 2 + .45), b.oy + r + h / 2 + dy * (h / 2 + .45), { nom: 'la maison' });
-    return { b, id, face, porte: { x: (b.ox + c + w / 2 + dx * (w / 2 + .45)) * T, y: (b.oy + r + h / 2 + dy * (h / 2 + .45)) * T } };
-  }
 
   function jardin(b, q) {
     for (let t = 0; t < 2; t++) {
@@ -319,22 +314,19 @@ export function buildSuburbs(seed = 1, measureText = (t, px) => t.length * px * 
     const vertical = q.face === 'N' || q.face === 'S';
     const ix = q.x + (q.i === 0 ? 1 : 0), iy = q.y + (q.j === 0 ? 1 : 0), iw = q.w - 1, ih = q.h - 1;   // une case d'herbe contre la haie
     const type = b.district === 'mobilhomes' ? 'mobilhome' : unDe(b.district === 'bourgeois' ? ['bourgeois', 'colonial'] : ['colonial', 'cape', 'ranch', 'cape']);
-    for (const [long, prof] of TAILLES[type]) { const m = batirMaison(b, q, type, long, prof, true, vertical, ix, iy, iw, ih); if (m) return m; }
-    return batirMaison(b, q, type, ...{ mobilhome: [6, 3], bourgeois: [6, 5], colonial: [6, 5], cape: [5, 4], ranch: [6, 4] }[type], false, vertical, ix, iy, iw, ih);
+    for (const [long, prof] of TAILLES[type]) { const m = batirMaison(b, q, type, long, prof, vertical, ix, iy, iw, ih); if (m) return m; }
+    return null;                                     // trop petite pour qu'on y entre : un jardin
   }
-  function batirMaison(b, q, type, long, prof, ouverte, vertical, ix, iy, iw, ih) {
+  function batirMaison(b, q, type, long, prof, vertical, ix, iy, iw, ih) {
     const haut = { mobilhome: 3.2, bourgeois: 10.5, colonial: 8.5, cape: 6.5, ranch: 4.5 }[type], alleeAvant = rng() < .5, W = vertical ? Math.min(long, iw - 1) : prof, H = vertical ? prof : Math.min(long, ih - 1);
     let hx, hy, ax, ay, aw, ah;
     if (vertical) { hx = alleeAvant ? ix + iw - W : ix; hy = q.face === 'N' ? iy + ih - H : iy; ax = alleeAvant ? ix : ix + iw - 1; aw = 1; ay = q.face === 'N' ? q.y : hy; ah = q.face === 'N' ? hy + H - q.y : q.y + q.h - hy; }
     else { hy = alleeAvant ? iy + ih - H : iy; hx = q.face === 'W' ? ix + iw - W : ix; ay = alleeAvant ? iy : iy + ih - 1; ah = 1; ax = q.face === 'W' ? q.x : hx; aw = q.face === 'W' ? hx + W - q.x : q.x + q.w - hx; }
-    if (ouverte && (vertical ? W : H) < long || !libre(b, hx, hy, W, H)) return null;
-    let m;
-    if (ouverte) {
-      const genres = type === 'mobilhome' ? ['salon', 'refuge'] : b.role === 'depart' ? ['salon', 'garage', 'cuisine'] : unDe([['salon', 'cuisine', 'chambre'], ['salon', 'chambre', 'bains'], ['cuisine', 'salon', 'enfant'], ['refuge', 'cuisine', 'garage']]);
-      const n = Math.min(genres.length, Math.max(1, Math.round((W - 2) * (H - 2) / 9)));
-      const k = B.batir({ type: type === 'mobilhome' ? type : type === 'bourgeois' ? type : 'pavillon', c0: b.ox + hx, r0: b.oy + hy, w: W, h: H, face: q.face, haut: haut > 8 ? 2 : 1, genres: genres.slice(0, n) }); k.bloc = b.k; m = foyer(b, k);
-      const [px, py, cote] = k.portes[0], [dx, dy] = DIR[cote]; for (let i = 1; i < 8; i++) { const x = px + dx * i, y = py + dy * i; if (lire(x, y) !== HERBE) break; poser(x, y, PAVE); }
-    } else m = fermee(b, hx, hy, W, H, haut, q.face);
+    if ((vertical ? W : H) < long || !libre(b, hx, hy, W, H)) return null;
+    const genres = type === 'mobilhome' ? ['salon', 'refuge'] : b.role === 'depart' ? ['salon', 'garage', 'cuisine'] : unDe([['salon', 'cuisine', 'chambre'], ['salon', 'chambre', 'bains'], ['cuisine', 'salon', 'enfant'], ['refuge', 'cuisine', 'garage']]);
+    const n = Math.min(genres.length, Math.max(1, Math.round((W - 2) * (H - 2) / 9)));
+    const k = B.batir({ type: type === 'mobilhome' ? type : type === 'bourgeois' ? type : 'pavillon', c0: b.ox + hx, r0: b.oy + hy, w: W, h: H, face: q.face, haut: haut > 8 ? 2 : 1, genres: genres.slice(0, n) }); k.bloc = b.k; const m = foyer(b, k);
+    const [px, py, cote] = k.portes[0], [dx, dy] = DIR[cote]; for (let i = 1; i < 8; i++) { const x = px + dx * i, y = py + dy * i; if (lire(x, y) !== HERBE) break; poser(x, y, PAVE); }
     for (let r = ay; r < ay + ah; r++) for (let c = ax; c < ax + aw; c++) if (lireL(b, c, r) === HERBE) enL(b, c, r, PAVE);
     m.allee = [b.ox + ax + aw / 2, b.oy + ay + ah / 2];
     if (rng() < .6) {

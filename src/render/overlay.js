@@ -159,7 +159,11 @@ export function createOverlay(canvas, opts = {}) {
         else banniere(state.map.nom, etape(state).texte, ORANGE, 3);
         return true;
       case 'sursis': banniere('SECOND SOUFFLE', 'Vous vous relevez · ce sera la seule fois', VERT, 3); return true;
-      case 'horde': if (e.niveau === 1) banniere('LA HORDE', 'Elle ne s’arrêtera plus · trouvez la sortie', ROUGE, 2.6); return true;   // ensuite, son niveau se lit sous le titre (hud.js)
+      case 'horde': {
+        const k = (e.cotes || []).length, d = k > 3 ? 'de tous les côtés' : k > 1 ? `de ${['deux', 'trois'][k - 2]} côtés` : '';
+        deferlante = { cotes: e.cotes || [], t: 5 };
+        if (e.niveau === 1) banniere('LA HORDE', 'Elle grossira sans fin · trouvez la sortie', ROUGE, 2.6); else banniere(`DÉFERLANTE ${e.niveau}`, `${e.n} de plus${d ? ', ' + d : ''}`, ROUGE, 1.9);
+        return true; }
       case 'nuit': case 'sortie': case 'percute': return true;
       case 'niveau': texteFlottant(e.x, e.y, 'NIVEAU SUPÉRIEUR', JAUNE, 18, 2); return true;
       case 'prime': texteFlottant(p.x, p.y, BONUS[e.id].nom, JAUNE, 18, 1); return true;
@@ -198,12 +202,17 @@ export function createOverlay(canvas, opts = {}) {
       const [x, y] = view.groundToScreen(q.e.x, q.e.y, (q.e.crawl ? 24 : q.e.type === 'brute' ? 96 : 70) + (q.e.z0 || 0)); if (x > -30 && y > -30 && x < W + 30 && y < H + 30) etincelle(ctx, x, y, q.t, q.couleur, q.force);
     }
   }
-  // La horde est là : une flèche verte, au bord de l'écran, vers la sortie.
-  function versSortie(state, view) {
-    const q = state.map.sortie, r = state.rogue; if (!r.essaim || !r.rang || !q) return;
-    const [x, y] = view.groundToScreen(q.x, q.y, 30), dx = x - W / 2, dy = y - H / 2; if (x > 60 && x < W - 60 && y > 80 && y < H - 60) return;
+  // La horde est là : une flèche verte, au bord de l'écran, vers la sortie ; des rouges, le temps que la déferlante arrive, vers ses côtés.
+  let deferlante = { cotes: [], t: 0 };
+  function versSortie(state, view, dt) {
+    const q = state.map.sortie, r = state.rogue; if (!r.essaim || !r.rang) return;
+    if ((deferlante.t -= dt) > 0) for (const c of deferlante.cotes) fleche(view, c[0], c[1], ROUGE);
+    if (q) fleche(view, q.x, q.y, VERT);
+  }
+  function fleche(view, cx, cy, couleur) {
+    const [x, y] = view.groundToScreen(cx, cy, 30), dx = x - W / 2, dy = y - H / 2; if (x > 60 && x < W - 60 && y > 80 && y < H - 60) return;
     const k = Math.min((W / 2 - 62) / Math.max(1, Math.abs(dx)), (H / 2 - 92) / Math.max(1, Math.abs(dy))), X = W / 2 + dx * k, Y = H / 2 + dy * k, a = Math.atan2(dy, dx);
-    ctx.save(); ctx.translate(X, Y); ctx.rotate(a); ctx.globalAlpha = .75 + .25 * Math.sin(temps * 6); ctx.fillStyle = VERT; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-8, -15); ctx.lineTo(-2, 0); ctx.lineTo(-8, 15); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(a); ctx.globalAlpha = .75 + .25 * Math.sin(temps * 6); ctx.fillStyle = couleur; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-8, -15); ctx.lineTo(-2, 0); ctx.lineTo(-8, 15); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
   }
   const POSE = { propane: 'Bouteille posée · un tir la fait sauter', barriere: 'Barricade posée' };
   const VERBES = { leurre: 'Déclencher', generateur: 'Démarrer', jerrican: 'Prendre', glaciere: 'Prendre', arme: 'Prendre', casierArmes: 'Ouvrir', caisseArmes: 'Ouvrir', voiture: 'Ouvrir' };
@@ -289,7 +298,7 @@ export function createOverlay(canvas, opts = {}) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       monde(state, view);
-      if (state.rogue && !state.over) { rogue(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view); }
+      if (state.rogue && !state.over) { rogue(state, view); jaugeSiege(state); etinceler(state, view, dt); versSortie(state, view, dt); }
       const J = state.joueurs || [state.player], coop = J.length > 1;
       for (const p of J) {
         if (!coop || state.over) continue;

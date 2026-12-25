@@ -102,7 +102,7 @@ export function pousserBelier(state, e, dt) {
 // Le héros saute (trampoline) par-dessus ce qui est bas, dans la direction de sa visée ; faux s'il n'y a rien à franchir par là.
 const BAS = [HAIE, PALISSADE, GRILLAGE, SAC, VOITURE, MOBILIER, BARRICADE];
 export function bond(state, loin = 7, duree = .8, haut = 78) {
-  const p = state.player, { map } = state, ux = Math.cos(p.angle), uy = Math.sin(p.angle); let franchi = false;
+  const p = state.player, { map } = state, ux = Math.cos(p.angle), uy = Math.sin(p.angle); let franchi = false; if (p.marches || p.grimpe) return false;
   for (let d = 12; d < loin * T; d += 8) {
     const x = p.x + ux * d, y = p.y + uy * d, c = Math.floor(x / T), r = Math.floor(y / T); if (c < 1 || r < 1 || c >= map.cols - 1 || r >= map.rows - 1) return false; const k = r * map.cols + c;
     if (isSolid(map, k)) { if (!BAS.includes(map.grid[k])) return false; franchi = true; continue; }

@@ -1,4 +1,4 @@
-// Downtown et l'hôpital (sim/downtown.js) vus par le joueur : étages de l'hôpital, métro aérien, enseignes, perrons, tentes, ambulances,
+// Downtown et l'hôpital (sim/downtown.js) vus par le joueur : étages de l'hôpital, métro aérien, enseignes, tentes, ambulances,
 // bouches de métro, et les trois zones à part : le 3e étage, la morgue, le quai.
 //   createDowntown(scene) → { preparer(map), sync(state, dt), sombre } ; preparer : à chaque changement de carte : construit le décor si
 //   c'est cette carte, le retire sinon ; sombre (0…1) : le héros est dans le noir (lights.js).
@@ -65,11 +65,6 @@ export function createDowntown(scene) {
       B.push([x - 3, H + 26, z - 3, 49, 4, 49, NOIR_2], [x, H + 30, z, 43, 40, 43, '#7a5a40'], [x - 1, H + 40, z - 1, 45, 2.5, 45, '#4f3a2a'], [x - 1, H + 56, z - 1, 45, 2.5, 45, '#4f3a2a'], [x + 4, H + 70, z + 4, 35, 6, 35, '#5f6468'], [x + 12, H + 76, z + 12, 19, 6, 19, '#5f6468']);
     } else B.push([X + W * .4, H, r * T + 110, 50, 24, 36, ZINC[i % 2]], [X + W * .4 + 8, H + 24, r * T + 116, 24, 4, 24, NOIR_2]);
     if (l === 5) B.push([X + W - 60, H, r * T + 60, 26, 34, 20, '#6b3d31'], [X + W - 56, H + 34, r * T + 64, 7, 8, 7, '#8d5a45'], [X + W - 44, H + 34, r * T + 64, 7, 8, 7, '#8d5a45']);
-  }
-  function perron(B, { c, r, mur }) {                 // brownstone : quatre marches, rampes de fer, porte sous son linteau
-    const X = c * T + 14, Z = r * T, W = 68; for (let i = 0; i < 4; i++) B.push([X, 0, Z + i * 11, W, 20 - i * 5, 11, i % 2 ? MARCHE : '#9b9382']);
-    for (const x of [X - 5, X + W]) { B.push([x, 0, Z, 5, 20, 40, mur], [x + 1, 34, Z, 3, 3, 26, NOIR], [x, 16, Z + 38, 5, 9, 7, mur], [x + 1, 24, Z + 40, 3, 13, 3, NOIR]); for (let z = Z + 4; z < Z + 26; z += 8) B.push([x + 1.5, 20, z, 2, 15, 2, NOIR]); }
-    B.push([X + 10, 20, Z, 48, 46, 3, PIERRE], [X + 16, 20, Z + 2, 36, 40, 2.4, alea(c, r, 7) < .5 ? '#3f5566' : '#4c5a4a'], [X + 6, 64, Z, 56, 6, 8, PIERRE], [X + 45, 38, Z + 4, 3, 3, 2, '#c9a227']);
   }
   function tente([c, r]) {
     const X = c * T, Z = r * T + 6, B = [], n = 11, W = 5 * T;   // deux pans de toile sur des murs droits, l'ouverture au sud
@@ -201,7 +196,6 @@ export function createDowntown(scene) {
     const Z = m.zones.map(z => droit(z.rect)), chez = (c, r) => (c >= H.c && c < H.c + H.l && r >= H.r && r < H.r + H.p ? 'rdc' : Math.max(0, Z.findIndex(([a, b, e, f]) => c >= a && c < e && r >= b && r < f)));
 
     P.immeubles.forEach((b, i) => immeuble(lot(b.c, b.r, murs), b, i));
-    for (const p of P.perrons) perron(lot(p.c, p.r, murs), p);
     for (const q of P.tentes) lot(...q).push(...tente(q));
     for (const { c, r, l, p, h } of P.tours) { const B = lot(c, r, murs), X = c * T, S = (r + p) * T, W = l * T, y = hauteurMur(h); B.push([X + 60, y, r * T + 200, 150, 34, 110, ZINC[0]], [X + W - 220, y, r * T + 300, 110, 26, 90, ZINC[1]], [X + W / 2 - 70, 48, S, 140, 7, 40, NOIR], [X + W / 2 - 66, 0, S, 7, 48, 5, NOIR], [X + W / 2 + 59, 0, S, 7, 48, 5, NOIR]); }
     { const parLot = new Map(); for (const s of P.sacs) { const B = lot(...s); if (!parLot.has(B)) parLot.set(B, []); parLot.get(B).push(s); } for (const [B, l] of parLot) sacs(B, l); }

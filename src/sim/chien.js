@@ -79,7 +79,7 @@ export function updateChien(state, dt) {
   if (!c || c.blesse) return;                        // port : il attend dans son conteneur qu'on le soigne (siege.js)
   if (c.mordCd > 0) c.mordCd -= dt;
   if (c.reposT > 0) c.reposT -= dt;
-  if (Math.hypot(p.x - c.x, p.y - c.y) > TROP_LOIN) {            // perdu (téléporté, coincé) : il rejoint le joueur
+  if (!p.marches && Math.hypot(p.x - c.x, p.y - c.y) > TROP_LOIN) {            // perdu (téléporté, coincé) : il rejoint le joueur
     lacher(state, c);
     c.x = p.x - Math.cos(p.angle) * 30; c.y = p.y - Math.sin(p.angle) * 30; collideWalls(state.map, c);
   }
